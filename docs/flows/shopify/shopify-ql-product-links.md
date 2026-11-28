@@ -7,7 +7,7 @@
 
 - **Parameters:** 
   - `form_instance`: Internal instance to resume
-- **Calls:** [send-text-action](../system/send-text-action.md) (system) (call), [shopify-ql-product-links-prepare](shopify-ql-product-links-prepare.md) (prepares, call), [shopify-ql-product-links-present](shopify-ql-product-links-present.md) (presents, call), [text-destination](../system/text-destination.md) (system) (call), [collect-input-accept](../system/collect-input-accept.md) (system) (call), [run-form](../system/run-form.md) (system) (call), [give-up](../system/give-up.md) (system) (reboot), [perform-action](../system/perform-action.md) (system) (call), [form-done](../system/form-done.md) (system) (call)
+- **Calls:** [send-text-action](../system/send-text-action.md) (system) (call), [shopify-ql-product-links-prepare](shopify-ql-product-links-prepare.md) (prepares, call), [shopify-ql-product-links-present](shopify-ql-product-links-present.md) (presents, call), [text-destination](../system/text-destination.md) (system) (call), [collect-input-accept](../system/collect-input-accept.md) (system) (call), [run-form](../system/run-form.md) (system) (call), [send-copy](../system/send-copy.md) (system) (call), [give-up](../system/give-up.md) (system) (reboot), [perform-action](../system/perform-action.md) (system) (call), [form-done](../system/form-done.md) (system) (call)
 - **Tools:** none
 - **Called by:** [shopify-ql-product-dialog](shopify-ql-product-dialog.md)
 
@@ -42,35 +42,51 @@ flowchart TD
    n9[["call shopify-ql-product-links-prepare"]]
    class n9 flowstep
    n8 --> n9
-   n10["set pf_request, pf_action"]
+   n10["set pf_request"]
    n9 --> n10
    c11{"case"}
    n10 --> c11
-   b12(["reboot → give-up"])
-   class b12 endstep
-   c11 -- "!(pf_action === null #124;#124; pf_action && typeof pf_action === 'object' &&…" --> b12
-   n13["set pf_record"]
-   c11 -- "else" --> n13
+   c12{"case"}
+   c11 -- "pf_request && !pf_request.to" --> c12
+   c11 -- "else" --> c12
+   b13[["call send-copy"]]
+   class b13 flowstep
+   c12 -- "pf_request && !pf_request.to" --> b13
    c14{"case"}
-   n13 --> c14
-   b15[["call perform-action"]]
-   class b15 flowstep
-   c14 -- "pf_action && typeof pf_action === 'object'" --> b15
-   c16{"case"}
-   b15 --> c16
-   c14 -- "else" --> c16
-   n17["set pf_result, pf_receipt, pf_projected"]
-   c16 -- "pf_action === null" --> n17
-   c16 -- "else" --> n17
-   n18[["call shopify-ql-product-links-present"]]
-   class n18 flowstep
-   n17 --> n18
-   n19[["call form-done"]]
-   class n19 flowstep
-   n18 --> n19
+   b13 --> c14
+   c12 -- "else" --> c14
+   b15(["end (back to caller)"])
+   class b15 endstep
+   c14 -- "pf_request && !pf_request.to" --> b15
+   n16["set pf_action"]
+   c14 -- "else" --> n16
+   c17{"case"}
+   n16 --> c17
+   b18(["reboot → give-up"])
+   class b18 endstep
+   c17 -- "!(pf_action === null #124;#124; pf_action && typeof pf_action === 'object' &&…" --> b18
+   n19["set pf_record"]
+   c17 -- "else" --> n19
+   c20{"case"}
+   n19 --> c20
+   b21[["call perform-action"]]
+   class b21 flowstep
+   c20 -- "pf_action && typeof pf_action === 'object'" --> b21
+   c22{"case"}
+   b21 --> c22
+   c20 -- "else" --> c22
+   n23["set pf_result, pf_receipt, pf_projected"]
+   c22 -- "pf_action === null" --> n23
+   c22 -- "else" --> n23
+   n24[["call shopify-ql-product-links-present"]]
+   class n24 flowstep
+   n23 --> n24
+   n25[["call form-done"]]
+   class n25 flowstep
+   n24 --> n25
    DONE(["end (back to caller)"])
    class DONE endstep
-   n19 --> DONE
+   n25 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

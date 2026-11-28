@@ -3209,6 +3209,62 @@
         "value": "cargo.actionRequest"
       },
       {
+        "id": "product_links_no_number",
+        "type": "CASE",
+        "branches": {
+          "condition: pf_request && !pf_request.to": {
+            "id": "product_links_register",
+            "type": "SET",
+            "variable": "noop",
+            "value": "registerSendable(cargo,{key:'product-links',label:'The links to the products shown',label_es:'Los enlaces a los productos mostrados',content:pf_request.message})"
+          },
+          "default": {
+            "id": "product_links_no_number_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "product_links_send_copy",
+        "type": "CASE",
+        "branches": {
+          "condition: pf_request && !pf_request.to": {
+            "id": "product_links_send_copy_flow",
+            "type": "FLOW",
+            "value": "send-copy",
+            "callType": "call",
+            "parameters": {
+              "item": "product-links",
+              "medium": "text"
+            }
+          },
+          "default": {
+            "id": "product_links_send_copy_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "product_links_send_copy_done",
+        "type": "CASE",
+        "branches": {
+          "condition: pf_request && !pf_request.to": {
+            "id": "product_links_send_copy_end",
+            "type": "END"
+          },
+          "default": {
+            "id": "product_links_send_copy_done_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "shopify-ql-product-links_select",
         "type": "SET",
         "variable": "pf_action",
