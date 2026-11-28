@@ -3237,7 +3237,8 @@
             "callType": "call",
             "parameters": {
               "item": "product-links",
-              "medium": "text"
+              "medium": "text",
+              "no_closing": true
             }
           },
           "default": {

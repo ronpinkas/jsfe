@@ -72,6 +72,18 @@ await check('text-or-email (insist): noise is ranked, asked again, and after a s
    assert.deepEqual(sent, []);
 });
 
+await check('no_closing: a calling flow that continues the conversation gets no closing question, also after a correction', async () => {
+   sent.length = 0;
+   const t = engineFor(() => 'answers', {cargo: WEB});
+   await t.say('email it to bob', {flow: 'SendCopy', arguments: {item: 'reply-2', medium: 'email', destination: 'bob@example.com', no_closing: true}});
+   await t.say('no, it is rob@example.com');
+   const r = await t.say('yes');
+   assert.equal(r, 'Done. I emailed it to rob@example.com.');
+   const t2 = engineFor(() => 'answers', {cargo: WEB});
+   await t2.say('email it to bob', {flow: 'SendCopy', arguments: {item: 'reply-2', medium: 'email', destination: 'bob@example.com'}});
+   assert.match(await t2.say('yes'), /Done\. I emailed it to bob@example\.com\. Is there anything else I can help you with\?$/, 'without it, as before');
+});
+
 await check('read-back (insist, firm): YES is never offered to the ranker; a corrected email is read back in its turn', async () => {
    sent.length = 0;
    const t = engineFor(() => 'answers', {cargo: WEB});
