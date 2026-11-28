@@ -16,10 +16,10 @@ const loader=W('load-fact',[S('load',"(cargo.fact={amount:17},cargo.factLoads=Nu
 const acknowledgment=language=>language==='es'?'Disculpe, no le entendí.':"Sorry, I didn't catch that.";
 let checks=0;const failures=[];
 async function test(name,run){try{await run();checks++;console.log('PASS '+name);}catch(error){failures.push({name,error});console.error('FAIL '+name+'\n'+error.stack);}}
-function fixture(flows,{language='en',voice=false,route=()=>null,functions={},tools=[],sessionOnly=false,library=true}={}){
+function fixture(flows,{language='en',voice=false,route=()=>null,rank=input=>/[a-záéíóúüñ]/i.test(String(input))?'new_request':'answers',functions={},tools=[],sessionOnly=false,library=true}={}){
  const calls=[],warnings=[];
  const quiet={info(){},debug(){},error(){},warn(...args){warnings.push(args.join(' '));}};
- const ai=async(_system,_message,_schema,request)=>{if(request?.task==='rank_reply')return JSON.stringify({option:'new_request'});if(request?.task==='detect_flow'){calls.push(request.input);return JSON.stringify({flowName:route(request.input)||'None',parameters:{}});}throw new Error('Unexpected model task in hermetic fixture');};
+ const ai=async(_system,_message,_schema,request)=>{if(request?.task==='rank_reply')return JSON.stringify({option:rank(request.input)});if(request?.task==='extract_parameters')return JSON.stringify({parameters:{}});if(request?.task==='detect_flow'){calls.push(request.input);return JSON.stringify({flowName:route(request.input)||'None',parameters:{}});}throw new Error('Unexpected model task in hermetic fixture: '+JSON.stringify({task:request?.task,stage:request?.stage,input:request?.input}));};
  const engine=new WorkflowEngine(quiet,ai,linkFormSchemas([...(library?FLOWS:[]),...flows]),tools,{...STANDARD_FUNCTIONS,...functions},{},false,language);engine.disableCommands();if(sessionOnly)engine.actionPersistence='session-only';
  let session=engine.initSession('fixture',crypto.randomUUID(),language),lastInput,lastTransactions=[];Object.assign(session.cargo,{voice,account:'A',verified:true});
  return {engine,calls,warnings,get session(){return session;},get lastInput(){return lastInput;},get lastTransactions(){return lastTransactions;},async say(content,start){lastInput=clone(session);lastTransactions=lastInput.flowStacks.flat().map(frame=>frame.transaction);session=clone(await engine.updateActivity({role:'user',content,...(start?{start:typeof start==='string'?{flow:start}:start}:{})},lastInput));return session.response||'';},owner(id='menu'){return session.cargo.formTasks?.[id];}};
@@ -33,7 +33,8 @@ for(const language of ['en','es'])for(const voice of [false,true]){
  await test(`${language} ${voice?'voice':'text'} dynamic menu acknowledges each miss then yields the exact fourth utterance (default max_misses)`,async()=>{
   const t=fixture([menu({inputs:[{...choice,max_misses:undefined}]}),refresh],{language,voice});let response=await t.say('begin','menu');assert.match(response,language==='es'?/MENÚ 1/:/MENU 1/);const root=t.owner();
   for(const n of [2,3,4]){response=await t.say('%%');assert.ok(response.includes(acknowledgment(language)),response);assert.match(response,language==='es'?new RegExp('MENÚ '+n):new RegExp('MENU '+n));assert.equal(response.split(acknowledgment(language)).length-1,1);assert.equal(t.calls.length,0);}
-  await t.say('&&');assert.deepEqual(t.calls,['&&']);assertYield(t,root);assert.equal(t.session.cargo.finished,undefined);assert.equal(t.session.cargo.forms[root].attempts.color,undefined);
+  // the reply ranker read the exhausting utterance (no pick): the yield hands it to the host without a second judgment
+  await t.say('&&');assert.deepEqual(t.calls,[]);assertYield(t,root);assert.equal(t.session.cargo.finished,undefined);assert.equal(t.session.cargo.forms[root].attempts.color,undefined);
   assert.equal(t.lastTransactions[0].state,'yielded');
   await t.say('different');assert.equal(t.session.lastFlowRecovery,undefined);assert.equal(t.session.lastFlowOutcome,undefined);assert.equal(t.session.lastTurnDispatch,undefined);
  });
@@ -55,7 +56,7 @@ for(const language of ['en','es']){
 await test('an explicit contextual miss limit does not consume the validation attempt budget',async()=>{
  const t=fixture([menu({inputs:[{...choice,max_misses:3,max_attempts:1}]}),refresh]);await t.say('begin','menu');const root=t.owner();
  for(const text of ['%%','&&']){const response=await t.say(text);assert.ok(response.includes(acknowledgment('en')),response);assert.equal(t.calls.length,0);assert.equal(t.session.cargo.forms[root].attempts.color,undefined);}
- await t.say('##');assert.deepEqual(t.calls,['##']);assertYield(t,root);assert.equal(t.session.cargo.finished,undefined);
+ await t.say('##');assert.deepEqual(t.calls,[],'the ranker read it: no second judgment');assertYield(t,root);assert.equal(t.session.cargo.finished,undefined);
 });
 await test('long unrelated input yields immediately and is routed unchanged once',async()=>{
  const t=fixture([menu(),refresh],{route:input=>input==='Please explain store hours.'?'None':null});await t.say('begin','menu');const root=t.owner();const utterance='Please explain store hours.';await t.say(utterance);assert.deepEqual(t.calls,[utterance]);assertYield(t,root);assert.equal(t.session.cargo.finished,undefined);
@@ -154,7 +155,7 @@ await test('completed payment survives an optional receipt yield without a repea
 });
 await test('a matched new flow consumes the yielded utterance once and clears the old handoff',async()=>{
  const other={id:'other',name:'Other',primary:true,version:'1',description:'Hermetic different request',steps:[S('other-effect',"(cargo.otherRequests=Number(cargo.otherRequests||0)+1,true)"),{id:'other-message',type:'SAY',value:'OTHER ANSWER'}]};
- const t=fixture([menu(),refresh,other],{route:text=>text==='&&'?'Other':null});await t.say('begin','menu');const root=t.owner();await t.say('%%');const response=await t.say('&&');assert.match(response,/OTHER ANSWER/);assert.deepEqual(t.calls,['&&']);assert.equal(t.session.cargo.otherRequests,1);assert.equal(t.session.cargo.finished,undefined);assert.ok(t.session.cargo.forms[root]);assert.equal(t.session.lastFlowRecovery,undefined);assert.equal(t.session.lastFlowOutcome,undefined);assert.equal(t.session.lastTurnDispatch.matchedFlow,'Other');
+ const t=fixture([menu(),refresh,other],{route:text=>text==='&&'?'Other':null,rank:text=>text==='&&'?'new_request':'answers'});await t.say('begin','menu');const root=t.owner();await t.say('%%');const response=await t.say('&&');assert.match(response,/OTHER ANSWER/);assert.deepEqual(t.calls,['&&']);assert.equal(t.session.cargo.otherRequests,1);assert.equal(t.session.cargo.finished,undefined);assert.ok(t.session.cargo.forms[root]);assert.equal(t.session.lastFlowRecovery,undefined);assert.equal(t.session.lastFlowOutcome,undefined);assert.equal(t.session.lastTurnDispatch.matchedFlow,'Other');
 });
 console.log(`FORM conversation: ${checks} passed, ${failures.length} failed`);
 if(failures.length)process.exitCode=1;else console.log('FORM conversation: all checks passed');

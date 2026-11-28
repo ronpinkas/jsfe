@@ -3,10 +3,14 @@ export const FLOWS = [
   {
     "id": "ask-choice",
     "name": "AskChoice",
-    "version": "1.22.0",
-    "description": "Worker: ask one question and return cargo.choice plus the original cargo.choiceText. Declared choices, precheck keys and typed answer-validator keys keep priority across both read passes. Exact negative choices accept only their own declared words and keys. With amount, an unowned legacy payment question accepts a complete USD monetary answer or a simple payment instruction through readMoneyAmount; uncertain prose yields to DISPATCH without declaring an action failure. A lone digit keeps the question's keypad policy; amount:'marked' still requires marked money. An owning FORM supplies form_context and performs its own field, correction, provider-question and confirmation matching before deciding to retry or yield, retaining its draft and safety guards. Optional answer_precheck runs before choices; answer_validator runs only when no choice matched. AGENT/0 requests a person; EXIT/* leaves the request; a consumed switch offer routes its declared flow. Params include question(_es), choices [{key,phrases,exact?,negative?,neutral?}], retry(_es), accept_other, expect, amount, digits, exit_context(_es), pii and form_context.",
+    "version": "1.23.0",
+    "description": "Worker: ask one question and return cargo.choice plus the original cargo.choiceText. Declared choices, precheck keys and typed answer-validator keys keep priority across both read passes. Exact negative choices accept only their own declared words and keys. With amount, an unowned legacy payment question accepts a complete USD monetary answer or a simple payment instruction through readMoneyAmount; uncertain prose yields to DISPATCH without declaring an action failure. A lone digit keeps the question's keypad policy; amount:'marked' still requires marked money. An owning FORM supplies form_context and performs its own field, correction, provider-question and confirmation matching before deciding to retry or yield, retaining its draft and safety guards. Optional answer_precheck runs before choices; answer_validator runs only when no choice matched. AGENT/0 requests a person; EXIT/* leaves the request; a consumed switch offer routes its declared flow. Params include question(_es), choices [{key,phrases,exact?,negative?,neutral?}], retry(_es), accept_other, expect, amount, digits, exit_context(_es), pii and form_context. With rank ('insist' or 'open'), any non-empty answer no reader matched goes to the reply ranker (rank-choice-reply) before it is asked again: insist offers only the declared choices (a withdrawal still ends the flows; a new request is not taken) and, after the second miss, returns cargo.choice '' instead of DISPATCH; open also offers a person and lets a new request leave.",
     "parameters": [
-      {"name":"form_context","type":"object","description":"Optional declared FORM reader context {form,current,names,questions}; valid field readings take precedence over stale verification-code echoes."},
+      {
+        "name": "form_context",
+        "type": "object",
+        "description": "Optional declared FORM reader context {form,current,names,questions}; valid field readings take precedence over stale verification-code echoes."
+      },
       {
         "name": "question",
         "type": "string",
@@ -97,6 +101,18 @@ export const FLOWS = [
         "name": "as_spoken",
         "type": "boolean",
         "description": "Keep exact speech independently of numeric or amount semantics"
+      },
+      {
+        "name": "rank",
+        "type": "string",
+        "description": "'insist' or 'open': an answer no reader matched, of any kind as long as it is not empty, is read by the reply ranker over the declared choices. insist: only those choices (EXIT and a withdrawal still leave), never a new request; the second miss returns cargo.choice '' (no DISPATCH). open: a person is offered too and a new request leaves. Absent: unchanged (a short answer is asked again, a long one DISPATCHed).",
+        "required": false
+      },
+      {
+        "name": "firm",
+        "type": "boolean",
+        "description": "With rank: the ranker is never offered the 'yes' choice (a confirmation that authorizes an action is confirmed only by the caller's own words).",
+        "required": false
       }
     ],
     "variables": {
@@ -173,6 +189,22 @@ export const FLOWS = [
           "summary": "Shared channel input transport and platform choice handling",
           "parametersFrom": "parameters"
         }
+      },
+      "ac_rank": {
+        "type": "string",
+        "value": ""
+      },
+      "ac_ranked_key": {
+        "type": "string",
+        "value": ""
+      },
+      "ac_insist": {
+        "type": "boolean",
+        "value": false
+      },
+      "ac_firm": {
+        "type": "boolean",
+        "value": false
       }
     },
     "steps": [
@@ -187,6 +219,24 @@ export const FLOWS = [
         "type": "SET",
         "variable": "ac_other",
         "value": "typeof accept_other !== 'undefined' && (accept_other === true || accept_other === 'true')"
+      },
+      {
+        "id": "ac_rank_mode",
+        "type": "SET",
+        "variable": "ac_rank",
+        "value": "typeof rank !== 'undefined' && (rank === 'insist' || rank === 'open') ? rank : ''"
+      },
+      {
+        "id": "ac_rank_insist",
+        "type": "SET",
+        "variable": "ac_insist",
+        "value": "ac_rank === 'insist'"
+      },
+      {
+        "id": "ac_rank_firm",
+        "type": "SET",
+        "variable": "ac_firm",
+        "value": "typeof firm !== 'undefined' && (firm === true || firm === 'true')"
       },
       {
         "id": "ac_takes_amount",
@@ -467,10 +517,53 @@ export const FLOWS = [
         "value": "(cargo.digits = typeof digits !== 'undefined' && digits && typeof digits === 'object' ? digits : undefined, true)"
       },
       {
+        "id": "ac_rank_clear",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "(delete cargo.rankedChoice, true)"
+      },
+      {
+        "id": "ac_rank_first",
+        "type": "CASE",
+        "branches": {
+          "condition: ac_key === '' && !ac_other && ac_rank !== '' && String(ac_answer || '').trim() !== ''": {
+            "id": "ac_rank_first_call",
+            "type": "FLOW",
+            "value": "rank-choice-reply",
+            "callType": "call",
+            "parameters": {
+              "question": "{{question}}",
+              "question_es": "{{ac_q_es}}",
+              "choices": "{{choices}}",
+              "insist": "{{ac_insist}}",
+              "firm": "{{ac_firm}}"
+            }
+          },
+          "default": {
+            "id": "ac_rank_first_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "ac_rank_first_pick",
+        "type": "SET",
+        "variable": "ac_ranked_key",
+        "value": "typeof cargo.rankedChoice === 'string' ? cargo.rankedChoice : ''"
+      },
+      {
+        "id": "ac_rank_first_take",
+        "type": "SET",
+        "variable": "ac_key",
+        "value": "ac_key === '' && !ac_other && ac_rank !== '' && typeof cargo.rankedChoice === 'string' && cargo.rankedChoice ? (delete cargo.rankedChoice, ac_ranked_key) : ac_key"
+      },
+      {
         "id": "ac_missed_once",
         "type": "SET",
         "variable": "ac_missed",
-        "value": "ac_key === '' && !ac_other && (String(ac_answer || '').split(/\\s+/).filter(function(w) { return /[a-záéíóúüñ]/i.test(w); }).length < 3 || (typeof reask_long !== 'undefined' && (reask_long === true || reask_long === 'true')))"
+        "value": "ac_key === '' && !ac_other && (ac_rank !== '' || String(ac_answer || '').split(/\\s+/).filter(function(w) { return /[a-záéíóúüñ]/i.test(w); }).length < 3 || (typeof reask_long !== 'undefined' && (reask_long === true || reask_long === 'true')))"
       },
       {
         "id": "ac_reask_on_miss",
@@ -644,6 +737,49 @@ export const FLOWS = [
         "value": "ac_key === '' && !ac_other && !ac_amount && cargo.voice && String(ac_answer || '').trim().replace(/[.,!?;:]+$/, '') === '9' && !!callerTextNumber(cargo) ? '__text' : ac_key"
       },
       {
+        "id": "ac_rank_clear_again",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "(delete cargo.rankedChoice, true)"
+      },
+      {
+        "id": "ac_rank_again",
+        "type": "CASE",
+        "branches": {
+          "condition: ac_missed && ac_key === '' && !ac_other && ac_rank !== '' && String(ac_answer || '').trim() !== ''": {
+            "id": "ac_rank_again_call",
+            "type": "FLOW",
+            "value": "rank-choice-reply",
+            "callType": "call",
+            "parameters": {
+              "question": "{{question}}",
+              "question_es": "{{ac_q_es}}",
+              "choices": "{{choices}}",
+              "insist": "{{ac_insist}}",
+              "firm": "{{ac_firm}}"
+            }
+          },
+          "default": {
+            "id": "ac_rank_again_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "ac_rank_again_pick",
+        "type": "SET",
+        "variable": "ac_ranked_key",
+        "value": "typeof cargo.rankedChoice === 'string' ? cargo.rankedChoice : ''"
+      },
+      {
+        "id": "ac_rank_again_take",
+        "type": "SET",
+        "variable": "ac_key",
+        "value": "ac_missed && ac_key === '' && !ac_other && ac_rank !== '' && typeof cargo.rankedChoice === 'string' && cargo.rankedChoice ? (delete cargo.rankedChoice, ac_ranked_key) : ac_key"
+      },
+      {
         "id": "ac_keypad_done",
         "type": "SET",
         "variable": "assignment_side_effect",
@@ -698,6 +834,12 @@ export const FLOWS = [
             "variable": "assignment_side_effect",
             "value": "cargo.choice = 'other', cargo.choiceText = String(ac_answer || '')"
           },
+          "condition: ac_key === '' && ac_rank === 'insist'": {
+            "id": "ac_insist_none",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "cargo.choice = '', cargo.choiceText = String(ac_answer || '')"
+          },
           "condition: ac_key === ''": {
             "id": "ac_other_request",
             "type": "DISPATCH"
@@ -712,5 +854,113 @@ export const FLOWS = [
       }
     ],
     "scope": "isolated"
+  },
+  {
+    "id": "rank-choice-reply",
+    "name": "RankChoiceReply",
+    "version": "1.0.0",
+    "scope": "isolated",
+    "description": "Worker: rank an answer no reader matched over a question's declared choices and return the pick as cargo.rankedChoice ('' when none). insist: only the declared choices are offered and a new request is not taken (a withdrawal still ends the flows); otherwise a person is offered too and a new request leaves. firm: the 'yes' choice is never offered.",
+    "parameters": [
+      {
+        "name": "question",
+        "type": "string",
+        "description": "The question (English)"
+      },
+      {
+        "name": "question_es",
+        "type": "string",
+        "description": "The question (Spanish)"
+      },
+      {
+        "name": "choices",
+        "type": "array",
+        "description": "[{key, label?, phrases}] as ask-choice takes them"
+      },
+      {
+        "name": "insist",
+        "type": "boolean",
+        "description": "Only the declared choices; a new request stays"
+      },
+      {
+        "name": "firm",
+        "type": "boolean",
+        "description": "Never offer 'yes'"
+      }
+    ],
+    "variables": {
+      "rc_asked": {
+        "type": "string",
+        "value": ""
+      },
+      "rc_ranked": {
+        "type": "array",
+        "value": []
+      },
+      "rc_stay": {
+        "type": "boolean",
+        "value": false
+      },
+      "reply": {
+        "type": "object",
+        "value": null
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "collector",
+          "summary": "The reply ranker over one question's declared choices",
+          "parametersFrom": "parameters"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "rc_reset",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "cargo.rankedChoice = ''"
+      },
+      {
+        "id": "rc_question",
+        "type": "SET",
+        "variable": "rc_asked",
+        "value": "language === 'es' && typeof question_es !== 'undefined' && question_es ? question_es : question"
+      },
+      {
+        "id": "rc_insist",
+        "type": "SET",
+        "variable": "rc_stay",
+        "value": "typeof insist !== 'undefined' && (insist === true || insist === 'true')"
+      },
+      {
+        "id": "rc_choices",
+        "type": "SET",
+        "variable": "rc_ranked",
+        "value": "(Array.isArray(choices) ? choices : []).filter(function(c,i,all){return c && c.key !== undefined && !((firm === true || firm === 'true') && String(c.key) === 'yes') && all.findIndex(function(o){return o && String(o.key) === String(c.key);}) === i;}).map(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p !== String(c.key);}).slice(0,6);return {key:String(c.key),label:String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key))};}).concat(rc_stay ? [] : [{key:'__agent',label:'speak with a person (a live agent)'}])"
+      },
+      {
+        "id": "rc_clear",
+        "type": "SET",
+        "variable": "reply",
+        "value": "null"
+      },
+      {
+        "id": "rc_dispatch",
+        "type": "DISPATCH",
+        "onResponse": "continue",
+        "responseContext": "Current question: {{rc_asked}}",
+        "responseChoices": "rc_ranked",
+        "responseVariable": "reply",
+        "responseStay": "rc_stay"
+      },
+      {
+        "id": "rc_take",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "cargo.rankedChoice = reply && reply.key !== undefined && rc_ranked.some(function(c){return c.key === String(reply.key);}) ? String(reply.key) : ''"
+      }
+    ]
   }
 ];

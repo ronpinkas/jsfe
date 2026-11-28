@@ -42,7 +42,7 @@ const PARTS=[{key:'zip',label:'ZIP code',label_es:'Código postal',phrases:['1',
 const declined=C('collect-geocoded-address-declined','Ask which part of the declined address is wrong, re-ask only that part, or start a fresh pass.',[
    S('address_retry_owner','parent_form','cargo.forms[form_instance].parent'),S('address_retry_input','result_input','cargo.forms[form_instance].result_input'),
    S('address_retry_part_q','part_question',"'Which part is wrong: 1 the zip code, 2 the city, 3 the street, or 4 the apartment? Or '+channelVerb('en',cargo)+' ALL to start over.'"),S('address_retry_part_q_es','part_question_es',"'¿Qué parte está mal: 1 el código postal, 2 la ciudad, 3 la calle, o 4 el apartamento? O '+channelVerb('es',cargo)+' TODO para empezar de nuevo.'"),
-   F('address_retry_part_ask','ask-choice',{question:'{{part_question}}',question_es:'{{part_question_es}}',choices:'{{parts}}'}),
+   F('address_retry_part_ask','ask-choice',{question:'{{part_question}}',question_es:'{{part_question_es}}',choices:'{{parts}}',rank:'insist'}),
    S('address_retry_part','part',"['zip','city','street','unit','all'].indexOf(cargo.choice)>=0 ? cargo.choice : 'all'"),
    S('address_retry_clear','noop',"(part==='all' ? (resetFormInputs(cargo,form_instance,['zip','city','city_state','street','unit']),cargo.forms[form_instance].data={retry:true,need_city:false}) : resetFormInputs(cargo,form_instance,[part==='city' ? (cargo.forms[form_instance].data.city_choice ? 'city' : 'city_state') : part]),true)"),
    F('address_retry','collect-geocoded-address',{form_instance:'{{form_instance}}',parent_form:'{{parent_form}}',result_input:'{{result_input}}'},'replace')

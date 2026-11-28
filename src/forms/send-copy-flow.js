@@ -37,13 +37,15 @@ const ANYTHING_ELSE_ES = ' ¿Hay algo más en lo que le pueda ayudar?';
 const TEXT_WORDS = ['1', 'text', 'texto', 'sms', 'message', 'text message', 'mensaje', 'mensaje de texto'];
 // A text message is one message: Twilio rejects a body over 1,600 characters (error 21617), so longer content goes by email.
 const TEXT_MAX = 1600;
+// The first email address in a text, without trailing punctuation ('' when none).
+const EMAIL_IN_JS = "(function (t) { return (String(t || '').match(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/) || [''])[0].replace(/[.,;:]+$/, ''); })";
 const EMAIL_WORDS = ['2', 'email', 'e-mail', 'mail', 'correo', 'correo electrónico', 'correo electronico', 'email address'];
 
 const sendCopy = defineWorker({
    contract: { role: 'router', summary: 'Sends a reply, registered document, the whole conversation or a link to continue it on the web, as the caller picks, by text or email, through the system send workers or the document\'s sender flow' },
    id: 'send-copy',
    name: 'SendCopy',
-   version: '1.2.0',
+   version: '1.3.0',
    primary: true,
    prompt: 'Send a copy',
    prompt_es: 'Enviar una copia',
@@ -80,13 +82,14 @@ const sendCopy = defineWorker({
          question_es: '{{sc_offer_q_es}}',
          choices: [{ key: 'yes', phrases: ['1'] }, { key: 'no', phrases: ['2'] }],
          digits: { min: 1, max: 1 },
+         rank: 'insist',
       })),
       when('sc_offer_read', '!sc_item', set('sc_offer_pick', 'sc_item', "cargo.choice === 'yes' ? sc_last : null")),
       when('sc_offer_no', '!sc_item', say('sc_offer_no_say', "Okay. Tell me what you'd like me to send, for example: text me my balance.", 'De acuerdo. Dígame qué quiere que le envíe, por ejemplo: envíeme mi saldo por mensaje.')),
       when('sc_offer_no_end', '!sc_item', end('sc_offer_no_done')),
 
       // the medium: the one asked for, else the destination's shape, else asked; text needs the tenant's sender
-      set('sc_email', 'sc_email', "(String(typeof destination === 'string' ? destination : '').match(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/) || [''])[0].replace(/[.,;:]+$/, '')"),
+      set('sc_email', 'sc_email', `${EMAIL_IN_JS}(typeof destination === 'string' ? destination : '')`),
       set('sc_phone', 'sc_phone', "readPhone(typeof destination === 'string' ? destination : '')"),
       set('sc_medium', 'sc_medium', "typeof medium === 'string' && (medium === 'text' || medium === 'email') ? medium : sc_email ? 'email' : sc_phone ? 'text' : ''"),
       // the web chat link: texted to the caller's number when nothing was named, else emailed to the email on file
@@ -114,9 +117,15 @@ const sendCopy = defineWorker({
          question_es: '{{sc_medium_q_es}}',
          choices: [{ key: 'text', phrases: TEXT_WORDS }, { key: 'email', phrases: EMAIL_WORDS }],
          digits: { min: 1, max: 1 },
+         rank: 'insist',
+         answer_precheck: 'send-copy-destination-answer',
       })),
       when('sc_ask_medium_read', '!sc_medium', set('sc_medium_pick', 'sc_medium', "cargo.choice === 'text' || cargo.choice === 'email' ? cargo.choice : ''")),
-      when('sc_no_medium_end', '!sc_medium', end('sc_no_medium_done')),
+      // an email address or a phone number answers the question and is where it goes (owner 2026-11-28)
+      when('sc_medium_email', "sc_medium === 'email' && !sc_email", set('sc_medium_email_set', 'sc_email', `${EMAIL_IN_JS}(cargo.choiceText)`)),
+      when('sc_medium_phone', "sc_medium === 'text' && !sc_phone", set('sc_medium_phone_set', 'sc_phone', "readPhone(String(cargo.choiceText || ''))")),
+      when('sc_no_medium_say', '!sc_medium', say('sc_no_medium_line', "Okay, I didn't send it." + ANYTHING_ELSE, 'De acuerdo, no lo envié.' + ANYTHING_ELSE_ES)),
+      when('sc_no_medium_end', '!sc_medium', end('sc_no_medium_done', { outcome: 'unresolved', reason: 'no_medium' })),
 
       // another number or email, not given (prod 2026-11-19 14:57: "Can you text it to another number?" was texted to the
       // number on file again): asked here, before any sender or the number on file is used
@@ -182,7 +191,14 @@ const sendCopy = defineWorker({
          question_es: '{{sc_confirm_q_es}}',
          choices: [{ key: 'yes', phrases: ['1'] }, { key: 'no', phrases: ['2'] }],
          digits: { min: 1, max: 1 },
+         rank: 'insist',
+         firm: true,
+         answer_precheck: 'send-copy-destination-answer',
       })),
+      // another email address or phone number: SendCopy again with it, so it is read back in its turn
+      when('sc_corrected', "!sc_trusted && (cargo.choice === 'email' || cargo.choice === 'text')", set('sc_corrected_set', 'sc_given', `cargo.choice === 'email' ? ${EMAIL_IN_JS}(cargo.choiceText) : readPhone(String(cargo.choiceText || ''))`)),
+      when('sc_corrected_medium', "!sc_trusted && (cargo.choice === 'email' || cargo.choice === 'text')", set('sc_corrected_medium_set', 'sc_medium', 'cargo.choice')),
+      when('sc_corrected_again', "!sc_trusted && !!sc_given && (sc_medium === 'email' || sc_medium === 'text') && (cargo.choice === 'email' || cargo.choice === 'text')", { id: 'sc_corrected_again_flow', type: 'FLOW', value: 'send-copy', callType: 'replace', parameters: { item: '{{sc_item.key}}', medium: '{{sc_medium}}', destination: '{{sc_given}}' } }),
       when('sc_confirm_no', "!sc_trusted && cargo.choice !== 'yes'", say('sc_confirm_no_say', "Okay, I didn't send it." + ANYTHING_ELSE, 'De acuerdo, no lo envié.' + ANYTHING_ELSE_ES)),
       when('sc_confirm_no_end', "!sc_trusted && cargo.choice !== 'yes'", end('sc_confirm_no_done', { outcome: 'unresolved', reason: 'declined' })),
 
@@ -198,4 +214,18 @@ const sendCopy = defineWorker({
    ],
 });
 
-export const FLOWS = [sendCopy];
+// An email address or a phone number answers SendCopy's text-or-email question and its read-back (owner 2026-11-28): the key
+// is the medium it goes by.
+const destinationAnswer = defineWorker({
+   contract: { role: 'collector', summary: 'Reads an email address or a phone number as the medium it is sent by' },
+   id: 'send-copy-destination-answer',
+   scope: 'shared',
+   name: 'SendCopyDestinationAnswer',
+   version: '1.0.0',
+   description: "Worker: answer_key 'email' when the answer holds an email address, 'text' when it is a phone number, else nothing.",
+   parameters: [{ name: 'answer', type: 'string', description: 'The answer' }],
+   variables: vars({ noop: false }),
+   steps: [set('scd_key', 'answer_key', `${EMAIL_IN_JS}(answer) ? 'email' : readPhone(String(answer || '')) ? 'text' : ''`)],
+});
+
+export const FLOWS = [sendCopy, destinationAnswer];

@@ -395,7 +395,7 @@ const collectInput = {
    id: 'collect-input', name: 'CollectInput', version: '1.0.0', scope: 'isolated',
    description: "Worker: ask the form's current input once and file the answer wherever it belongs in the form chain (matchInputs, decided by scope; a declared confirm_against pair is asked). One reading → collect-input-accept; ambiguous → disambiguate-input; a question about the form's data → provide-data; an answer with words that fits nothing → the reply ranker (read-form-choice); an answer without words → counted as a miss, asked again, and the fourth (max_misses) → DISPATCH. Params: form, current, questions, provides, exit_context(_es).",
    parameters: ['form', 'current', 'questions', 'provides', 'exit_context', 'exit_context_es'].map((n) => ({ name: n, type: ['questions'].includes(n) ? 'array' : n === 'provides' ? 'object' : 'string', description: n })),
-   variables: vars({ ci_clarify:null, ci_partial:'', ci_no_owner:'', ci_no_flow:'', ci_no_up:false, ci_reply_reader:'', ci_exhaustion:null, ci_d: {}, ci_pre: '', ci_val: '', ci_routed: '', ci_names: [], ci_chain: [], ci_spec: null, ci_choices: [], ci_q: '', ci_q_es: '', ci_missed: 0, ci_max: 3, ci_misses:0,ci_miss_limit:4,ci_must:false, ci_m: null, ci_qkey: '', ci_skip_gate:'', ci_words: 0, ci_digits: null, ci_amount: false, ci_as_spoken:false, ci_reader:{}, ci_pii: false, ci_ctx: '', ci_ctx_es: '' }),
+   variables: vars({ ci_clarify:null, ci_partial:'', ci_no_owner:'', ci_no_flow:'', ci_no_up:false, ci_reply_reader:'', ci_exhaustion:null, ci_d: {}, ci_pre: '', ci_val: '', ci_routed: '', ci_names: [], ci_chain: [], ci_spec: null, ci_choices: [], ci_q: '', ci_q_es: '', ci_missed: 0, ci_max: 3, ci_misses:0,ci_miss_limit:4,ci_must:false, ci_m: null, ci_qkey: '', ci_skip_gate:'', ci_said:false, ci_digits: null, ci_amount: false, ci_as_spoken:false, ci_reader:{}, ci_pii: false, ci_ctx: '', ci_ctx_es: '' }),
    steps: [
       SET('ci_find_spec', 'ci_spec', "(function () { var s = ((cargo.forms[form] || {}).specs || []).filter(function (s) { return s.name === current; })[0]; return s ? (Array.isArray(s.any_of) ? Object.assign({}, s, { profile: { kind: 'group' } }) : s) : null; })()"),
       SET('ci_current_names', 'ci_names', "Array.isArray(ci_spec && ci_spec.any_of) ? ci_spec.any_of.map(function (m) { return m.name; }) : [current]"),
@@ -466,7 +466,9 @@ const collectInput = {
       SET('ci_enrich','ci_m','enrichFormMatches(ci_m, ci_chain, form, ci_names, current)'),
       SET('ci_question_key', 'ci_qkey', "ci_m.questions.length ? ci_m.questions[0] : !ci_m.hits.length && !ci_m.ambiguous.length && Array.isArray(questions) && questions.length && provides ? pickChoice(cargo.choiceText, questions.map(function(question){return Object.assign({},question,{exact:true});}), false) : ''"),
       WHEN('ci_understood','ci_m.hits.length || ci_m.ambiguous.length || ci_m.questions.length || ci_qkey && ci_qkey.indexOf("__") !== 0',SIDE('ci_clear_misses','clearFormMisses(cargo,form,current)')),
-      SET('ci_count_words', 'ci_words', "String(cargo.choiceText || '').split(/\\s+/).filter(function (w) { return /[a-záéíóúüñ]/i.test(w); }).length"),
+      // Any answer no reader matched goes to the reply ranker, whatever it holds, as long as it is not empty (owner 2026-11-28:
+      // a price said alone, "479.", was asked again unread because it had no letter).
+      SET('ci_said_anything', 'ci_said', "String(cargo.choiceText || '').trim() !== ''"),
       // Independent field clauses are committed before a provider can suspend on its gate.
       WHEN('ci_question_ambiguity','ci_m.questions.length > 0 && ci_m.ambiguous.length > 0',FLOW('ci_question_clarify','disambiguate-input','call',{readings:'{{ci_m.ambiguous}}',hits:'{{ci_m.hits}}',remaining:'{{ci_m.remaining}}'})),
       WHEN('ci_question_fields','ci_m.questions.length > 0 && !ci_m.ambiguous.length && ci_m.hits.length > 0',FLOW('ci_question_accept_fields','collect-input-accept','call',{hits:'{{ci_m.hits}}'})),
@@ -484,7 +486,7 @@ const collectInput = {
          'condition: ci_m.hits.length > 0': FLOW('ci_accept', 'collect-input-accept', 'call', { hits: '{{ci_m.hits}}' }),
          "condition: ci_m.questions.length > 0": END('ci_question_handled'),
          "condition: ci_qkey && ci_qkey.indexOf('__') !== 0": FLOW('ci_question_asked', 'provide-data', 'call', { form:'{{form}}', provides: '{{provides}}', asked: '{{ci_qkey}}', no_menu: 'true',no_gate:'{{ci_skip_gate}}' }),
-         "condition: ci_words > 0": FLOW('ci_elsewhere', '{{ci_reply_reader}}', 'call', { form: '{{form}}', input: '{{current}}', question: '{{ci_q}}', question_es: '{{ci_q_es}}', choices: '{{ci_choices}}', firm: '{{ci_spec.confirmation}}' }),
+         "condition: ci_said": FLOW('ci_elsewhere', '{{ci_reply_reader}}', 'call', { form: '{{form}}', input: '{{current}}', question: '{{ci_q}}', question_es: '{{ci_q_es}}', choices: '{{ci_choices}}', firm: '{{ci_spec.confirmation}}' }),
          default: SIDE('ci_miss', "(missFormInput(cargo,form,current),true)") } },
    ],
 };
@@ -569,6 +571,8 @@ const readFormResponse={
 // reaches the ranker, which is offered every choice the chain's reader would accept. A clear withdrawal (`abort`) ends every
 // flow, as anywhere; any other verdict that picks none of them, a new request included, stays: "I understand, first let's {first_task}." and the question again. It uses no
 // attempt: only a value the field rejected does (its contract: an unreadable answer is never handed away).
+// The answer holds a word (a run with a letter).
+const HAS_WORD_JS="(String(cargo.choiceText || '').split(/\\s+/).some(function(w){return /[a-záéíóúüñ]/i.test(w);}))";
 const rankedMiss=(id)=>SIDE(id,"(formMustComplete(cargo,form,input) ? (missFormInput(cargo,form,input),cargo.forms[form].feedback[input]='first') : (cargo.forms[form].attempts=cargo.forms[form].attempts || {},cargo.forms[form].attempts[input]=Number(cargo.forms[form].attempts[input] || 0)+1,cargo.forms[form].feedback=cargo.forms[form].feedback || {},cargo.forms[form].feedback[input]='miss'),true)");
 // The ranker is offered only a person. Text is never offered: its label matched "continuar", "texto" and "enlace", and a
 // call moved to text hangs up (prod 2026-10-28: 7 of 7 such picks were wrong). TEXTO and keypad 9 are read before it.
@@ -651,7 +655,10 @@ const readFormChoice={
   WHEN('choice_args_done','!picked && args.hits.length',END('choice_args_end')),
   WHEN('choice_args_ambiguous','!picked && args.ambiguous.length',FLOW('choice_args_clarify','disambiguate-input','call',{readings:'{{args.ambiguous}}',hits:[],remaining:[]})),
   WHEN('choice_args_ambiguous_done','!picked && args.ambiguous.length',END('choice_args_ambiguous_end')),
-  WHEN('choice_none','!picked',rankedMiss('choice_miss')),
+  // An answer with no word in it that the ranker did not pick keeps the miss it always cost (max_misses), never an attempt:
+  // only the ranker's pick is new for it (owner 2026-11-28).
+  WHEN('choice_none','!picked && '+HAS_WORD_JS,rankedMiss('choice_miss')),
+  WHEN('choice_none_wordless','!picked && !'+HAS_WORD_JS,SIDE('choice_wordless_miss','(missFormInput(cargo,form,input),true)')),
   WHEN('choice_none_end','!picked',END('choice_none_done')),
   SIDE('choice_take',"(cargo.choice=picked,cargo.choiceText=picked,true)"),
   SET('choice_read','reading',"owner ? enrichFormMatches(readFormAnswer(picked, chain, owner, picked, []), chain, form, [owner.name], owner.name) : enrichFormMatches(readFormAnswer(picked, chain, { form: form, name: input }, picked, []), chain, form, [input], input)"),
@@ -1028,7 +1035,7 @@ const provideData = {
       SET('pd_menu_keys', 'pd_mkeys', `${KEYS_JS}(pd_menu.length)`),
       SET('pd_menu_q', 'pd_q', "'What would you like to know? ' + pd_menu.map(function (m, i) { return (cargo.voice ? 'Press ' + pd_mkeys[i] + ' or say ' : 'Say ') + String(m.label || m.key).toUpperCase(); }).join(', ') + '.'"),
       SET('pd_menu_q_es', 'pd_q_es', "'¿Qué le gustaría saber? ' + pd_menu.map(function (m, i) { return (cargo.voice ? 'Presione ' + pd_mkeys[i] + ' o diga ' : 'Diga ') + String(m.label_es || m.label || m.key).toUpperCase(); }).join(', ') + '.'"),
-      WHEN('pd_ask_which', '!pd_keys.length', FLOW('pd_ask', 'ask-choice', 'call', { question: '{{pd_q}}', question_es: '{{pd_q_es}}', choices: '{{pd_menu_choices}}', digits: { min: 1, max: 1 } })),
+      WHEN('pd_ask_which', '!pd_keys.length', FLOW('pd_ask', 'ask-choice', 'call', { question: '{{pd_q}}', question_es: '{{pd_q_es}}', choices: '{{pd_menu_choices}}', digits: { min: 1, max: 1 }, rank: 'open' })),
       SET('pd_from_menu', 'pd_keys', "pd_keys.length ? pd_keys : (function (k) { var s = (provides.sets || []).filter(function (x) { return x.key === k; })[0]; return s ? s.facts.slice() : provides.facts.some(function (f) { return f.key === k; }) ? [k] : []; })(String(cargo.choice || ''))"),
       WHEN('pd_nothing', '!pd_keys.length', END('pd_nothing_end')),
       SET('pd_needs_gate', 'pd_gated', "!!provides.gate && pd_keys.some(function (k) { var f = provides.facts.filter(function (x) { return x.key === k; })[0]; return !f || f.public !== true; })"),

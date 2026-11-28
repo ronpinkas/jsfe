@@ -4,7 +4,7 @@ import {FLOWS,linkFormSchemas} from '../dist/forms/index.js';
 import {STANDARD_FUNCTIONS} from '../dist/helpers/index.js';
 // A preset's question and retry use the channel's own words: "say or enter" on a call, "type" in writing (prod 2026-10-26:
 // "Por favor diga o ingrese el número de su tarjeta" on web D365 and WhatsApp).
-const engine=new WorkflowEngine({info(){},debug(){},error(){},warn(){}},async()=>'{"flowName":"None"}',linkFormSchemas(FLOWS),[],{...STANDARD_FUNCTIONS},{},false,'en');engine.disableCommands();
+const engine=new WorkflowEngine({info(){},debug(){},error(){},warn(){}},async(system,user,schema,request)=>request?.task==='rank_reply'?JSON.stringify({option:'answers'}):'{"flowName":"None"}',linkFormSchemas(FLOWS),[],{...STANDARD_FUNCTIONS},{},false,'en');engine.disableCommands();
 let session,checks=0;const say=async(content,start)=>{session=JSON.parse(JSON.stringify(await engine.updateActivity({role:'user',content,...(start?{start:{flow:'collect-credit-card'}}:{})},JSON.parse(JSON.stringify(session)))));return String(session.response||'').replace(/\s+/g,' ');};
 const begin=async(language,voice)=>{session=engine.initSession('t',crypto.randomUUID(),language);session.cargo.voice=voice;return say('start',true);};
 for(const [language,voice,question,retry] of [
