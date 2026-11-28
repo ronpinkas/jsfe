@@ -18944,6 +18944,12 @@
         "description": "The phone number or email address the user gave to send it to, as given."
       },
       {
+        "name": "no_closing",
+        "type": "boolean",
+        "internal": true,
+        "description": "Internal: true when the calling flow continues the conversation itself, so no closing question is asked."
+      },
+      {
         "name": "other_destination",
         "type": "boolean",
         "description": "true when the user asks to send it to a different, new or other phone number or email than their own, without saying what it is ('another number', 'a different email', 'otro número', 'a mi otro correo'); false when they give the number or email, or name none."
@@ -19104,8 +19110,8 @@
           "condition: !sc_items.length": {
             "id": "sc_nothing_say",
             "type": "SAY",
-            "value": "I don't have anything to send yet. Is there anything else I can help you with?",
-            "value_es": "Todavía no tengo nada que enviarle. ¿Hay algo más en lo que le pueda ayudar?"
+            "value": "I don't have anything to send yet.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "Todavía no tengo nada que enviarle.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
           },
           "default": {
             "id": "sc_nothing_skip",
@@ -19430,8 +19436,8 @@
           "condition: sc_item.kind === 'web_link' && !sc_link": {
             "id": "sc_link_none_say",
             "type": "SAY",
-            "value": "Sorry, I couldn't make a link to continue on the web. Is there anything else I can help you with?",
-            "value_es": "Lo siento, no pude crear un enlace para continuar en la web. ¿Hay algo más en lo que le pueda ayudar?"
+            "value": "Sorry, I couldn't make a link to continue on the web.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "Lo siento, no pude crear un enlace para continuar en la web.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
           },
           "default": {
             "id": "sc_link_none_skip",
@@ -19672,8 +19678,8 @@
           "condition: !sc_medium": {
             "id": "sc_no_medium_line",
             "type": "SAY",
-            "value": "Okay, I didn't send it. Is there anything else I can help you with?",
-            "value_es": "De acuerdo, no lo envié. ¿Hay algo más en lo que le pueda ayudar?"
+            "value": "Okay, I didn't send it.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "De acuerdo, no lo envié.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
           },
           "default": {
             "id": "sc_no_medium_say_skip",
@@ -19761,8 +19767,8 @@
           "condition: sc_other && sc_medium === 'text' && !sc_phone": {
             "id": "sc_other_number_bad_say",
             "type": "SAY",
-            "value": "Sorry, I couldn't read that phone number. Is there anything else I can help you with?",
-            "value_es": "Lo siento, no pude entender ese número de teléfono. ¿Hay algo más en lo que le pueda ayudar?"
+            "value": "Sorry, I couldn't read that phone number.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "Lo siento, no pude entender ese número de teléfono.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
           },
           "default": {
             "id": "sc_other_number_bad_skip",
@@ -19919,8 +19925,8 @@
           "condition: !!sc_item.sender && cargo.copyHandled !== true": {
             "id": "sc_sender_failed_say",
             "type": "SAY",
-            "value": "Sorry, I couldn't send it. Is there anything else I can help you with?",
-            "value_es": "Lo siento, no pude enviarlo. ¿Hay algo más en lo que le pueda ayudar?"
+            "value": "Sorry, I couldn't send it.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "Lo siento, no pude enviarlo.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
           },
           "default": {
             "id": "sc_sender_failed_skip",
@@ -20036,8 +20042,8 @@
           "condition: sc_medium === 'text' && !cargo.textTo": {
             "id": "sc_number_bad_say",
             "type": "SAY",
-            "value": "Sorry, I couldn't read that phone number. Is there anything else I can help you with?",
-            "value_es": "Lo siento, no pude entender ese número de teléfono. ¿Hay algo más en lo que le pueda ayudar?"
+            "value": "Sorry, I couldn't read that phone number.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "Lo siento, no pude entender ese número de teléfono.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
           },
           "default": {
             "id": "sc_number_bad_skip",
@@ -20351,7 +20357,8 @@
             "parameters": {
               "item": "{{sc_item.key}}",
               "medium": "{{sc_medium}}",
-              "destination": "{{sc_given}}"
+              "destination": "{{sc_given}}",
+              "no_closing": "{{no_closing}}"
             },
             "initializeDefaults": true
           },
@@ -20370,8 +20377,8 @@
           "condition: !sc_trusted && cargo.choice !== 'yes'": {
             "id": "sc_confirm_no_say",
             "type": "SAY",
-            "value": "Okay, I didn't send it. Is there anything else I can help you with?",
-            "value_es": "De acuerdo, no lo envié. ¿Hay algo más en lo que le pueda ayudar?"
+            "value": "Okay, I didn't send it.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "De acuerdo, no lo envié.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
           },
           "default": {
             "id": "sc_confirm_no_skip",
@@ -20463,8 +20470,8 @@
           "condition: sc_sent && sc_medium === 'text'": {
             "id": "sc_done_text_say",
             "type": "SAY",
-            "value": "Done. I texted it to the number ending in {{cargo.textTo4}}. Is there anything else I can help you with?",
-            "value_es": "Listo. Se lo envié por mensaje de texto al número que termina en {{cargo.textTo4}}. ¿Hay algo más en lo que le pueda ayudar?"
+            "value": "Done. I texted it to the number ending in {{cargo.textTo4}}.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "Listo. Se lo envié por mensaje de texto al número que termina en {{cargo.textTo4}}.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
           },
           "default": {
             "id": "sc_done_text_skip",
@@ -20481,8 +20488,8 @@
           "condition: sc_sent && sc_medium === 'email'": {
             "id": "sc_done_email_say",
             "type": "SAY",
-            "value": "Done. I emailed it to {{sc_to}}. Is there anything else I can help you with?",
-            "value_es": "Listo. Se lo envié por correo a {{sc_to}}. ¿Hay algo más en lo que le pueda ayudar?"
+            "value": "Done. I emailed it to {{sc_to}}.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "Listo. Se lo envié por correo a {{sc_to}}.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
           },
           "default": {
             "id": "sc_done_email_skip",
@@ -20499,8 +20506,8 @@
           "condition: !sc_sent": {
             "id": "sc_failed_say",
             "type": "SAY",
-            "value": "Sorry, I couldn't send it. Is there anything else I can help you with?",
-            "value_es": "Lo siento, no pude enviarlo. ¿Hay algo más en lo que le pueda ayudar?"
+            "value": "Sorry, I couldn't send it.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "Lo siento, no pude enviarlo.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
           },
           "default": {
             "id": "sc_failed_skip",
