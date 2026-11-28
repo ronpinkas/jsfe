@@ -35,12 +35,12 @@ await test('a reply with no identifier is ranked against the question\'s options
  let t=fixture();await t.start('lookup');rankedSeen.length=0;
  let r=await t.say("Don't know it.");
  assert.deepEqual(rankedSeen.at(-1).options.filter(o=>o.startsWith('choice:')).sort(),['choice:__agent','choice:exit','choice:gives_contact','choice:no_identifier','choice:other_contact']);
- assert.match(r,/^No problem\. Any phone number or email on your account works\. If you don't have any of them, type AGENT to speak with a person\. Please type the phone or email/);
+ assert.match(r,/^No problem\. Any phone number or email on your account works\. Please type the phone or email/);
  assert.equal(t.s.cargo.gceMisses,0);
  r=await t.say("Don't know it.");assert.match(r,/^No problem\. Any phone number.*Please type the phone or email/);assert.equal(t.s.cargo.gceMisses,1);
  assert.equal(await t.say('8185551234'),'FOUND 8185551234');
  t=fixture({},'es');await t.start('lookup');
- assert.match(await t.say('No lo sé.'),/^No hay problema\. Sirve cualquier teléfono o correo electrónico de su cuenta\. Si no tiene ninguno, escriba AGENTE/);
+ assert.match(await t.say('No lo sé.'),/^No hay problema\. Sirve cualquier teléfono o correo electrónico de su cuenta\. Por favor escriba/);
  t=fixture();await t.start('lookup');
  assert.match(await t.say('I have different phone number, different email.'),/^Sure, type that phone number or email\. Please type the phone or email/);
  assert.equal(await t.say('ana@example.com'),'FOUND ana@example.com');

@@ -13,7 +13,7 @@ for(const [answer,digits,es,kind] of [["I don't have that phone number anymore",
  let s=engine.initSession('u','otp-recovery',es?'es':'en');Object.assign(s.cargo,{voice:false,verb:'type',verb_es:'escriba',authOptions:{parent_form:''},authCancelFlow:'contact-support',otpVerified:false,otpFailure:'mismatch',otp_cell_number:'8185550000',otpSentOn:'cell'});
  s=await engine.updateActivity({role:'user',content:'start',start:{flow:'otp-probe',arguments:{}}},JSON.parse(JSON.stringify(s)));
  s=await engine.updateActivity({role:'user',content:answer},JSON.parse(JSON.stringify(s)));
- if(kind==='no-phone')assert.match(s.response,es?/el código no le puede llegar ahí.*AGENTE/s:/the code can't reach you there.*AGENT/s);
+ if(kind==='no-phone'){assert.match(s.response,es?/el código no le puede llegar ahí/:/the code can't reach you there/);assert.doesNotMatch(s.response,/AGENTE?\b/,'no person offered unasked');}
  if(kind==='resend')assert.equal(s.cargo.testResends,1);
  if(kind==='later')assert.match(s.response,/when you are free/);
  if(kind==='worded')assert.match(s.response,/Le explico\. Le envié un mensaje con un código de seis dígitos/);

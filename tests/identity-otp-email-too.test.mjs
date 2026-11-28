@@ -1,7 +1,7 @@
 /** A caller who cannot find the texted code, or asks for another way, gets a second code at the account's email without a
  * question (owner 2026-10-30, prod voice call of 10-30: seven "I can't find it" and two "another way" each heard "I sent it
  * by text message" again). The texted code stays valid beside the emailed one; one email per challenge; with no email on
- * file, or a refused address, the caller hears where the code went (and, for another way, how to reach a person).
+ * file, or a refused address, the caller hears where the code went (no person is offered unasked; owner 2026-11-28).
  * Synthetic caller and codes. */
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -51,10 +51,10 @@ for(const lang of ['en','es'])for(const voice of [false,true]){
    // once per challenge: a second difficulty hears where both went
    await begin(lang,voice);await say(SAID[lang][0]);
    r=await say(SAID[lang][0]);ok(emails.length===1&&w.where.test(r),`${tag}: a second "can't find" sends nothing more and says where both went [${r}]`);
-   // no email on file: where the code went; another way adds how to reach a person
+   // no email on file: where the code went, and no person offered (owner 2026-11-28)
    await begin(lang,voice,'');
    r=await say(SAID[lang][0]);ok(!emails.length&&/^(I sent it by text message|Se lo envié por mensaje de texto)/.test(r),`${tag}: no email on file, where the code went [${r}]`);
-   r=await say(SAID[lang][1]);ok(!emails.length&&/(To reach a person, (say|type) AGENT\.|Para hablar con una persona, (diga|escriba) AGENTE\.)/.test(r),`${tag}: another way with no email names the agent [${r}]`);
+   r=await say(SAID[lang][1]);ok(!emails.length&&!/AGENTE?\b/.test(r),`${tag}: another way with no email offers no agent [${r}]`);
    // an address stored in capitals is masked in lowercase (maskEmail)
    await begin(lang,voice,'ROBIN@EXAMPLE.COM');
    r=await say(SAID[lang][0]);ok(r.startsWith(voice?w.voice:w.text)&&!/EXAMPLE/.test(r)&&emails[0].to==='ROBIN@EXAMPLE.COM',`${tag}: a capitalised address is said in lowercase, sent as stored [${r}]`);
@@ -78,7 +78,7 @@ for(const lang of ['en','es'])for(const voice of [false,true]){
       r=await say(said);
       // no email known to the step (none on file, or the caller gave a phone and no account was read): nothing is sent, and the
       // caller may still give an email, which starts a new challenge there (curacao-identity-recovery-1021)
-      ok(!emails.length&&(lang==='es'?/el código no le puede llegar ahí\. Puede usar el correo electrónico de su cuenta, o (diga|escriba) AGENTE/:/the code can't reach you there\. You can use the email on your account instead, or (say|type) AGENT/).test(r),`${tag}: "${said}" with no email known: nothing sent, an email may be given [${r}]`);
+      ok(!emails.length&&(lang==='es'?/el código no le puede llegar ahí\. Puede usar el correo electrónico de su cuenta\./:/the code can't reach you there\. You can use the email on your account instead\./).test(r)&&!/AGENTE?\b/.test(r),`${tag}: "${said}" with no email known: nothing sent, an email may be given [${r}]`);
    }
    rankOption='answers';
 }

@@ -60,3 +60,14 @@ await begin('en',false,{});
 let r='';for(let i=0;i<3;i++)r=await say('999999');
 ok(/^.*I wasn't able to verify your account, so I can't continue right now\. Whenever you have access to receive the code for this account, we can try again\./.test(r),`no task: generic closing [${r}]`);
 console.log(`Verification failed: ${checks} checks passed`);
+
+// A channel where no person can be reached (owner 2026-11-28): the closing offers none.
+{
+   const {verificationFailedText}=await import('../dist/forms/identity-flows.js');
+   const cargo={verb:'type',verb_es:'escriba'};
+   assert.equal(verificationFailedText({...cargo,agentReachable:false},null,false,'agent'),'');
+   assert.equal(verificationFailedText({...cargo,agentReachable:false},null,true,'agent'),'');
+   assert.equal(verificationFailedText({...cargo,agentReachable:true},null,false,'agent'),'To reach a person, type AGENT.');
+   assert.equal(verificationFailedText(cargo,null,false,'agent'),'To reach a person, type AGENT.','an older host (no flag) keeps the offer');
+   console.log('verification failed: no agent offered where none can be reached');
+}

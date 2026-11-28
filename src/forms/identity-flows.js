@@ -103,7 +103,7 @@ export function rankedContactLine(kind,options,cargo,es=false) {
    const verb=es?cargo.verb_es:cargo.verb;
    const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';
    if(kind==='other_contact')return es?`Claro, ${verb} ese teléfono o correo electrónico.`:`Sure, ${verb} that phone number or email.`;
-   return es?`No hay problema. Sirve cualquier teléfono o correo electrónico de su cuenta${account?', o '+account:''}. Si no tiene ninguno, ${verb} AGENTE para hablar con una persona.`:`No problem. Any phone number or email on your account works${account?', or '+account:''}. If you don't have any of them, ${verb} AGENT to speak with a person.`;
+   return es?`No hay problema. Sirve cualquier teléfono o correo electrónico de su cuenta${account?', o '+account:''}.`:`No problem. Any phone number or email on your account works${account?', or '+account:''}.`;
 }
 export function contactError(kind,options,es=false) {
    const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';
@@ -365,13 +365,13 @@ const validateCode=worker('validate-otp-code','ValidateOtpCode','Validate a chal
       "condition: isAnswer(user_choice,'text')":call('otp_text','switch-to-text',undefined,'reboot'),
       'condition: matchesChoice(user_choice,otp_phrases.resend)':call('otp_resend','resend-otp-code',{resend_reason:'requested'}),
       'condition: matchesChoice(user_choice,otp_phrases.cannot_find)':say('otp_cannot_find','{{otp_where}}','{{otp_where_es}}'),
-      'condition: matchesChoice(user_choice,otp_phrases.another_way)':say('otp_no_other_way','{{otp_where}} To reach a person, {{cargo.verb}} AGENT.','{{otp_where_es}} Para hablar con una persona, {{cargo.verb_es}} AGENTE.'),
+      'condition: matchesChoice(user_choice,otp_phrases.another_way)':say('otp_no_other_way','{{otp_where}}','{{otp_where_es}}'),
       'condition: matchesChoice(user_choice,otp_phrases.later)':say('otp_later',"No problem. Say TEXT and I'll continue with you by message so you can do this when you are free, or {{cargo.verb}} the code whenever you are ready.",'No hay problema. Diga TEXTO y sigo con usted por mensaje para que lo haga cuando esté libre, o {{cargo.verb_es}} el código cuando pueda.'),
       // code_validator said why this answer is not taken (answer_key 'code_notice'): the question is asked again; it counts as a format miss.
       "condition: answer_key === 'code_notice'":effect('otp_tenant_notice_said','true'),
       'condition: normalized_otp_code.length > 0 && Number(cargo.otpFormatMisses || 0)<2':say('otp_bad_format',"I was expecting a 6-digit code. Let's try again.","Esperaba un código de 6 dígitos. Intentemos de nuevo."),
       'condition: normalized_otp_code.length > 0':effect('otp_format_cap_next','true'),
-      ['condition: matchesChoice(user_choice,otp_phrases.noPhone) || '+expression(otpPhoneUnavailable,'user_choice')]:otpMenu('otp_no_phone',"No problem. Then the code can't reach you there. You can use the email on your account instead, or {{cargo.verb}} AGENT to reach a person.",'No hay problema. Entonces el código no le puede llegar ahí. Puede usar el correo electrónico de su cuenta, o {{cargo.verb_es}} AGENTE para hablar con una persona.',false),
+      ['condition: matchesChoice(user_choice,otp_phrases.noPhone) || '+expression(otpPhoneUnavailable,'user_choice')]:otpMenu('otp_no_phone',"No problem. Then the code can't reach you there. You can use the email on your account instead.",'No hay problema. Entonces el código no le puede llegar ahí. Puede usar el correo electrónico de su cuenta.',false),
       default:set('otp_words_missing','no_code_given','true')}),
    // An answer none of the above reads goes to the reply ranker (owner 2026-10-29: prod 10-28, 128 of 238 such replies were
    // explained again, whatever they asked): an offer said in other words is taken; a use case authentication serves, or
@@ -396,18 +396,18 @@ const validateCode=worker('validate-otp-code','ValidateOtpCode','Validate a chal
       "condition: !no_code_given && otp_reply && otp_reply.key === 'email'":toParent(call('otp_ranked_email','authenticate-user',{cell_number:'',email:'',retrying:true,declined_caller:true},'replace')),
       "condition: !no_code_given && otp_reply && otp_reply.key === 'another_account'":toParent(call('otp_ranked_account','authenticate-user',{cell_number:'',email:'',retrying:true,declined_caller:true},'replace')),
       "condition: !no_code_given && otp_reply && (otp_reply.key === 'where' || otp_reply.key === 'cannot_find')":say('otp_ranked_where','{{otp_where}}','{{otp_where_es}}'),
-      "condition: !no_code_given && otp_reply && otp_reply.key === 'another_way'":say('otp_ranked_no_other_way','{{otp_where}} To reach a person, {{cargo.verb}} AGENT.','{{otp_where_es}} Para hablar con una persona, {{cargo.verb_es}} AGENTE.'),
+      "condition: !no_code_given && otp_reply && otp_reply.key === 'another_way'":say('otp_ranked_no_other_way','{{otp_where}}','{{otp_where_es}}'),
       "condition: !no_code_given && otp_reply && otp_reply.key === 'has_code'":say('otp_ranked_has_code','Go ahead. Read me the six digits when you have them.','Adelante. Dígame los seis dígitos cuando los tenga.'),
       "condition: !no_code_given && otp_reply && otp_reply.key === 'resend'":call('otp_ranked_resend','resend-otp-code',{resend_reason:'requested'}),
-      "condition: !no_code_given && otp_reply && otp_reply.key === 'no_phone'":otpMenu('otp_ranked_no_phone',"No problem. Then the code can't reach you there. You can use the email on your account instead, or {{cargo.verb}} AGENT to reach a person.",'No hay problema. Entonces el código no le puede llegar ahí. Puede usar el correo electrónico de su cuenta, o {{cargo.verb_es}} AGENTE para hablar con una persona.',false),
+      "condition: !no_code_given && otp_reply && otp_reply.key === 'no_phone'":otpMenu('otp_ranked_no_phone',"No problem. Then the code can't reach you there. You can use the email on your account instead.",'No hay problema. Entonces el código no le puede llegar ahí. Puede usar el correo electrónico de su cuenta.',false),
       "condition: !no_code_given && otp_reply && otp_reply.key === 'no_other_account'":say('otp_ranked_no_other_account','I understand. We still need to secure access to your account.','Entiendo. Aún necesitamos asegurar el acceso a su cuenta.'),
       "condition: !no_code_given && otp_reply && otp_reply.key === '__agent'":call('otp_ranked_agent','live-agent-requested',undefined,'reboot'),
       default:effect('otp_reply_route_none','true')}),
    effect('otp_word_count','(cargo.otpWordMisses=Number(cargo.otpWordMisses || 0)+(no_code_given?1:0),true)'),
    when('otp_word_cap','no_code_given && cargo.otpWordMisses >= 3',verificationEnd('otp_word_end')),
    // a reason for the call authentication serves is acknowledged: verification comes first
-   when('otp_usecase_ack',"no_code_given && otp_reply && String(otp_reply.key || '').indexOf('usecase:') === 0",say('otp_usecase_explain','Understood. First we need to finish verifying your identity. I sent you a message with a six-digit code in it. Read those six digits back to me. You can also {{cargo.verb}} AGENT to reach a person, or EXIT to cancel.',"Entendido. Primero necesitamos completar la verificación de su identidad. Le envié un mensaje con un código de seis dígitos. Dígame esos seis dígitos. También puede {{cargo.voice ? 'decir' : 'escribir'}} AGENTE para hablar con una persona, o SALIR para cancelar.")),
-   when('otp_explanation',"no_code_given && !(no_code_given && otp_reply && String(otp_reply.key || '').indexOf('usecase:') === 0)",say('otp_explain','Let me explain. I sent you a message with a six-digit code in it. Read those six digits back to me. You can also {{cargo.verb}} AGENT to reach a person, or EXIT to cancel.',"Le explico. Le envié un mensaje con un código de seis dígitos. Dígame esos seis dígitos. También puede {{cargo.voice ? 'decir' : 'escribir'}} AGENTE para hablar con una persona, o SALIR para cancelar.")),
+   when('otp_usecase_ack',"no_code_given && otp_reply && String(otp_reply.key || '').indexOf('usecase:') === 0",say('otp_usecase_explain','Understood. First we need to finish verifying your identity. I sent you a message with a six-digit code in it. Read those six digits back to me. You can also {{cargo.verb}} EXIT to cancel.',"Entendido. Primero necesitamos completar la verificación de su identidad. Le envié un mensaje con un código de seis dígitos. Dígame esos seis dígitos. También puede {{cargo.voice ? 'decir' : 'escribir'}} SALIR para cancelar.")),
+   when('otp_explanation',"no_code_given && !(no_code_given && otp_reply && String(otp_reply.key || '').indexOf('usecase:') === 0)",say('otp_explain','Let me explain. I sent you a message with a six-digit code in it. Read those six digits back to me. You can also {{cargo.verb}} EXIT to cancel.',"Le explico. Le envié un mensaje con un código de seis dígitos. Dígame esos seis dígitos. También puede {{cargo.voice ? 'decir' : 'escribir'}} SALIR para cancelar.")),
    effect('otp_format_count','(cargo.otpFormatMisses=Number(cargo.otpFormatMisses || 0)+(normalized_otp_code.length > 0 && normalized_otp_code.length !== 6?1:0),true)'),
    when('otp_format_cap','normalized_otp_code.length !== 6 && cargo.otpFormatMisses >= 3',verificationEnd('otp_format_end')),
    when('otp_format_retry','normalized_otp_code.length !== 6',call('otp_collect_again','get-and-validate-otp-code',undefined,'replace')),
@@ -509,10 +509,11 @@ const resume=worker('resume-identity-caller','ResumeIdentityCaller','Resume the 
 });
 // The closing a verification out of attempts says: the task it was for (authenticate-user's task), and that the caller can try
 // again once the code can reach them (owner wording 2026-10-30); part 'agent' is its last sentence, said after the tenant's
-// failed_flow. An unknown action result keeps its hold notice, with no agent sentence.
+// failed_flow. An unknown action result keeps its hold notice, with no agent sentence; so does a channel where the host says
+// no person can be reached (cargo.agentReachable false; owner 2026-11-28: offer only a person someone can take).
 export function verificationFailedText(cargo,ended,es=false,part='') {
    const hold=!!(ended && ended.recovery && ended.recovery.mode==='hold');
-   if(part==='agent')return hold?'':es?'Para hablar con una persona, '+cargo.verb_es+' AGENTE.':'To reach a person, '+cargo.verb+' AGENT.';
+   if(part==='agent')return hold || cargo.agentReachable===false?'':es?'Para hablar con una persona, '+cargo.verb_es+' AGENTE.':'To reach a person, '+cargo.verb+' AGENT.';
    if(hold)return es?'El resultado de su solicitud anterior sigue sin confirmarse. Nuestro equipo debe revisarlo antes de otro intento.':'The result of your earlier request is still unknown. Our team needs to check it before another attempt.';
    const task=String((cargo.authOptions && (es?cargo.authOptions.task_es:cargo.authOptions.task)) || '');
    return es?'No pude verificar su cuenta, así que no puedo '+(task || 'continuar')+' en este momento. Cuando pueda recibir el código para esta cuenta, podemos intentarlo de nuevo.'
