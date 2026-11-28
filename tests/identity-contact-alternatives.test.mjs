@@ -37,6 +37,12 @@ await test('neither on file: one rejection, naming both, and the question again'
  const es=fixture([],'es');await es.start();
  assert.match(await es.say('ana@example.com 8185551234'),/^No encontré una cuenta con ese número de teléfono ni con ese correo\./);
 });
+await test('the caller\'s own number, given and not on file, is "that phone number" on every channel (owner 2026-11-28; Guru Ops 11-27)',async()=>{
+ for(const [voice,language,want] of [[false,'en',/^I could not find an account with that phone number\./],[false,'es',/^No encontré una cuenta con ese número de teléfono\./],[true,'en',/^I could not find an account with that phone number\./],[true,'es',/^No encontré una cuenta con ese número de teléfono\./]]){
+  const t=fixture([],language);Object.assign(t.s.cargo,{voice,callerId:'+18185551234'});await t.start();
+  const r=await t.say('818 555 1234');assert.match(r,want,`voice=${voice} ${language}: ${r}`);
+ }
+});
 await test('a contact already found not on file is not looked up again: the email is tried at once (WhatsApp 11-27)',async()=>{
  const t=fixture(['ana@example.com']);await t.start();
  assert.match(await t.say('8185551234'),/^I could not find an account with that phone number\./);
