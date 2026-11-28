@@ -1,7 +1,7 @@
 # System flows
 
 <!-- generated:start -->
-76 flows (3 entry points), 13 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
+78 flows (3 entry points), 13 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
 
 ```mermaid
 flowchart LR
@@ -10,8 +10,10 @@ flowchart LR
    live_agent_requested(["LiveAgentRequested · live-agent-requested"])
    send_copy(["SendCopy · send-copy"])
    send_copy --> ask_choice["ask-choice"]
+   send_copy -.-> send_copy_destination_answer["send-copy-destination-answer"]
    send_copy --> ask_email["ask-email"]
    send_copy --> x__sc_item_sender_[("#123;#123;sc_item.sender#125;#125; (not in this checkout)")]
+   send_copy --> send_copy["send-copy"]
    send_copy --> send_text["send-text"]
    send_copy --> send_email_message["send-email-message"]
 ```
@@ -101,6 +103,8 @@ flowchart LR
 | [contact-misread](contact-misread.md) | steps | Ask the contact question again after an answer that is no contact, then offer the common retry menu at the third miss in a row. |
 | [validate-us-phone](validate-us-phone.md) | steps | Validator: a US or Canada phone number, 10 digits or 11 starting with 1 (validatePhone); normalizes to its 10 digits. The phone reader alon… |
 | [validate-credit-card](validate-credit-card.md) | steps | Form validator: the security code has the length of the card brand, 4 digits for American Express (34, 37) and 3 for every other brand. Par… |
+| [rank-choice-reply](rank-choice-reply.md) | steps | Worker: rank an answer no reader matched over a question's declared choices and return the pick as cargo.rankedChoice ('' when none). insis… |
+| [send-copy-destination-answer](send-copy-destination-answer.md) | steps | Worker: answer_key 'email' when the answer holds an email address, 'text' when it is a phone number, else nothing. |
 <!-- generated:end -->
 
 ## How to read these docs

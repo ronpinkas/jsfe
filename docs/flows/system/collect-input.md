@@ -118,7 +118,7 @@ flowchart TD
    n36 --> c37
    b38["set assignment_side_effect"]
    c37 -- "ci_m.hits.length #124;#124; ci_m.ambiguous.length #124;#124; ci_m.questions.length #124;#124;…" --> b38
-   n39["set ci_words"]
+   n39["set ci_said"]
    b38 --> n39
    c37 -- "else" --> n39
    c40{"case"}
@@ -179,7 +179,7 @@ flowchart TD
    c56 -- "ci_qkey && ci_qkey.indexOf('__') !== 0" --> b60
    b61[["call #123;#123;ci_reply_reader#125;#125;"]]
    class b61 flowstep
-   c56 -- "ci_words #gt; 0" --> b61
+   c56 -- "ci_said" --> b61
    b62["set assignment_side_effect"]
    c56 -- "else" --> b62
    DONE(["end (back to caller)"])

@@ -77,33 +77,38 @@ flowchart TD
    c21{"case"}
    c19 -- "else" --> c21
    b22["set assignment_side_effect"]
-   c21 -- "!picked" --> b22
+   c21 -- "!picked && (String(cargo.choiceText #124;#124; '').split(/\s+/).some(function…" --> b22
    c23{"case"}
    b22 --> c23
    c21 -- "else" --> c23
-   b24(["end (back to caller)"])
-   class b24 endstep
-   c23 -- "!picked" --> b24
-   n25["set assignment_side_effect, reading"]
-   c23 -- "else" --> n25
-   c26{"case"}
-   n25 --> c26
-   b27["set assignment_side_effect"]
-   c26 -- "!reading.hits.length" --> b27
+   b24["set assignment_side_effect"]
+   c23 -- "!picked && !(String(cargo.choiceText #124;#124; '').split(/\s+/).some(functio…" --> b24
+   c25{"case"}
+   b24 --> c25
+   c23 -- "else" --> c25
+   b26(["end (back to caller)"])
+   class b26 endstep
+   c25 -- "!picked" --> b26
+   n27["set assignment_side_effect, reading"]
+   c25 -- "else" --> n27
    c28{"case"}
-   b27 --> c28
-   c26 -- "else" --> c28
-   b29(["end (back to caller)"])
-   class b29 endstep
+   n27 --> c28
+   b29["set assignment_side_effect"]
    c28 -- "!reading.hits.length" --> b29
-   n30["set assignment_side_effect"]
-   c28 -- "else" --> n30
-   n31[["call collect-input-accept"]]
-   class n31 flowstep
-   n30 --> n31
+   c30{"case"}
+   b29 --> c30
+   c28 -- "else" --> c30
+   b31(["end (back to caller)"])
+   class b31 endstep
+   c30 -- "!reading.hits.length" --> b31
+   n32["set assignment_side_effect"]
+   c30 -- "else" --> n32
+   n33[["call collect-input-accept"]]
+   class n33 flowstep
+   n32 --> n33
    DONE(["end (back to caller)"])
    class DONE endstep
-   n31 --> DONE
+   n33 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

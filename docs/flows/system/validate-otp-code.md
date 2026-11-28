@@ -64,7 +64,7 @@ flowchart TD
    c7 -- "matchesChoice(user_choice,otp_phrases.resend)" --> b15
    b16["say: #123;#123;otp_where#125;#125;"]
    c7 -- "matchesChoice(user_choice,otp_phrases.cannot_find)" --> b16
-   b17["say: #123;#123;otp_where#125;#125; To reach a person, #123;#123;cargo.verb#125;#125; AGENT."]
+   b17["say: #123;#123;otp_where#125;#125;"]
    c7 -- "matchesChoice(user_choice,otp_phrases.another_way)" --> b17
    b18["say: No problem. Say TEXT and I'll continue with you by message …"]
    c7 -- "matchesChoice(user_choice,otp_phrases.later)" --> b18
@@ -106,7 +106,7 @@ flowchart TD
    c26 -- "!no_code_given && otp_reply && otp_reply.key === 'another_account'" --> b29
    b30["say: #123;#123;otp_where#125;#125;"]
    c26 -- "!no_code_given && otp_reply && (otp_reply.key === 'where' #124;#124; otp_repl…" --> b30
-   b31["say: #123;#123;otp_where#125;#125; To reach a person, #123;#123;cargo.verb#125;#125; AGENT."]
+   b31["say: #123;#123;otp_where#125;#125;"]
    c26 -- "!no_code_given && otp_reply && otp_reply.key === 'another_way'" --> b31
    b32["say: Go ahead. Read me the six digits when you have them."]
    c26 -- "!no_code_given && otp_reply && otp_reply.key === 'has_code'" --> b32

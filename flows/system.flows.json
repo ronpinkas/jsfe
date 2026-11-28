@@ -513,25 +513,25 @@
         "id": "otp_no_phone_message",
         "type": "SET",
         "variable": "otp_no_phone_message",
-        "value": "No problem. Then the code can't reach you there. You can use the email on your account instead, or {{cargo.verb}} AGENT to reach a person."
+        "value": "\"No problem. Then the code can't reach you there. You can use the email on your account instead.\""
       },
       {
         "id": "otp_no_phone_message_es",
         "type": "SET",
         "variable": "otp_no_phone_message_es",
-        "value": "No hay problema. Entonces el código no le puede llegar ahí. Puede usar el correo electrónico de su cuenta, o {{cargo.verb_es}} AGENTE para hablar con una persona."
+        "value": "\"No hay problema. Entonces el código no le puede llegar ahí. Puede usar el correo electrónico de su cuenta.\""
       },
       {
         "id": "otp_ranked_no_phone_message",
         "type": "SET",
         "variable": "otp_ranked_no_phone_message",
-        "value": "No problem. Then the code can't reach you there. You can use the email on your account instead, or {{cargo.verb}} AGENT to reach a person."
+        "value": "\"No problem. Then the code can't reach you there. You can use the email on your account instead.\""
       },
       {
         "id": "otp_ranked_no_phone_message_es",
         "type": "SET",
         "variable": "otp_ranked_no_phone_message_es",
-        "value": "No hay problema. Entonces el código no le puede llegar ahí. Puede usar el correo electrónico de su cuenta, o {{cargo.verb_es}} AGENTE para hablar con una persona."
+        "value": "\"No hay problema. Entonces el código no le puede llegar ahí. Puede usar el correo electrónico de su cuenta.\""
       },
       {
         "id": "auth_restart",
@@ -1872,7 +1872,7 @@
         "id": "identity_contact_rank_options",
         "type": "SET",
         "variable": "contact_rank_options",
-        "value": "['no_identifier','other_contact'].includes(contact_rank_kind) ? Object.assign({},contact_options,{fromMenu:false,intro:(function rankedContactLine(kind,options,cargo,es=false) {\n   const verb=es?cargo.verb_es:cargo.verb;\n   const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   if(kind==='other_contact')return es?`Claro, ${verb} ese teléfono o correo electrónico.`:`Sure, ${verb} that phone number or email.`;\n   return es?`No hay problema. Sirve cualquier teléfono o correo electrónico de su cuenta${account?', o '+account:''}. Si no tiene ninguno, ${verb} AGENTE para hablar con una persona.`:`No problem. Any phone number or email on your account works${account?', or '+account:''}. If you don't have any of them, ${verb} AGENT to speak with a person.`;\n})(contact_rank_kind,contact_options,cargo),intro_es:(function rankedContactLine(kind,options,cargo,es=false) {\n   const verb=es?cargo.verb_es:cargo.verb;\n   const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   if(kind==='other_contact')return es?`Claro, ${verb} ese teléfono o correo electrónico.`:`Sure, ${verb} that phone number or email.`;\n   return es?`No hay problema. Sirve cualquier teléfono o correo electrónico de su cuenta${account?', o '+account:''}. Si no tiene ninguno, ${verb} AGENTE para hablar con una persona.`:`No problem. Any phone number or email on your account works${account?', or '+account:''}. If you don't have any of them, ${verb} AGENT to speak with a person.`;\n})(contact_rank_kind,contact_options,cargo,true)}) : null"
+        "value": "['no_identifier','other_contact'].includes(contact_rank_kind) ? Object.assign({},contact_options,{fromMenu:false,intro:(function rankedContactLine(kind,options,cargo,es=false) {\n   const verb=es?cargo.verb_es:cargo.verb;\n   const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   if(kind==='other_contact')return es?`Claro, ${verb} ese teléfono o correo electrónico.`:`Sure, ${verb} that phone number or email.`;\n   return es?`No hay problema. Sirve cualquier teléfono o correo electrónico de su cuenta${account?', o '+account:''}.`:`No problem. Any phone number or email on your account works${account?', or '+account:''}.`;\n})(contact_rank_kind,contact_options,cargo),intro_es:(function rankedContactLine(kind,options,cargo,es=false) {\n   const verb=es?cargo.verb_es:cargo.verb;\n   const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   if(kind==='other_contact')return es?`Claro, ${verb} ese teléfono o correo electrónico.`:`Sure, ${verb} that phone number or email.`;\n   return es?`No hay problema. Sirve cualquier teléfono o correo electrónico de su cuenta${account?', o '+account:''}.`:`No problem. Any phone number or email on your account works${account?', or '+account:''}.`;\n})(contact_rank_kind,contact_options,cargo,true)}) : null"
       },
       {
         "id": "identity_contact_rank_first",
@@ -2142,13 +2142,13 @@
         "id": "identity_contact_rejected_message",
         "type": "SET",
         "variable": "contact_error",
-        "value": "(cargo.gceTried || []).length > 1 ? 'I could not find an account with that phone number or that email.' : cargo.contactKind === 'email' ? 'I could not find an account with that email.' : cargo.contactKind === 'caller' ? 'I could not find an account with the number you are calling from.' : 'I could not find an account with that phone number.'"
+        "value": "(cargo.gceTried || []).length > 1 ? 'I could not find an account with that phone number or that email.' : cargo.contactKind === 'email' ? 'I could not find an account with that email.' : 'I could not find an account with that phone number.'"
       },
       {
         "id": "identity_contact_rejected_message_es",
         "type": "SET",
         "variable": "contact_error_es",
-        "value": "(cargo.gceTried || []).length > 1 ? 'No encontré una cuenta con ese número de teléfono ni con ese correo.' : cargo.contactKind === 'email' ? 'No encontré una cuenta con ese correo.' : cargo.contactKind === 'caller' ? 'No encontré una cuenta con el número desde el que llama.' : 'No encontré una cuenta con ese número de teléfono.'"
+        "value": "(cargo.gceTried || []).length > 1 ? 'No encontré una cuenta con ese número de teléfono ni con ese correo.' : cargo.contactKind === 'email' ? 'No encontré una cuenta con ese correo.' : 'No encontré una cuenta con ese número de teléfono.'"
       },
       {
         "id": "identity_contact_reject",
@@ -2732,25 +2732,25 @@
         "id": "otp_no_phone_message",
         "type": "SET",
         "variable": "otp_no_phone_message",
-        "value": "No problem. Then the code can't reach you there. You can use the email on your account instead, or {{cargo.verb}} AGENT to reach a person."
+        "value": "\"No problem. Then the code can't reach you there. You can use the email on your account instead.\""
       },
       {
         "id": "otp_no_phone_message_es",
         "type": "SET",
         "variable": "otp_no_phone_message_es",
-        "value": "No hay problema. Entonces el código no le puede llegar ahí. Puede usar el correo electrónico de su cuenta, o {{cargo.verb_es}} AGENTE para hablar con una persona."
+        "value": "\"No hay problema. Entonces el código no le puede llegar ahí. Puede usar el correo electrónico de su cuenta.\""
       },
       {
         "id": "otp_ranked_no_phone_message",
         "type": "SET",
         "variable": "otp_ranked_no_phone_message",
-        "value": "No problem. Then the code can't reach you there. You can use the email on your account instead, or {{cargo.verb}} AGENT to reach a person."
+        "value": "\"No problem. Then the code can't reach you there. You can use the email on your account instead.\""
       },
       {
         "id": "otp_ranked_no_phone_message_es",
         "type": "SET",
         "variable": "otp_ranked_no_phone_message_es",
-        "value": "No hay problema. Entonces el código no le puede llegar ahí. Puede usar el correo electrónico de su cuenta, o {{cargo.verb_es}} AGENTE para hablar con una persona."
+        "value": "\"No hay problema. Entonces el código no le puede llegar ahí. Puede usar el correo electrónico de su cuenta.\""
       },
       {
         "id": "validate-otp-code_contextual_response_protocol",
@@ -2946,8 +2946,8 @@
           "condition: matchesChoice(user_choice,otp_phrases.another_way)": {
             "id": "otp_no_other_way",
             "type": "SAY",
-            "value": "{{otp_where}} To reach a person, {{cargo.verb}} AGENT.",
-            "value_es": "{{otp_where_es}} Para hablar con una persona, {{cargo.verb_es}} AGENTE."
+            "value": "{{otp_where}}",
+            "value_es": "{{otp_where_es}}"
           },
           "condition: matchesChoice(user_choice,otp_phrases.later)": {
             "id": "otp_later",
@@ -3104,8 +3104,8 @@
           "condition: !no_code_given && otp_reply && otp_reply.key === 'another_way'": {
             "id": "otp_ranked_no_other_way",
             "type": "SAY",
-            "value": "{{otp_where}} To reach a person, {{cargo.verb}} AGENT.",
-            "value_es": "{{otp_where_es}} Para hablar con una persona, {{cargo.verb_es}} AGENTE."
+            "value": "{{otp_where}}",
+            "value_es": "{{otp_where_es}}"
           },
           "condition: !no_code_given && otp_reply && otp_reply.key === 'has_code'": {
             "id": "otp_ranked_has_code",
@@ -3195,8 +3195,8 @@
           "condition: no_code_given && otp_reply && String(otp_reply.key || '').indexOf('usecase:') === 0": {
             "id": "otp_usecase_explain",
             "type": "SAY",
-            "value": "Understood. First we need to finish verifying your identity. I sent you a message with a six-digit code in it. Read those six digits back to me. You can also {{cargo.verb}} AGENT to reach a person, or EXIT to cancel.",
-            "value_es": "Entendido. Primero necesitamos completar la verificación de su identidad. Le envié un mensaje con un código de seis dígitos. Dígame esos seis dígitos. También puede {{cargo.voice ? 'decir' : 'escribir'}} AGENTE para hablar con una persona, o SALIR para cancelar."
+            "value": "Understood. First we need to finish verifying your identity. I sent you a message with a six-digit code in it. Read those six digits back to me. You can also {{cargo.verb}} EXIT to cancel.",
+            "value_es": "Entendido. Primero necesitamos completar la verificación de su identidad. Le envié un mensaje con un código de seis dígitos. Dígame esos seis dígitos. También puede {{cargo.voice ? 'decir' : 'escribir'}} SALIR para cancelar."
           },
           "default": {
             "id": "otp_usecase_ack_skip",
@@ -3213,8 +3213,8 @@
           "condition: no_code_given && !(no_code_given && otp_reply && String(otp_reply.key || '').indexOf('usecase:') === 0)": {
             "id": "otp_explain",
             "type": "SAY",
-            "value": "Let me explain. I sent you a message with a six-digit code in it. Read those six digits back to me. You can also {{cargo.verb}} AGENT to reach a person, or EXIT to cancel.",
-            "value_es": "Le explico. Le envié un mensaje con un código de seis dígitos. Dígame esos seis dígitos. También puede {{cargo.voice ? 'decir' : 'escribir'}} AGENTE para hablar con una persona, o SALIR para cancelar."
+            "value": "Let me explain. I sent you a message with a six-digit code in it. Read those six digits back to me. You can also {{cargo.verb}} EXIT to cancel.",
+            "value_es": "Le explico. Le envié un mensaje con un código de seis dígitos. Dígame esos seis dígitos. También puede {{cargo.voice ? 'decir' : 'escribir'}} SALIR para cancelar."
           },
           "default": {
             "id": "otp_explanation_skip",
@@ -4437,13 +4437,13 @@
         "id": "other_contact_question",
         "type": "SET",
         "variable": "other_contact_question",
-        "value": "(typeof note !== 'undefined' && note === 'international' ? \"I can only text codes to US and Canadian numbers. \" : '') + \"The number ending with \" + undeliverable_last4 + \" can't receive text messages, so I can't text it a code. Please \" + cargo.verb + \" the email address on your account, or \" + (cargo.voice ? 'say or enter' : cargo.verb) + \" a mobile number that can receive texts. To talk to an agent \" + (cargo.voice ? 'press 0 or ' : '') + cargo.verb + \" AGENT. To exit \" + (cargo.voice ? 'press the asterisk key or ' : '') + cargo.verb + \" EXIT.\""
+        "value": "(typeof note !== 'undefined' && note === 'international' ? \"I can only text codes to US and Canadian numbers. \" : '') + \"The number ending with \" + undeliverable_last4 + \" can't receive text messages, so I can't text it a code. Please \" + cargo.verb + \" the email address on your account, or \" + (cargo.voice ? 'say or enter' : cargo.verb) + \" a mobile number that can receive texts. To exit \" + (cargo.voice ? 'press the asterisk key or ' : '') + cargo.verb + \" EXIT.\""
       },
       {
         "id": "other_contact_question_es",
         "type": "SET",
         "variable": "other_contact_question_es",
-        "value": "(typeof note !== 'undefined' && note === 'international' ? \"Solo puedo enviar códigos por texto a números de EE. UU. y Canadá. \" : '') + \"El número que termina con \" + undeliverable_last4 + \" no puede recibir mensajes de texto, así que no puedo enviarle un código. Por favor \" + cargo.verb_es + \" el correo electrónico de su cuenta, o \" + (cargo.voice ? 'diga o ingrese' : cargo.verb_es) + \" un número de celular que pueda recibir textos. Para hablar con un agente \" + (cargo.voice ? 'presione 0 o ' : '') + cargo.verb_es + \" AGENTE. Para salir \" + (cargo.voice ? 'presione la tecla de asterisco o ' : '') + cargo.verb_es + \" SALIR.\""
+        "value": "(typeof note !== 'undefined' && note === 'international' ? \"Solo puedo enviar códigos por texto a números de EE. UU. y Canadá. \" : '') + \"El número que termina con \" + undeliverable_last4 + \" no puede recibir mensajes de texto, así que no puedo enviarle un código. Por favor \" + cargo.verb_es + \" el correo electrónico de su cuenta, o \" + (cargo.voice ? 'diga o ingrese' : cargo.verb_es) + \" un número de celular que pueda recibir textos. Para salir \" + (cargo.voice ? 'presione la tecla de asterisco o ' : '') + cargo.verb_es + \" SALIR.\""
       },
       {
         "id": "ask_other_contact",
@@ -4765,8 +4765,8 @@
   {
     "id": "ask-choice",
     "name": "AskChoice",
-    "version": "1.22.0",
-    "description": "Worker: ask one question and return cargo.choice plus the original cargo.choiceText. Declared choices, precheck keys and typed answer-validator keys keep priority across both read passes. Exact negative choices accept only their own declared words and keys. With amount, an unowned legacy payment question accepts a complete USD monetary answer or a simple payment instruction through readMoneyAmount; uncertain prose yields to DISPATCH without declaring an action failure. A lone digit keeps the question's keypad policy; amount:'marked' still requires marked money. An owning FORM supplies form_context and performs its own field, correction, provider-question and confirmation matching before deciding to retry or yield, retaining its draft and safety guards. Optional answer_precheck runs before choices; answer_validator runs only when no choice matched. AGENT/0 requests a person; EXIT/* leaves the request; a consumed switch offer routes its declared flow. Params include question(_es), choices [{key,phrases,exact?,negative?,neutral?}], retry(_es), accept_other, expect, amount, digits, exit_context(_es), pii and form_context.",
+    "version": "1.23.0",
+    "description": "Worker: ask one question and return cargo.choice plus the original cargo.choiceText. Declared choices, precheck keys and typed answer-validator keys keep priority across both read passes. Exact negative choices accept only their own declared words and keys. With amount, an unowned legacy payment question accepts a complete USD monetary answer or a simple payment instruction through readMoneyAmount; uncertain prose yields to DISPATCH without declaring an action failure. A lone digit keeps the question's keypad policy; amount:'marked' still requires marked money. An owning FORM supplies form_context and performs its own field, correction, provider-question and confirmation matching before deciding to retry or yield, retaining its draft and safety guards. Optional answer_precheck runs before choices; answer_validator runs only when no choice matched. AGENT/0 requests a person; EXIT/* leaves the request; a consumed switch offer routes its declared flow. Params include question(_es), choices [{key,phrases,exact?,negative?,neutral?}], retry(_es), accept_other, expect, amount, digits, exit_context(_es), pii and form_context. With rank ('insist' or 'open'), any non-empty answer no reader matched goes to the reply ranker (rank-choice-reply) before it is asked again: insist offers only the declared choices (a withdrawal still ends the flows; a new request is not taken) and, after the second miss, returns cargo.choice '' instead of DISPATCH; open also offers a person and lets a new request leave.",
     "parameters": [
       {
         "name": "form_context",
@@ -4863,6 +4863,18 @@
         "name": "as_spoken",
         "type": "boolean",
         "description": "Keep exact speech independently of numeric or amount semantics"
+      },
+      {
+        "name": "rank",
+        "type": "string",
+        "description": "'insist' or 'open': an answer no reader matched, of any kind as long as it is not empty, is read by the reply ranker over the declared choices. insist: only those choices (EXIT and a withdrawal still leave), never a new request; the second miss returns cargo.choice '' (no DISPATCH). open: a person is offered too and a new request leaves. Absent: unchanged (a short answer is asked again, a long one DISPATCHed).",
+        "required": false
+      },
+      {
+        "name": "firm",
+        "type": "boolean",
+        "description": "With rank: the ranker is never offered the 'yes' choice (a confirmation that authorizes an action is confirmed only by the caller's own words).",
+        "required": false
       }
     ],
     "variables": {
@@ -4947,6 +4959,22 @@
             "jsfe:continuation-safety:v1"
           ]
         }
+      },
+      "ac_rank": {
+        "type": "string",
+        "value": ""
+      },
+      "ac_ranked_key": {
+        "type": "string",
+        "value": ""
+      },
+      "ac_insist": {
+        "type": "boolean",
+        "value": false
+      },
+      "ac_firm": {
+        "type": "boolean",
+        "value": false
       }
     },
     "steps": [
@@ -4968,6 +4996,24 @@
         "type": "SET",
         "variable": "ac_other",
         "value": "typeof accept_other !== 'undefined' && (accept_other === true || accept_other === 'true')"
+      },
+      {
+        "id": "ac_rank_mode",
+        "type": "SET",
+        "variable": "ac_rank",
+        "value": "typeof rank !== 'undefined' && (rank === 'insist' || rank === 'open') ? rank : ''"
+      },
+      {
+        "id": "ac_rank_insist",
+        "type": "SET",
+        "variable": "ac_insist",
+        "value": "ac_rank === 'insist'"
+      },
+      {
+        "id": "ac_rank_firm",
+        "type": "SET",
+        "variable": "ac_firm",
+        "value": "typeof firm !== 'undefined' && (firm === true || firm === 'true')"
       },
       {
         "id": "ac_takes_amount",
@@ -5248,10 +5294,53 @@
         "value": "(cargo.digits = typeof digits !== 'undefined' && digits && typeof digits === 'object' ? digits : undefined, true)"
       },
       {
+        "id": "ac_rank_clear",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "(delete cargo.rankedChoice, true)"
+      },
+      {
+        "id": "ac_rank_first",
+        "type": "CASE",
+        "branches": {
+          "condition: ac_key === '' && !ac_other && ac_rank !== '' && String(ac_answer || '').trim() !== ''": {
+            "id": "ac_rank_first_call",
+            "type": "FLOW",
+            "value": "rank-choice-reply",
+            "callType": "call",
+            "parameters": {
+              "question": "{{question}}",
+              "question_es": "{{ac_q_es}}",
+              "choices": "{{choices}}",
+              "insist": "{{ac_insist}}",
+              "firm": "{{ac_firm}}"
+            }
+          },
+          "default": {
+            "id": "ac_rank_first_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "ac_rank_first_pick",
+        "type": "SET",
+        "variable": "ac_ranked_key",
+        "value": "typeof cargo.rankedChoice === 'string' ? cargo.rankedChoice : ''"
+      },
+      {
+        "id": "ac_rank_first_take",
+        "type": "SET",
+        "variable": "ac_key",
+        "value": "ac_key === '' && !ac_other && ac_rank !== '' && typeof cargo.rankedChoice === 'string' && cargo.rankedChoice ? (delete cargo.rankedChoice, ac_ranked_key) : ac_key"
+      },
+      {
         "id": "ac_missed_once",
         "type": "SET",
         "variable": "ac_missed",
-        "value": "ac_key === '' && !ac_other && (String(ac_answer || '').split(/\\s+/).filter(function(w) { return /[a-záéíóúüñ]/i.test(w); }).length < 3 || (typeof reask_long !== 'undefined' && (reask_long === true || reask_long === 'true')))"
+        "value": "ac_key === '' && !ac_other && (ac_rank !== '' || String(ac_answer || '').split(/\\s+/).filter(function(w) { return /[a-záéíóúüñ]/i.test(w); }).length < 3 || (typeof reask_long !== 'undefined' && (reask_long === true || reask_long === 'true')))"
       },
       {
         "id": "ac_reask_on_miss",
@@ -5425,6 +5514,49 @@
         "value": "ac_key === '' && !ac_other && !ac_amount && cargo.voice && String(ac_answer || '').trim().replace(/[.,!?;:]+$/, '') === '9' && !!callerTextNumber(cargo) ? '__text' : ac_key"
       },
       {
+        "id": "ac_rank_clear_again",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "(delete cargo.rankedChoice, true)"
+      },
+      {
+        "id": "ac_rank_again",
+        "type": "CASE",
+        "branches": {
+          "condition: ac_missed && ac_key === '' && !ac_other && ac_rank !== '' && String(ac_answer || '').trim() !== ''": {
+            "id": "ac_rank_again_call",
+            "type": "FLOW",
+            "value": "rank-choice-reply",
+            "callType": "call",
+            "parameters": {
+              "question": "{{question}}",
+              "question_es": "{{ac_q_es}}",
+              "choices": "{{choices}}",
+              "insist": "{{ac_insist}}",
+              "firm": "{{ac_firm}}"
+            }
+          },
+          "default": {
+            "id": "ac_rank_again_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "ac_rank_again_pick",
+        "type": "SET",
+        "variable": "ac_ranked_key",
+        "value": "typeof cargo.rankedChoice === 'string' ? cargo.rankedChoice : ''"
+      },
+      {
+        "id": "ac_rank_again_take",
+        "type": "SET",
+        "variable": "ac_key",
+        "value": "ac_missed && ac_key === '' && !ac_other && ac_rank !== '' && typeof cargo.rankedChoice === 'string' && cargo.rankedChoice ? (delete cargo.rankedChoice, ac_ranked_key) : ac_key"
+      },
+      {
         "id": "ac_keypad_done",
         "type": "SET",
         "variable": "assignment_side_effect",
@@ -5478,6 +5610,12 @@
             "type": "SET",
             "variable": "assignment_side_effect",
             "value": "cargo.choice = 'other', cargo.choiceText = String(ac_answer || '')"
+          },
+          "condition: ac_key === '' && ac_rank === 'insist'": {
+            "id": "ac_insist_none",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "cargo.choice = '', cargo.choiceText = String(ac_answer || '')"
           },
           "condition: ac_key === ''": {
             "id": "ac_other_request",
@@ -7302,9 +7440,9 @@
         "type": "string",
         "value": ""
       },
-      "ci_words": {
-        "type": "number",
-        "value": 0
+      "ci_said": {
+        "type": "boolean",
+        "value": false
       },
       "ci_digits": {
         "type": "object",
@@ -7908,10 +8046,10 @@
         }
       },
       {
-        "id": "ci_count_words",
+        "id": "ci_said_anything",
         "type": "SET",
-        "variable": "ci_words",
-        "value": "String(cargo.choiceText || '').split(/\\s+/).filter(function (w) { return /[a-záéíóúüñ]/i.test(w); }).length"
+        "variable": "ci_said",
+        "value": "String(cargo.choiceText || '').trim() !== ''"
       },
       {
         "id": "ci_question_ambiguity",
@@ -8110,7 +8248,7 @@
               "no_gate": "{{ci_skip_gate}}"
             }
           },
-          "condition: ci_words > 0": {
+          "condition: ci_said": {
             "id": "ci_elsewhere",
             "type": "FLOW",
             "value": "{{ci_reply_reader}}",
@@ -10148,7 +10286,8 @@
               "digits": {
                 "min": 1,
                 "max": 1
-              }
+              },
+              "rank": "open"
             }
           },
           "default": {
@@ -15214,7 +15353,8 @@
         "parameters": {
           "question": "{{part_question}}",
           "question_es": "{{part_question_es}}",
-          "choices": "{{parts}}"
+          "choices": "{{parts}}",
+          "rank": "insist"
         },
         "callType": "call"
       },
@@ -17370,7 +17510,7 @@
         "id": "choice_none",
         "type": "CASE",
         "branches": {
-          "condition: !picked": {
+          "condition: !picked && (String(cargo.choiceText || '').split(/\\s+/).some(function(w){return /[a-záéíóúüñ]/i.test(w);}))": {
             "id": "choice_miss",
             "type": "SET",
             "variable": "assignment_side_effect",
@@ -17378,6 +17518,24 @@
           },
           "default": {
             "id": "choice_none_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "choice_none_wordless",
+        "type": "CASE",
+        "branches": {
+          "condition: !picked && !(String(cargo.choiceText || '').split(/\\s+/).some(function(w){return /[a-záéíóúüñ]/i.test(w);}))": {
+            "id": "choice_wordless_miss",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(missFormInput(cargo,form,input),true)"
+          },
+          "default": {
+            "id": "choice_none_wordless_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"
@@ -18204,13 +18362,13 @@
         "id": "vf_text",
         "type": "SET",
         "variable": "vf_text",
-        "value": "(function verificationFailedText(cargo,ended,es=false,part='') {\n   const hold=!!(ended && ended.recovery && ended.recovery.mode==='hold');\n   if(part==='agent')return hold?'':es?'Para hablar con una persona, '+cargo.verb_es+' AGENTE.':'To reach a person, '+cargo.verb+' AGENT.';\n   if(hold)return es?'El resultado de su solicitud anterior sigue sin confirmarse. Nuestro equipo debe revisarlo antes de otro intento.':'The result of your earlier request is still unknown. Our team needs to check it before another attempt.';\n   const task=String((cargo.authOptions && (es?cargo.authOptions.task_es:cargo.authOptions.task)) || '');\n   return es?'No pude verificar su cuenta, así que no puedo '+(task || 'continuar')+' en este momento. Cuando pueda recibir el código para esta cuenta, podemos intentarlo de nuevo.'\n      :\"I wasn't able to verify your account, so I can't \"+(task || 'continue')+' right now. Whenever you have access to receive the code for this account, we can try again.';\n})(cargo,ended)"
+        "value": "(function verificationFailedText(cargo,ended,es=false,part='') {\n   const hold=!!(ended && ended.recovery && ended.recovery.mode==='hold');\n   if(part==='agent')return hold || cargo.agentReachable===false?'':es?'Para hablar con una persona, '+cargo.verb_es+' AGENTE.':'To reach a person, '+cargo.verb+' AGENT.';\n   if(hold)return es?'El resultado de su solicitud anterior sigue sin confirmarse. Nuestro equipo debe revisarlo antes de otro intento.':'The result of your earlier request is still unknown. Our team needs to check it before another attempt.';\n   const task=String((cargo.authOptions && (es?cargo.authOptions.task_es:cargo.authOptions.task)) || '');\n   return es?'No pude verificar su cuenta, así que no puedo '+(task || 'continuar')+' en este momento. Cuando pueda recibir el código para esta cuenta, podemos intentarlo de nuevo.'\n      :\"I wasn't able to verify your account, so I can't \"+(task || 'continue')+' right now. Whenever you have access to receive the code for this account, we can try again.';\n})(cargo,ended)"
       },
       {
         "id": "vf_text_es",
         "type": "SET",
         "variable": "vf_text_es",
-        "value": "(function verificationFailedText(cargo,ended,es=false,part='') {\n   const hold=!!(ended && ended.recovery && ended.recovery.mode==='hold');\n   if(part==='agent')return hold?'':es?'Para hablar con una persona, '+cargo.verb_es+' AGENTE.':'To reach a person, '+cargo.verb+' AGENT.';\n   if(hold)return es?'El resultado de su solicitud anterior sigue sin confirmarse. Nuestro equipo debe revisarlo antes de otro intento.':'The result of your earlier request is still unknown. Our team needs to check it before another attempt.';\n   const task=String((cargo.authOptions && (es?cargo.authOptions.task_es:cargo.authOptions.task)) || '');\n   return es?'No pude verificar su cuenta, así que no puedo '+(task || 'continuar')+' en este momento. Cuando pueda recibir el código para esta cuenta, podemos intentarlo de nuevo.'\n      :\"I wasn't able to verify your account, so I can't \"+(task || 'continue')+' right now. Whenever you have access to receive the code for this account, we can try again.';\n})(cargo,ended,true)"
+        "value": "(function verificationFailedText(cargo,ended,es=false,part='') {\n   const hold=!!(ended && ended.recovery && ended.recovery.mode==='hold');\n   if(part==='agent')return hold || cargo.agentReachable===false?'':es?'Para hablar con una persona, '+cargo.verb_es+' AGENTE.':'To reach a person, '+cargo.verb+' AGENT.';\n   if(hold)return es?'El resultado de su solicitud anterior sigue sin confirmarse. Nuestro equipo debe revisarlo antes de otro intento.':'The result of your earlier request is still unknown. Our team needs to check it before another attempt.';\n   const task=String((cargo.authOptions && (es?cargo.authOptions.task_es:cargo.authOptions.task)) || '');\n   return es?'No pude verificar su cuenta, así que no puedo '+(task || 'continuar')+' en este momento. Cuando pueda recibir el código para esta cuenta, podemos intentarlo de nuevo.'\n      :\"I wasn't able to verify your account, so I can't \"+(task || 'continue')+' right now. Whenever you have access to receive the code for this account, we can try again.';\n})(cargo,ended,true)"
       },
       {
         "id": "vf_say",
@@ -18243,13 +18401,13 @@
         "id": "vf_agent",
         "type": "SET",
         "variable": "vf_agent",
-        "value": "(function verificationFailedText(cargo,ended,es=false,part='') {\n   const hold=!!(ended && ended.recovery && ended.recovery.mode==='hold');\n   if(part==='agent')return hold?'':es?'Para hablar con una persona, '+cargo.verb_es+' AGENTE.':'To reach a person, '+cargo.verb+' AGENT.';\n   if(hold)return es?'El resultado de su solicitud anterior sigue sin confirmarse. Nuestro equipo debe revisarlo antes de otro intento.':'The result of your earlier request is still unknown. Our team needs to check it before another attempt.';\n   const task=String((cargo.authOptions && (es?cargo.authOptions.task_es:cargo.authOptions.task)) || '');\n   return es?'No pude verificar su cuenta, así que no puedo '+(task || 'continuar')+' en este momento. Cuando pueda recibir el código para esta cuenta, podemos intentarlo de nuevo.'\n      :\"I wasn't able to verify your account, so I can't \"+(task || 'continue')+' right now. Whenever you have access to receive the code for this account, we can try again.';\n})(cargo,ended,false,'agent')"
+        "value": "(function verificationFailedText(cargo,ended,es=false,part='') {\n   const hold=!!(ended && ended.recovery && ended.recovery.mode==='hold');\n   if(part==='agent')return hold || cargo.agentReachable===false?'':es?'Para hablar con una persona, '+cargo.verb_es+' AGENTE.':'To reach a person, '+cargo.verb+' AGENT.';\n   if(hold)return es?'El resultado de su solicitud anterior sigue sin confirmarse. Nuestro equipo debe revisarlo antes de otro intento.':'The result of your earlier request is still unknown. Our team needs to check it before another attempt.';\n   const task=String((cargo.authOptions && (es?cargo.authOptions.task_es:cargo.authOptions.task)) || '');\n   return es?'No pude verificar su cuenta, así que no puedo '+(task || 'continuar')+' en este momento. Cuando pueda recibir el código para esta cuenta, podemos intentarlo de nuevo.'\n      :\"I wasn't able to verify your account, so I can't \"+(task || 'continue')+' right now. Whenever you have access to receive the code for this account, we can try again.';\n})(cargo,ended,false,'agent')"
       },
       {
         "id": "vf_agent_es",
         "type": "SET",
         "variable": "vf_agent_es",
-        "value": "(function verificationFailedText(cargo,ended,es=false,part='') {\n   const hold=!!(ended && ended.recovery && ended.recovery.mode==='hold');\n   if(part==='agent')return hold?'':es?'Para hablar con una persona, '+cargo.verb_es+' AGENTE.':'To reach a person, '+cargo.verb+' AGENT.';\n   if(hold)return es?'El resultado de su solicitud anterior sigue sin confirmarse. Nuestro equipo debe revisarlo antes de otro intento.':'The result of your earlier request is still unknown. Our team needs to check it before another attempt.';\n   const task=String((cargo.authOptions && (es?cargo.authOptions.task_es:cargo.authOptions.task)) || '');\n   return es?'No pude verificar su cuenta, así que no puedo '+(task || 'continuar')+' en este momento. Cuando pueda recibir el código para esta cuenta, podemos intentarlo de nuevo.'\n      :\"I wasn't able to verify your account, so I can't \"+(task || 'continue')+' right now. Whenever you have access to receive the code for this account, we can try again.';\n})(cargo,ended,true,'agent')"
+        "value": "(function verificationFailedText(cargo,ended,es=false,part='') {\n   const hold=!!(ended && ended.recovery && ended.recovery.mode==='hold');\n   if(part==='agent')return hold || cargo.agentReachable===false?'':es?'Para hablar con una persona, '+cargo.verb_es+' AGENTE.':'To reach a person, '+cargo.verb+' AGENT.';\n   if(hold)return es?'El resultado de su solicitud anterior sigue sin confirmarse. Nuestro equipo debe revisarlo antes de otro intento.':'The result of your earlier request is still unknown. Our team needs to check it before another attempt.';\n   const task=String((cargo.authOptions && (es?cargo.authOptions.task_es:cargo.authOptions.task)) || '');\n   return es?'No pude verificar su cuenta, así que no puedo '+(task || 'continuar')+' en este momento. Cuando pueda recibir el código para esta cuenta, podemos intentarlo de nuevo.'\n      :\"I wasn't able to verify your account, so I can't \"+(task || 'continue')+' right now. Whenever you have access to receive the code for this account, we can try again.';\n})(cargo,ended,true,'agent')"
       },
       {
         "id": "vf_offer_agent",
@@ -18757,7 +18915,7 @@
   },
   {
     "scope": "isolated",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "id": "send-copy",
     "name": "SendCopy",
     "primary": true,
@@ -19104,7 +19262,8 @@
               "digits": {
                 "min": 1,
                 "max": 1
-              }
+              },
+              "rank": "insist"
             }
           },
           "default": {
@@ -19171,7 +19330,7 @@
         "id": "sc_email",
         "type": "SET",
         "variable": "sc_email",
-        "value": "(String(typeof destination === 'string' ? destination : '').match(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/) || [''])[0].replace(/[.,;:]+$/, '')"
+        "value": "(function (t) { return (String(t || '').match(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/) || [''])[0].replace(/[.,;:]+$/, ''); })(typeof destination === 'string' ? destination : '')"
       },
       {
         "id": "sc_phone",
@@ -19439,7 +19598,9 @@
               "digits": {
                 "min": 1,
                 "max": 1
-              }
+              },
+              "rank": "insist",
+              "answer_precheck": "send-copy-destination-answer"
             }
           },
           "default": {
@@ -19469,12 +19630,68 @@
         }
       },
       {
+        "id": "sc_medium_email",
+        "type": "CASE",
+        "branches": {
+          "condition: sc_medium === 'email' && !sc_email": {
+            "id": "sc_medium_email_set",
+            "type": "SET",
+            "variable": "sc_email",
+            "value": "(function (t) { return (String(t || '').match(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/) || [''])[0].replace(/[.,;:]+$/, ''); })(cargo.choiceText)"
+          },
+          "default": {
+            "id": "sc_medium_email_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sc_medium_phone",
+        "type": "CASE",
+        "branches": {
+          "condition: sc_medium === 'text' && !sc_phone": {
+            "id": "sc_medium_phone_set",
+            "type": "SET",
+            "variable": "sc_phone",
+            "value": "readPhone(String(cargo.choiceText || ''))"
+          },
+          "default": {
+            "id": "sc_medium_phone_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sc_no_medium_say",
+        "type": "CASE",
+        "branches": {
+          "condition: !sc_medium": {
+            "id": "sc_no_medium_line",
+            "type": "SAY",
+            "value": "Okay, I didn't send it. Is there anything else I can help you with?",
+            "value_es": "De acuerdo, no lo envié. ¿Hay algo más en lo que le pueda ayudar?"
+          },
+          "default": {
+            "id": "sc_no_medium_say_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "sc_no_medium_end",
         "type": "CASE",
         "branches": {
           "condition: !sc_medium": {
             "id": "sc_no_medium_done",
-            "type": "END"
+            "type": "END",
+            "outcome": "unresolved",
+            "reason": "no_medium"
           },
           "default": {
             "id": "sc_no_medium_end_skip",
@@ -20072,11 +20289,74 @@
               "digits": {
                 "min": 1,
                 "max": 1
-              }
+              },
+              "rank": "insist",
+              "firm": true,
+              "answer_precheck": "send-copy-destination-answer"
             }
           },
           "default": {
             "id": "sc_confirm_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sc_corrected",
+        "type": "CASE",
+        "branches": {
+          "condition: !sc_trusted && (cargo.choice === 'email' || cargo.choice === 'text')": {
+            "id": "sc_corrected_set",
+            "type": "SET",
+            "variable": "sc_given",
+            "value": "cargo.choice === 'email' ? (function (t) { return (String(t || '').match(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/) || [''])[0].replace(/[.,;:]+$/, ''); })(cargo.choiceText) : readPhone(String(cargo.choiceText || ''))"
+          },
+          "default": {
+            "id": "sc_corrected_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sc_corrected_medium",
+        "type": "CASE",
+        "branches": {
+          "condition: !sc_trusted && (cargo.choice === 'email' || cargo.choice === 'text')": {
+            "id": "sc_corrected_medium_set",
+            "type": "SET",
+            "variable": "sc_medium",
+            "value": "cargo.choice"
+          },
+          "default": {
+            "id": "sc_corrected_medium_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sc_corrected_again",
+        "type": "CASE",
+        "branches": {
+          "condition: !sc_trusted && !!sc_given && (sc_medium === 'email' || sc_medium === 'text') && (cargo.choice === 'email' || cargo.choice === 'text')": {
+            "id": "sc_corrected_again_flow",
+            "type": "FLOW",
+            "value": "send-copy",
+            "callType": "replace",
+            "parameters": {
+              "item": "{{sc_item.key}}",
+              "medium": "{{sc_medium}}",
+              "destination": "{{sc_given}}"
+            },
+            "initializeDefaults": true
+          },
+          "default": {
+            "id": "sc_corrected_again_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"
@@ -20365,6 +20645,178 @@
         }
       }
     },
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "id": "rank-choice-reply",
+    "name": "RankChoiceReply",
+    "version": "1.0.0",
+    "scope": "isolated",
+    "description": "Worker: rank an answer no reader matched over a question's declared choices and return the pick as cargo.rankedChoice ('' when none). insist: only the declared choices are offered and a new request is not taken (a withdrawal still ends the flows); otherwise a person is offered too and a new request leaves. firm: the 'yes' choice is never offered.",
+    "parameters": [
+      {
+        "name": "question",
+        "type": "string",
+        "description": "The question (English)"
+      },
+      {
+        "name": "question_es",
+        "type": "string",
+        "description": "The question (Spanish)"
+      },
+      {
+        "name": "choices",
+        "type": "array",
+        "description": "[{key, label?, phrases}] as ask-choice takes them"
+      },
+      {
+        "name": "insist",
+        "type": "boolean",
+        "description": "Only the declared choices; a new request stays"
+      },
+      {
+        "name": "firm",
+        "type": "boolean",
+        "description": "Never offer 'yes'"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "rc_asked": {
+        "type": "string",
+        "value": ""
+      },
+      "rc_ranked": {
+        "type": "array",
+        "value": []
+      },
+      "rc_stay": {
+        "type": "boolean",
+        "value": false
+      },
+      "reply": {
+        "type": "object",
+        "value": null
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "collector",
+          "summary": "The reply ranker over one question's declared choices",
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "rank-choice-reply_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "rc_reset",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "cargo.rankedChoice = ''"
+      },
+      {
+        "id": "rc_question",
+        "type": "SET",
+        "variable": "rc_asked",
+        "value": "language === 'es' && typeof question_es !== 'undefined' && question_es ? question_es : question"
+      },
+      {
+        "id": "rc_insist",
+        "type": "SET",
+        "variable": "rc_stay",
+        "value": "typeof insist !== 'undefined' && (insist === true || insist === 'true')"
+      },
+      {
+        "id": "rc_choices",
+        "type": "SET",
+        "variable": "rc_ranked",
+        "value": "(Array.isArray(choices) ? choices : []).filter(function(c,i,all){return c && c.key !== undefined && !((firm === true || firm === 'true') && String(c.key) === 'yes') && all.findIndex(function(o){return o && String(o.key) === String(c.key);}) === i;}).map(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p !== String(c.key);}).slice(0,6);return {key:String(c.key),label:String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key))};}).concat(rc_stay ? [] : [{key:'__agent',label:'speak with a person (a live agent)'}])"
+      },
+      {
+        "id": "rc_clear",
+        "type": "SET",
+        "variable": "reply",
+        "value": "null"
+      },
+      {
+        "id": "rc_dispatch",
+        "type": "DISPATCH",
+        "onResponse": "continue",
+        "responseContext": "Current question: {{rc_asked}}",
+        "responseChoices": "rc_ranked",
+        "responseVariable": "reply",
+        "responseStay": "rc_stay"
+      },
+      {
+        "id": "rc_take",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "cargo.rankedChoice = reply && reply.key !== undefined && rc_ranked.some(function(c){return c.key === String(reply.key);}) ? String(reply.key) : ''"
+      }
+    ],
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "shared",
+    "version": "1.0.0",
+    "id": "send-copy-destination-answer",
+    "name": "SendCopyDestinationAnswer",
+    "description": "Worker: answer_key 'email' when the answer holds an email address, 'text' when it is a phone number, else nothing.",
+    "parameters": [
+      {
+        "name": "answer",
+        "type": "string",
+        "description": "The answer"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "value": false
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "collector",
+          "summary": "Reads an email address or a phone number as the medium it is sent by",
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "send-copy-destination-answer_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "scd_key",
+        "type": "SET",
+        "variable": "answer_key",
+        "value": "(function (t) { return (String(t || '').match(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/) || [''])[0].replace(/[.,;:]+$/, ''); })(answer) ? 'email' : readPhone(String(answer || '')) ? 'text' : ''"
+      }
+    ],
     "safetyRevision": "dispatch-intake-2026-10-22"
   }
 ]
