@@ -966,6 +966,8 @@ See the [retry/yield/recovery contract](docs/copilot-reference.md#retry-yield-an
 
 ### Host Responsibilities: Tool Calls, Cancellation and Concurrency
 
+> Transfer departments (`transfer-to-line`): the host stamps `cargo.transferLines` and consumes `cargo.transferTo`, see [docs/transfer-lines.md](docs/transfer-lines.md).
+
 A flow can take actions in the outside world through `CALL-TOOL` — charge a card, send an SMS,
 create a ticket. For ordinary `CALL-TOOL` flows, **the session returned by `updateActivity` records
 which steps already ran**; the host owns its persistence. Native performers can additionally use an
