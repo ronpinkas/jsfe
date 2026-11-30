@@ -165,8 +165,9 @@ export function decodeFlowLlm(text: string, stage: FlowStageRequest): { flowName
  * chose; below it, "None". A weak start (`any` below WEAK_START) is "None" too when the route is split, its top flow
  * under SPLIT_ROUTE_SHARE: unsure a flow is wanted and unsure which, the Guru answers (prod 2026-10-29: 'Esta
  * cancelación afecta mi crédito?' after a cancellation, any 0.51, restarted CancelService). `scores` are the top three flows by the chance that each is the one started,
- * any × its route probability (for logs and the host's near-miss hedge); `any` is logged with them. Throws when
- * either answer is missing or names no offered flow.
+ * any × its route probability (for logs and the host's near-miss hedge); `any` is logged with them. An unanswered
+ * `route` with `any` below the threshold is "None" (no scores). Throws when `any` is missing, when `route` is missing
+ * and `any` is at or above the threshold, or when `route` names no offered flow.
  */
 export function decodeFlowSystemOne(
   answers: StageSystemOneAnswers,
@@ -178,7 +179,11 @@ export function decodeFlowSystemOne(
   const names = stage.flows.map(f => f.name);
   const route = answers?.route as { choice?: unknown; probabilities?: Record<string, unknown> } | undefined;
   const raw = route?.probabilities;
-  if (!raw || typeof raw !== 'object') throw new Error('System One: question route unanswered');
+  if (!raw || typeof raw !== 'object') {
+    // System One refuses a choice none of whose options fit; with `any` below the cut that is "None" already (owner 2026-11-30).
+    if (any < threshold) return { flowName: 'None', scores: [], any };
+    else throw new Error('System One: question route unanswered');
+  }
   if (!names.includes(String(route?.choice))) throw new Error(`System One: route chose "${String(route?.choice).slice(0, 60)}", not an offered workflow`);
   const probabilities: Record<string, number> = Object.fromEntries(names.map(n => [n, Number(raw[n]) || 0]));
   const ranked = names.map(n => ({ name: n, p: any * probabilities[n] })).sort((a, b) => b.p - a.p);

@@ -125,6 +125,12 @@ async function run(replies, input, mode = 'two-stage') {
   eq(decodeFlowSystemOne({ any: { noul: 0.6 }, route: route(0.3, 0.7) }, s1).flowName, 'AccountInfo', 'System One: the choice picks among the flows');
   eq(decodeFlowSystemOne({ any: { noul: 0.3 }, route: route(0.95, 0.05) }, s1).flowName, 'None', 'System One: any below the cut is None, however sure the route');
   assert.throws(() => decodeFlowSystemOne({ any: { noul: 0.8 } }, s1)); checks++;
+  // An unanswered route (System One refuses a choice none of whose options fit) with any below the cut is None (owner 2026-11-30).
+  eq(decodeFlowSystemOne({ any: { noul: 0.2 } }, s1), { flowName: 'None', scores: [], any: 0.2 }, 'System One: route unanswered, any below the cut is None');
+  assert.throws(() => decodeFlowSystemOne({ any: { noul: 0.7 } }, s1), /route unanswered/); checks++;
+  assert.throws(() => decodeFlowSystemOne({}, s1), /any unanswered/); checks++;
+  eq(decodeFlowSystemOne({ any: { noul: 0.2 }, route: route(0.9, 0.1) }, s1).flowName, 'None', 'System One: route present, any below the cut, unchanged');
+  eq(decodeFlowSystemOne({ any: { noul: 0.7 }, route: route(0.9, 0.1) }, s1).flowName, 'MakePayment', 'System One: route present, any above the cut, unchanged');
   assert.throws(() => decodeFlowSystemOne({ route: route(0.9, 0.1) }, s1)); checks++;
   assert.throws(() => decodeFlowSystemOne({ any: { noul: 0.8 }, route: { choice: 'Other', probabilities: { Other: 1 } } }, s1)); checks++;
   ok(isNearMiss([{ p: 0.48 }, { p: 0.42 }]) && !isNearMiss([{ p: 0.2 }, { p: 0.1 }]), 'near miss');
