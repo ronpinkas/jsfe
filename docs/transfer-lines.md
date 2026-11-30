@@ -14,7 +14,7 @@ cargo.transferLines = {
   store_delivery: {
     name: 'our store delivery team',            // said in a sentence ("connect you with our store delivery team")
     name_es: 'nuestro equipo de entregas',
-    phone: '1-800-440-0544',                    // as it is said and shown, never dialled from here
+    phone: '1-800-440-0544',                    // as written; the worker says it with phoneToSpeech; never dialled from here
     hours: 'every day from 9 AM to 5 PM, Pacific time',  // '' when the department has no schedule
     hours_es: 'todos los días de 9:00 a 17:00, hora del Pacífico',
     available: true                             // true ONLY on a call, inside the department's hours
@@ -38,7 +38,8 @@ already asked to be connected: no question).
 | available, asked, YES (1) | "Connecting you with {name}." | `transferTo = key` |
 | available, asked, NO (2) | "Okay. You can reach {name} at …" + anything else | — |
 
-On a transfer the worker RETURNs (`keepSay`, outcome `resolved`, reason `transferred`): every flow ends and the
+The number is said only when no transfer happens, and on a call in words (`phoneToSpeech`: "one, eight hundred, four four
+zero, zero five four four"). On a transfer the worker RETURNs (`keepSay`, outcome `resolved`, reason `transferred`): every flow ends and the
 connecting line is the turn's reply.
 
 ## What the host must do after the engine

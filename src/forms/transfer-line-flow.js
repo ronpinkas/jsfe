@@ -32,7 +32,7 @@ const transferToLine = defineWorker({
    contract: { role: 'router', summary: "Offers a warm transfer to one of the tenant's departments by key; gives its number and hours when it cannot transfer" },
    id: 'transfer-to-line',
    name: 'TransferToLine',
-   version: '1.0.0',
+   version: '1.1.0',
    scope: 'isolated',
    description: "Worker: offer to connect the caller with the tenant's department `line` (a key of cargo.transferLines). On a call inside its hours YES sets cargo.transferTo and ends the flows with the connecting line; otherwise, or on NO, its number and hours are given.",
    parameters: [
@@ -50,8 +50,9 @@ const transferToLine = defineWorker({
       set('tl_name', 'tl_name', "String(tl.name || '')"),
       set('tl_name_es', 'tl_name_es', "String(tl.name_es || tl.name || '')"),
       // how to reach it: the number, then its hours when it has any
-      set('tl_reach', 'tl_reach', "'You can reach ' + tl_name + (tl.phone ? ' at ' + tl.phone : '') + (tl.hours ? ', ' + tl.hours : '') + '.'"),
-      set('tl_reach_es', 'tl_reach_es', "'Puede comunicarse con ' + tl_name_es + (tl.phone ? ' al ' + tl.phone : '') + (tl.hours_es ? ', ' + tl.hours_es : '') + '.'"),
+      // said only when no transfer happens (closed, not a call, NO); on a call in words (phoneToSpeech)
+      set('tl_reach', 'tl_reach', "'You can reach ' + tl_name + (tl.phone ? ' at ' + phoneToSpeech(tl.phone, 'en', !!cargo.voice) : '') + (tl.hours ? ', ' + tl.hours : '') + '.'"),
+      set('tl_reach_es', 'tl_reach_es', "'Puede comunicarse con ' + tl_name_es + (tl.phone ? ' al ' + phoneToSpeech(tl.phone, 'es', !!cargo.voice) : '') + (tl.hours_es ? ', ' + tl.hours_es : '') + '.'"),
 
       // not available now (closed, or not a call): the number and hours
       when('tl_closed_call', "tl.available !== true && cargo.voice", say('tl_closed_call_say', "{{" + LEAD + " + tl_name.charAt(0).toUpperCase() + tl_name.slice(1)}} isn't available right now. {{tl_reach}}" + ANYTHING_ELSE, "{{" + LEAD_ES + " + tl_name_es.charAt(0).toUpperCase() + tl_name_es.slice(1)}} no está disponible en este momento. {{tl_reach_es}}" + ANYTHING_ELSE_ES)),

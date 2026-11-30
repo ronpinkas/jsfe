@@ -45,19 +45,19 @@ await check('the keypad answers it: 1 transfers, 2 gives the number and offers m
    ({engine, session} = await start({voice: true, transferLines: {store_delivery: {...LINE, available: true}}}));
    session = await engine.updateActivity({role: 'user', content: '2'}, session);
    assert.equal(session.cargo.transferTo, undefined);
-   assert.equal(String(session.response), 'Okay. You can reach our store delivery team at 1-800-440-0544, every day from 9 AM to 5 PM, Pacific time. Is there anything else I can help you with?');
+   assert.equal(String(session.response), 'Okay. You can reach our store delivery team at one, eight hundred, four four zero, zero five four four, every day from 9 AM to 5 PM, Pacific time. Is there anything else I can help you with?');
 });
 
 await check('NO gives the number and never transfers', async () => {
    let {engine, session} = await start({voice: true, transferLines: {store_delivery: {...LINE, available: true}}});
    session = await engine.updateActivity({role: 'user', content: 'no'}, session);
    assert.equal(session.cargo.transferTo, undefined);
-   assert.match(String(session.response), /^Okay\. You can reach our store delivery team at 1-800-440-0544/);
+   assert.match(String(session.response), /^Okay\. You can reach our store delivery team at one, eight hundred, four four zero, zero five four four,/);
 });
 
 await check('on a call outside its hours: not offered; the number and hours are given', async () => {
    const {session} = await start({voice: true, transferLines: {store_delivery: {...LINE, available: false}}});
-   assert.equal(String(session.response), "I'm sorry it hasn't arrived. Our store delivery team isn't available right now. You can reach our store delivery team at 1-800-440-0544, every day from 9 AM to 5 PM, Pacific time. Is there anything else I can help you with?");
+   assert.equal(String(session.response), "I'm sorry it hasn't arrived. Our store delivery team isn't available right now. You can reach our store delivery team at one, eight hundred, four four zero, zero five four four, every day from 9 AM to 5 PM, Pacific time. Is there anything else I can help you with?");
    assert.equal(session.cargo.transferTo, undefined);
 });
 
@@ -79,7 +79,7 @@ await check('Spanish: the offer, the connecting line and the number in Spanish',
    assert.equal(String(session.response), 'Le comunico con nuestro equipo de entregas.');
    assert.equal(session.cargo.transferTo, 'store_delivery');
    ({session} = await start({voice: true, transferLines: {store_delivery: {...LINE, available: false}}}, 'es'));
-   assert.equal(String(session.response), 'Lamento que no haya llegado. Nuestro equipo de entregas no está disponible en este momento. Puede comunicarse con nuestro equipo de entregas al 1-800-440-0544, todos los días de 9:00 a 17:00, hora del Pacífico. ¿Hay algo más en lo que le pueda ayudar?');
+   assert.equal(String(session.response), 'Lamento que no haya llegado. Nuestro equipo de entregas no está disponible en este momento. Puede comunicarse con nuestro equipo de entregas al uno, ochocientos, cuatro cuatro cero, cero cinco cuatro cuatro, todos los días de 9:00 a 17:00, hora del Pacífico. ¿Hay algo más en lo que le pueda ayudar?');
 });
 
 await check('confirmed (the caller asked to be connected): no question, the transfer starts; closed, the number', async () => {
