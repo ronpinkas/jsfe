@@ -45,7 +45,7 @@
           "details",
           "stores"
         ],
-        "description": "results: Find products or show the previously shown products. stock: Which of the shown products are in stock online; not physical store inventory. price: Prices of shown products or a selected product. cheapest: Cheapest among the products shown, not a claim about the entire catalog. details: Details of a listed product. stores: Stores near a city/state/ZIP with the selected product variant in stock"
+        "description": "results: Find products or show the previously shown products. stock: Which of the shown products are in stock online; not physical store inventory. price: Prices of shown products or a selected product. cheapest: Cheapest among the products shown, not a claim about the entire catalog. details: Details of a listed product. stores: Whether a named store or stores near a city/state/ZIP have a product, or it can be picked up there, whether or not a product is chosen yet"
       }
     ],
     "variables": {
@@ -2415,7 +2415,7 @@
                   "details",
                   "stores"
                 ],
-                "description": "results: Find products or show the previously shown products. stock: Which of the shown products are in stock online; not physical store inventory. price: Prices of shown products or a selected product. cheapest: Cheapest among the products shown, not a claim about the entire catalog. details: Details of a listed product. stores: Stores near a city/state/ZIP with the selected product variant in stock"
+                "description": "results: Find products or show the previously shown products. stock: Which of the shown products are in stock online; not physical store inventory. price: Prices of shown products or a selected product. cheapest: Cheapest among the products shown, not a claim about the entire catalog. details: Details of a listed product. stores: Whether a named store or stores near a city/state/ZIP have a product, or it can be picked up there, whether or not a product is chosen yet"
               }
             ],
             "responseVariable": "response",
