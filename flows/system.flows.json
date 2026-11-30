@@ -20825,5 +20825,366 @@
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.2.0",
+    "id": "transfer-to-line",
+    "name": "TransferToLine",
+    "description": "Worker: offer to connect the caller with the tenant's department `line` (a key of cargo.transferLines). On a call inside its hours YES sets cargo.transferTo and ends the flows with the connecting line; otherwise, or on NO, its number and hours are given.",
+    "parameters": [
+      {
+        "name": "line",
+        "type": "string",
+        "description": "The department key (cargo.transferLines)",
+        "required": true
+      },
+      {
+        "name": "lead",
+        "type": "string",
+        "description": "Optional sentence said before the offer (English)"
+      },
+      {
+        "name": "lead_es",
+        "type": "string",
+        "description": "Optional sentence said before the offer (Spanish)"
+      },
+      {
+        "name": "confirmed",
+        "type": "boolean",
+        "description": "true when the caller already asked to be connected: no question, the transfer starts"
+      },
+      {
+        "name": "no_closing",
+        "type": "boolean",
+        "internal": true,
+        "description": "Internal: true when the calling flow continues the conversation itself, so no closing question is asked."
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "value": false
+      },
+      "tl": {
+        "type": "object",
+        "value": null
+      },
+      "tl_name": {
+        "type": "string",
+        "value": ""
+      },
+      "tl_name_es": {
+        "type": "string",
+        "value": ""
+      },
+      "tl_reach": {
+        "type": "string",
+        "value": ""
+      },
+      "tl_reach_es": {
+        "type": "string",
+        "value": ""
+      },
+      "tl_closed": {
+        "type": "string",
+        "value": ""
+      },
+      "tl_closed_es": {
+        "type": "string",
+        "value": ""
+      },
+      "tl_q": {
+        "type": "string",
+        "value": ""
+      },
+      "tl_q_es": {
+        "type": "string",
+        "value": ""
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "router",
+          "summary": "Offers a warm transfer to one of the tenant's departments by key; gives its number and hours when it cannot transfer",
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "transfer-to-line_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "tl_line",
+        "type": "SET",
+        "variable": "tl",
+        "value": "(cargo.transferLines && typeof line === 'string' && cargo.transferLines[line]) || null"
+      },
+      {
+        "id": "tl_unknown",
+        "type": "CASE",
+        "branches": {
+          "condition: !tl": {
+            "id": "tl_unknown_say",
+            "type": "SAY",
+            "value": "{{(typeof lead === 'string' && lead ? lead + ' ' : '')}}Sorry, I can't connect you with that team from here.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "{{(typeof lead_es === 'string' && lead_es ? lead_es + ' ' : (typeof lead === 'string' && lead ? lead + ' ' : ''))}}Lo siento, no puedo comunicarle con ese equipo desde aquí.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
+          },
+          "default": {
+            "id": "tl_unknown_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "tl_unknown_end",
+        "type": "CASE",
+        "branches": {
+          "condition: !tl": {
+            "id": "tl_unknown_done",
+            "type": "END",
+            "outcome": "unresolved",
+            "reason": "no_transfer_line"
+          },
+          "default": {
+            "id": "tl_unknown_end_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "tl_name",
+        "type": "SET",
+        "variable": "tl_name",
+        "value": "String(tl.name || '')"
+      },
+      {
+        "id": "tl_name_es",
+        "type": "SET",
+        "variable": "tl_name_es",
+        "value": "String(tl.name_es || tl.name || '')"
+      },
+      {
+        "id": "tl_reach",
+        "type": "SET",
+        "variable": "tl_reach",
+        "value": "'You can reach ' + tl_name + (tl.phone ? ' at ' + phoneToSpeech(tl.phone, 'en', !!cargo.voice) : '') + (tl.hours ? ', ' + tl.hours : '') + '.'"
+      },
+      {
+        "id": "tl_reach_es",
+        "type": "SET",
+        "variable": "tl_reach_es",
+        "value": "'Puede comunicarse con ' + tl_name_es + (tl.phone ? ' al ' + phoneToSpeech(tl.phone, 'es', !!cargo.voice) : '') + (tl.hours_es ? ', ' + tl.hours_es : '') + '.'"
+      },
+      {
+        "id": "tl_closed_line",
+        "type": "SET",
+        "variable": "tl_closed",
+        "value": "tl_name.charAt(0).toUpperCase() + tl_name.slice(1) + ' can help, but I am not able to connect you at this time.' + (tl.hours ? ' Their working hours are ' + tl.hours + (tl.phone ? ', and their direct phone number is ' + phoneToSpeech(tl.phone, 'en', true) : '') + '.' : (tl.phone ? ' Their direct phone number is ' + phoneToSpeech(tl.phone, 'en', true) + '.' : ''))"
+      },
+      {
+        "id": "tl_closed_line_es",
+        "type": "SET",
+        "variable": "tl_closed_es",
+        "value": "tl_name_es.charAt(0).toUpperCase() + tl_name_es.slice(1) + ' le puede ayudar, pero no puedo comunicarle en este momento.' + (tl.hours_es ? ' Su horario de atención es ' + tl.hours_es + (tl.phone ? ', y su número directo es ' + phoneToSpeech(tl.phone, 'es', true) : '') + '.' : (tl.phone ? ' Su número directo es ' + phoneToSpeech(tl.phone, 'es', true) + '.' : ''))"
+      },
+      {
+        "id": "tl_closed_call",
+        "type": "CASE",
+        "branches": {
+          "condition: tl.available !== true && cargo.voice": {
+            "id": "tl_closed_call_say",
+            "type": "SAY",
+            "value": "{{(typeof lead === 'string' && lead ? lead + ' ' : '') + tl_closed}}{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "{{(typeof lead_es === 'string' && lead_es ? lead_es + ' ' : (typeof lead === 'string' && lead ? lead + ' ' : '')) + tl_closed_es}}{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
+          },
+          "default": {
+            "id": "tl_closed_call_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "tl_closed_text",
+        "type": "CASE",
+        "branches": {
+          "condition: tl.available !== true && !cargo.voice": {
+            "id": "tl_closed_text_say",
+            "type": "SAY",
+            "value": "{{(typeof lead === 'string' && lead ? lead + ' ' : '') + tl_reach}}{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "{{(typeof lead_es === 'string' && lead_es ? lead_es + ' ' : (typeof lead === 'string' && lead ? lead + ' ' : '')) + tl_reach_es}}{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
+          },
+          "default": {
+            "id": "tl_closed_text_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "tl_closed_end",
+        "type": "CASE",
+        "branches": {
+          "condition: tl.available !== true": {
+            "id": "tl_closed_done",
+            "type": "END",
+            "outcome": "resolved",
+            "reason": "transfer_line_number"
+          },
+          "default": {
+            "id": "tl_closed_end_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "tl_confirmed_mark",
+        "type": "CASE",
+        "branches": {
+          "condition: confirmed === true || confirmed === 'true'": {
+            "id": "tl_confirmed_mark_set",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "cargo.transferTo = line"
+          },
+          "default": {
+            "id": "tl_confirmed_mark_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "tl_confirmed",
+        "type": "CASE",
+        "branches": {
+          "condition: confirmed === true || confirmed === 'true'": {
+            "id": "tl_confirmed_connecting",
+            "type": "RETURN",
+            "value": "language == 'es' ? 'Le comunico con ' + tl_name_es + '.' : 'Connecting you with ' + tl_name + '.'",
+            "outcome": "resolved",
+            "reason": "transferred",
+            "keepSay": true
+          },
+          "default": {
+            "id": "tl_confirmed_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "tl_q",
+        "type": "SET",
+        "variable": "tl_q",
+        "value": "(typeof lead === 'string' && lead ? lead + ' ' : '') + 'Would you like me to connect you with ' + tl_name + ' now? ' + yesNoKeys('en', cargo)"
+      },
+      {
+        "id": "tl_q_es",
+        "type": "SET",
+        "variable": "tl_q_es",
+        "value": "(typeof lead_es === 'string' && lead_es ? lead_es + ' ' : (typeof lead === 'string' && lead ? lead + ' ' : '')) + '¿Desea que le comunique ahora con ' + tl_name_es + '? ' + yesNoKeys('es', cargo)"
+      },
+      {
+        "id": "tl_ask",
+        "type": "FLOW",
+        "value": "ask-choice",
+        "callType": "call",
+        "parameters": {
+          "question": "{{tl_q}}",
+          "question_es": "{{tl_q_es}}",
+          "choices": [
+            {
+              "key": "yes",
+              "phrases": [
+                "1"
+              ]
+            },
+            {
+              "key": "no",
+              "phrases": [
+                "2"
+              ]
+            }
+          ],
+          "digits": {
+            "min": 1,
+            "max": 1
+          },
+          "rank": "insist"
+        }
+      },
+      {
+        "id": "tl_yes_mark",
+        "type": "CASE",
+        "branches": {
+          "condition: cargo.choice === 'yes'": {
+            "id": "tl_yes_mark_set",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "cargo.transferTo = line"
+          },
+          "default": {
+            "id": "tl_yes_mark_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "tl_yes",
+        "type": "CASE",
+        "branches": {
+          "condition: cargo.choice === 'yes'": {
+            "id": "tl_connecting",
+            "type": "RETURN",
+            "value": "language == 'es' ? 'Le comunico con ' + tl_name_es + '.' : 'Connecting you with ' + tl_name + '.'",
+            "outcome": "resolved",
+            "reason": "transferred",
+            "keepSay": true
+          },
+          "default": {
+            "id": "tl_yes_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "tl_no_say",
+        "type": "SAY",
+        "value": "Okay. {{tl_reach}}{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+        "value_es": "De acuerdo. {{tl_reach_es}}{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
+      },
+      {
+        "id": "tl_no_done",
+        "type": "END",
+        "outcome": "resolved",
+        "reason": "transfer_declined"
+      }
+    ],
+    "safetyRevision": "dispatch-intake-2026-10-22"
   }
 ]
