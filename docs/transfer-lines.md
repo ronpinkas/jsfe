@@ -32,7 +32,7 @@ already asked to be connected: no question).
 | state | the caller hears | cargo |
 |---|---|---|
 | key absent | "Sorry, I can't connect you with that team from here." + anything else | — |
-| `available` false, on a call | "{Name} isn't available right now. You can reach {name} at {phone}, {hours}." + anything else | — |
+| `available` false, on a call | "{Name} can help, but I am not able to connect you at this time. Their working hours are {hours}, and their direct phone number is {phone}." + anything else | — |
 | `available` false, not a call | "You can reach {name} at {phone}, {hours}." + anything else | — |
 | available, `confirmed` | "Connecting you with {name}." | `transferTo = key` |
 | available, asked, YES (1) | "Connecting you with {name}." | `transferTo = key` |
