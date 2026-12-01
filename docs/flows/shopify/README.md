@@ -33,7 +33,7 @@ flowchart LR
 
 | flow | kind | what it is |
 |---|---|---|
-| [shopify-ql-product-search](shopify-ql-product-search.md) | steps | Wants to find, price or check availability of a product, including one named alone ('tires') or on sale ('¿tienen televisores en oferta?');… |
+| [shopify-ql-product-search](shopify-ql-product-search.md) | steps | Wants to find, price or check availability of a product, including one named alone or asked for by its brand, model or title ('tires', 'Nin… |
 | [shopify-ql-track-order](shopify-ql-track-order.md) | steps | Asks about an order or package they placed: status, arrival, pickup readiness, tracking, contents, not arrived, or a list of their orders (… |
 | [shopify-ql-store-policies](shopify-ql-store-policies.md) | steps | Asks a general store policy or FAQ rule: returns, refunds, exchanges, shipping or delivery ('do you ship to Canada', '¿cuál es su política … |
 
