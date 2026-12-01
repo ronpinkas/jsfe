@@ -7,7 +7,7 @@
     "name": "ShopifyQLProductSearch",
     "prompt": "product search",
     "prompt_es": "buscar producto",
-    "description": "Wants to find, price or check availability of a product, including one named alone ('tires') or on sale ('¿tienen televisores en oferta?'); wants to place a new order ('quiero hacer un pedido de un televisor', 'I want to order a TV'); or asks about the products shown. Not: sales, specials, deals or promotions in general ('¿qué especiales tienen para Black Friday?') with no product named (None); 'I have an order for X', 'I placed an order for X', 'tengo un pedido de X' or 'hice un pedido de X', whatever X is: that order already exists, so it is order tracking, never a search; when a product will be restocked (None); store policies; interest, APR or financing terms, advice or greetings (None).",
+    "description": "Wants to find, price or check availability of a product, including one named alone or asked for by its brand, model or title ('tires', 'Nintendo Switch', 'do you have an iPad?') or on sale ('¿tienen televisores en oferta?'); wants to place a new order ('quiero hacer un pedido de un televisor', 'I want to order a TV'); or asks about the products shown. Not: sales, specials, deals or promotions in general ('¿qué especiales tienen para Black Friday?') with no product named (None); 'I have an order for X', 'I placed an order for X', 'tengo un pedido de X' or 'hice un pedido de X', whatever X is: that order already exists, so it is order tracking, never a search; when a product will be restocked (None); store policies; interest, APR or financing terms, advice or greetings (None).",
     "parameters": [
       {
         "name": "search_query",
