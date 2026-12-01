@@ -7906,6 +7906,12 @@
         "value": "ci_partial ? ci_partial : (function () { var state = cargo.forms[form]; var email = !!ci_spec && (ci_spec.profile && ci_spec.profile.kind === 'email' || (ci_spec.any_of || []).some(function (i) { return i.profile && i.profile.kind === 'email'; })); if (!email) return ''; var data = state.data = state.data || {}; var key = '__email_' + current; var said = String(cargo.choiceText || '').trim(); var held = String(data[key] || ''); delete data[key]; var end = held ? emailEnding(said) : ''; if (end) { cargo.choiceText = held + end; cargo.choice = held + end; return 'joined'; } var part = emailWithoutEnding(said); if (!part) return ''; data[key] = part; var fb = state.feedback || {}; fb[current] = 'email_ending'; state.feedback = fb; return 'hold'; })()"
       },
       {
+        "id": "ci_house_join",
+        "type": "SET",
+        "variable": "ci_partial",
+        "value": "ci_partial ? ci_partial : (function () { var state = cargo.forms[form]; if (!ci_spec || !ci_spec.profile || ci_spec.profile.spoken_digits !== 'house_number') return ''; var data = state.data = state.data || {}; var key = '__house_' + current; var said = String(cargo.choiceText || '').trim(); var held = String(data[key] || ''); delete data[key]; if (held) { if (!/^\\p{L}/u.test(said) || /^JSFE_FORM_/.test(said)) return ''; cargo.choiceText = held + ' ' + said; cargo.choice = held + ' ' + said; return 'joined'; } var digits = numberAlone(said); if (!/^[1-9]\\d{0,5}$/.test(digits)) return ''; data[key] = digits; var fb = state.feedback || {}; fb[current] = 'street_name'; state.feedback = fb; return 'hold'; })()"
+      },
+      {
         "id": "ci_partial_hold",
         "type": "CASE",
         "branches": {
