@@ -232,6 +232,11 @@ export function readInputProfile(profile, answer, isCurrent = true) {
          const v = m[profile.group || 0] || m[0];
          const start = m.index + m[0].indexOf(v);
          return { value: v, spans: [[said.at(start), said.at(start + v.length - 1) + 1]], evidence: [`p:${String(v).toLowerCase()}`] };
+      } else if (isCurrent && profile.spoken_digits === 'house_number' && /^\d{1,6}\s+\p{L}/u.test(said.text)) {
+         // At its own question a house number then a word is this street line, with or without a street type ("15150
+         // Magnolia"), never a ZIP code said out of order (owner 2026-12-01; prod 2026-12-01 CAd21f1af). Out of order the
+         // pattern alone reads a street.
+         return { value: said.text.trim(), spans: [[core.start, core.start + core.text.length]], evidence: ['house_number_line'] };
       } else {
          // accept_other keeps the answer as given, as before
          return isCurrent&&profile.accept_other===true&&raw.trim()?{value:spoken(raw).text.trim(),fallback:true,spans:[[0,raw.length]]}:null;
