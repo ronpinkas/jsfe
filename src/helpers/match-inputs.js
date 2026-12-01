@@ -664,7 +664,9 @@ export function matchInputs(answer, candidates, current, choiceKey) {
    for (let i = clarify.length - 1; i >= 0; i--) {
       const reading = hintReading.get(clarify[i]);
       const withIt = reading ? [...readings, reading] : readings;
-      const alone = !!cur.name && !withIt.some(inOrder) && withIt.every((other) => spansMeet(other, withIt[0]));
+      // a question asking several inputs at once (the payment offer: amount and option) asks too (prod 2026-11-29 CA188731:
+      // "900 dólares quiero pagar." at the offer got the security code's line, so the reply ranker never read the amount)
+      const alone = (!!cur.name || (Array.isArray(cur.names) && cur.names.length > 0)) && !withIt.some(inOrder) && withIt.every((other) => spansMeet(other, withIt[0]));
       const rest = unclaimedSpans(raw, withIt.filter((other) => !other.fallback && other.unlocated !== true)).map(([a, b]) => raw.slice(a, b)).join(' ');
       if (!reading || !alone || reading.unlocated === true || fieldOf(reading).profile.kind === 'amount' || isReaderFiller(rest, fieldWords(reading))) {
          // a whole answer (or no reading to judge): the hint stands
