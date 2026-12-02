@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import {WorkflowEngine} from '../dist/index.js';
 import {FLOWS} from '../dist/forms/index.js';
 import {STANDARD_FUNCTIONS} from '../dist/helpers/index.js';
+import {otpDigits} from '../dist/forms/identity-flows.js';
 const quiet={info(){},debug(){},warn(){},error(){}};
 const variable=value=>({type:typeof value,value});
-const probe={id:'otp-probe',name:'OtpProbe',version:'1',description:'Ask for the code, then enter the actual OTP validator.',variables:{answer:variable(''),otp_code:variable(''),normalized_otp_code:variable(''),user_choice:variable('')},steps:[{id:'ask',type:'SAY-GET',variable:'answer',value:'Code?'},{id:'raw',type:'SET',variable:'user_choice',value:'answer.trim().toLowerCase()'},{id:'otp',type:'SET',variable:'otp_code',value:'answer'},{id:'validate',type:'FLOW',value:'validate-otp-code',callType:'replace',initializeDefaults:true}]};
+const probe={id:'otp-probe',name:'OtpProbe',version:'1',description:'Ask for the code, then enter the actual OTP validator.',variables:{answer:variable(''),otp_code:variable(''),normalized_otp_code:variable(''),user_choice:variable('')},steps:[{id:'ask',type:'SAY-GET',variable:'answer',value:'Code?'},{id:'raw',type:'SET',variable:'user_choice',value:'answer.trim().toLowerCase()'},{id:'otp',type:'SET',variable:'otp_code',value:'answer'},{id:'digits',type:'SET',variable:'normalized_otp_code',value:`(${otpDigits})(answer)`},{id:'validate',type:'FLOW',value:'validate-otp-code',callType:'replace',initializeDefaults:true}]};
 const resend={id:'resend-otp-code',name:'ResendOtpCode',version:'1',description:'Count resends.',steps:[{id:'record',type:'SET',variable:'noop',value:'(cargo.testResends=Number(cargo.testResends||0)+1,true)'}]};
 const other={id:'balance',name:'Balance',primary:true,description:'Account balance',steps:[{id:'ran',type:'SET',variable:'noop',value:'(cargo.balanceRan=true,true)'},{id:'said',type:'SAY',value:'TEST balance'}]};
 // a primary behind authentication (a use case) and the set's declared exit from it
@@ -39,6 +40,12 @@ assert.match(r.s.response,/^Go ahead\. Read me the six digits when you have them
 r=await at('One moment, I am looking.','choice:has_code','Balance',{otpWordMisses:2,otpCodeHolds:3});
 assert.doesNotMatch(r.s.response,/Go ahead/,r.s.response);assert.equal(r.s.cargo.otpWordMisses,3);checks++;
 console.log('PASS having or getting the code is no word miss, within its own bound');
+// A digit or two inside a sentence is no attempt at a code (owner 2026-12-02; prod 12-01 "No tengo los 6 dígitos." heard "I was expecting a 6-digit code" and counted a miss).
+r=await at('No tengo los 6 dígitos.','choice:resend','Balance',{otpFormatMisses:2});
+assert.equal(r.s.cargo.testResends,1);assert.doesNotMatch(r.s.response,/expecting a 6-digit|Esperaba/);assert.equal(r.s.cargo.otpFormatMisses,2);checks++;
+r=await at('5785 Right.','choice:resend','Balance',{},false);
+assert.ok(!r.calls.includes('rank_reply'));assert.match(r.s.response,/I was expecting a 6-digit code/);assert.equal(r.s.cargo.otpFormatMisses,1);checks++;
+console.log('PASS fewer than four digits are ranked; four or more are a wrong-length code');
 // authOptions.other_whole_answer: "another account" inside a sentence goes to the ranker, which also hears "I have no other" (prod 2026-11-03: it switched accounts).
 const wholeOther={callerPreselected:true,authOptions:{parent_form:'',other_whole_answer:true}};
 r=await at("I don't have another account.",'choice:no_other_account','Balance',wholeOther);
