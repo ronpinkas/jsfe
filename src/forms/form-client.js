@@ -329,10 +329,14 @@ export function formSubmissionReaders(submission, getSession) {
     },
     enrichFormMatches(matches, chain, form, names = [], asked = '') {
       const result = enrichFormMatches(matches, chain, form, names, asked);
+      // A card that answers the asked field answers the rest in order too, as if each had been asked in turn: none is
+      // acknowledged. Without it the others are out of order, and a changed value is a correction: both acknowledged.
+      const inOrder = result.hits.some(hit => hit.origin === 'form_submission' && hit.current && !hit.invalid);
+      const held = hit => Object.hasOwn(getSession().cargo.forms[hit.form]?.values || {}, hit.name);
       result.hits = result.hits.map(hit => {
         if (hit.origin !== 'form_submission') return hit;
         // Use the original prompt match for acknowledgment before bypassing conversational extraction.
-        return {...hit, silent: hit.silent || hit.current, current: false, out_of_order_number: false};
+        return {...hit, silent: hit.silent || hit.current || inOrder && !held(hit), current: false, out_of_order_number: false};
       });
       return result;
     }
