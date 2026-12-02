@@ -2341,7 +2341,7 @@
         "id": "otp_digits",
         "type": "SET",
         "variable": "normalized_otp_code",
-        "value": "(function otpDigits(text) {\n   // The code is ONE complete six-digit number, or the caller's restart of it (\"57. 57, 21, 80.\", or said twice), read by the\n   // number finder (owner 2026-11-19). The OTP form reads the result three ways: six characters verify; any other non-empty\n   // result says \"I was expecting a 6-digit code\" and counts a format miss (ended at 3); '' is an answer without digits. So any\n   // other answer returns the digits it holds, as before, except pieces separated by words that glue to six: they are never a\n   // code (\"572 and then 180\" is \"572180?\", a format miss). Runs inside a flow expression, so findNumbers/assignNumbers are the\n   // standard functions.\n   const numbers=findNumbers(String(text || '')),read=assignNumbers(numbers,[{name:'code',kind:'digits',min:6}]);\n   if(read.values.code)return read.values.code;\n   const digits=numbers.map(n=>n.value).join('');\n   return digits.length===6?digits+'?':digits;\n})(otp_code)"
+        "value": "(function otpDigits(text) {\n   // The code is ONE complete six-digit number, or the caller's restart of it (\"57. 57, 21, 80.\", or said twice), read by the\n   // number finder (owner 2026-11-19). The OTP form reads the result three ways: six characters verify; any other non-empty\n   // result says \"I was expecting a 6-digit code\" and counts a format miss (ended at 3); '' is no code given, read by the reply\n   // ranker. Fewer than four digits in the whole answer are no attempt at a code (\"No tengo los 6 dígitos\", \"un pago de 62\n   // centavos\"; owner 2026-12-02). Any other answer returns the digits it holds, except pieces separated by words that glue to\n   // six: they are never a code (\"572 and then 180\" is \"572180?\", a format miss). Runs inside a flow expression, so\n   // findNumbers/assignNumbers are the standard functions.\n   const numbers=findNumbers(String(text || '')),read=assignNumbers(numbers,[{name:'code',kind:'digits',min:6}]);\n   if(read.values.code)return read.values.code;\n   const digits=numbers.map(n=>n.value).join('');\n   return digits.length<4?'':digits.length===6?digits+'?':digits;\n})(otp_code)"
       },
       {
         "id": "otp_validate",
@@ -2622,7 +2622,7 @@
           },
           {
             "key": "cannot_find",
-            "label": "cannot find the code, or it is not there"
+            "label": "looked for the code and cannot find or see it"
           },
           {
             "key": "another_way",
@@ -2630,7 +2630,7 @@
           },
           {
             "key": "resend",
-            "label": "the code did not arrive; send it again"
+            "label": "says they have not received the code, or asks for it to be sent again"
           },
           {
             "key": "has_code",
