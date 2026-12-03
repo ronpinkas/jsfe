@@ -300,6 +300,11 @@ does this reply do with the question the flow asked? The model picks from a clos
 expressions, its inputs in scope, '' until answered); the nearest form in the chain that declares one is used. It is never offered at a reason question. A
 top-scoring `concern` (cut 0.6) wins over a cleared choice.
 
+**Introducing a form.** A form declares `introduction` / `introduction_es` (plain text, jsfe 1.102.0): what the caller is told
+before its first question, such as why the information is asked. It is said once for that form, never again when the form
+resumes, runs again after a change or asks a field again. On the web a card that draws the form shows it at its top, in place of
+a message above the card; every other channel says it. A SAY in `before` is only ever a message: a card cannot show it.
+
 **Options with arguments.** A declared choice may carry `parameters` (`{name,type,description}`): a pick then extracts them from the reply with the same stage as a flow's parameters, and the flow reads `{ key, arguments }`. The pick stands when extraction finds nothing or fails. The ranker is generic, so the flow supplies the context: a form's `confirm.reply_context` says what a reply may contain. The address read-back uses this: "It's Long Beach, apartment 4" changes the city and the apartment and reads the address back, with no further question.
 
 ### Arguments in free-form answers

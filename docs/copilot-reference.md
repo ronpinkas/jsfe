@@ -128,6 +128,7 @@ A form declaration has top-level common fields and `form:{inputs:[...]}`. Do not
 | Option | Meaning |
 | --- | --- |
 | `inputs` | Ordered field/group/sub-form declarations. Order controls which ready missing field is asked next, not which fields may be accepted. |
+| `introduction`, `introduction_es` | Plain text said once before the first question; a web card shows it at its top. |
 | `before`, `after` | Ordinary step arrays before collection and after completed collection/confirmation. |
 | `validator` | Whole-form validation worker, called with `{form,values}`. |
 | `confirm`, `before_confirm`, `declined` | Confirmation descriptor, preceding steps and declined step array. |

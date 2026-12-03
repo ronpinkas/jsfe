@@ -14,7 +14,7 @@ npm i jsfe
 - **[README.md](README.md)** - Technical API reference (this document)
 - **[Flows architecture guide](docs/architecture-guide.md)** - start here: the concepts, the building blocks, what the caller experiences, and how conversational AI and exact transactional flows work together (the reply ranker and DISPATCH)
 - **[Flow author reference](docs/copilot-reference.md)** - the authoritative engine and JSON authoring specification for flow authors and AI flow generators (shipped in the package; the Flow Designer's CoPilot reads it from the published version, so change it with the engine)
-- **[Form client adapter](docs/form-client.md)** - optional: a host renders the pending FORM question as a form for a capable client and reads its strict named submission through the same FORM workers; an input may name its control (`form_client`: date, date range, number since jsfe 1.44.0; place (city or address suggestions from the host) since 1.46.0)
+- **[Form client adapter](docs/form-client.md)** - optional: a host renders the pending FORM question as a form for a capable client and reads its strict named submission through the same FORM workers; an input may name its control (`form_client`: date, date range, number since jsfe 1.44.0; place (city or address suggestions from the host) since 1.46.0); a form's `introduction` heads the card since 1.102.0
 - **[Sendables](docs/sendables.md)** - what a flow can send the caller (registered sendables and their media) and how a host delivers it
 - **[Engine internals](docs/engine-internals.md)** - how the engine runs a turn: stacks, the form loop, attempts, queued lines and every exit
 - **[Template interpolation design notes](docs/template-interpolation-design-notes.md)** - how `{{...}}` templates are resolved
@@ -463,6 +463,11 @@ in capitals for it to apply.
 question asked again ("Sorry, I didn't catch that. " / "Disculpe, no le entendí. "), used by `formInputPrompt`, `ask-choice`
 and the provider menu. A flow set that sets `cargo.sorryByName = true` (for example once the caller is verified) gets it with
 `cargo.displayName` ("Disculpe, Ana, no le entendí. "); without it the wording is unchanged.
+
+**A form's introduction (jsfe 1.102.0, owner 2026-12-03):** `introduction` / `introduction_es` on a form is plain text (a `{{...}}`
+fails at definition time; without the Spanish the text is said as written) said once for the form instance, before `before` and
+the first question. `projectForm` carries it as `introduction`, with `question` when the reply asks the input's declared question
+in exactly its words, so a client draws both on its card and leaves them out of the message (docs/form-client.md).
 
 **Acknowledging only data, opt-in (jsfe 1.20.0):** a form declaring `acknowledge: 'data'` (or the nearest enclosing form
 that declares it) says "Got it, your …" / "Okay, I noted your …" only for a value the caller supplied, an input whose profile

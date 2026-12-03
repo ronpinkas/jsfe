@@ -383,7 +383,8 @@ written in the system set by hand.
 
 1. Open the instance (`openFormInstance`): `cargo.forms[<definition>:<n>]`. A top-level form resumes its task.
 2. On a fresh activation, reset `attempts`, `misses` and `feedback`.
-3. Remember or restore the authored parameters; run `before`.
+3. Remember or restore the authored parameters; say the form's `introduction` unless this instance has said it (it is then kept on
+   the instance); run `before`.
 4. Turn activation parameters into readings and accept them (`collect-input-accept`).
 5. `run-form` collects the inputs (section 12).
 6. Unless the form completed: END.
@@ -418,6 +419,7 @@ rendered once, when `prepare` runs. Use `refresh` for text that must change betw
 | `attempts[input]` | Rejected answers (section 13). |
 | `misses[input]` | Unreadable answers (section 13). |
 | `feedback[input]` | What the next prompt must say about the last answer (section 14). |
+| `introduction` | `{en, es}`, set when the form's introduction was said: it is not said again, and `projectForm` puts it on the card. |
 | `data` | Values computed for prompts and choices by `prepare` / `refresh` / `before`. |
 | `parent`, `children`, `result_input` | Sub-form links; a finished sub-form hands its values to the parent's `result_input`. |
 | `replays` | Passes of `run-form` without a caller answer; bounds runaway loops. |
