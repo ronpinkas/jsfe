@@ -71,7 +71,7 @@ flowchart LR
 | [shopify-ql-order-shipments](shopify-ql-order-shipments.md) | steps | Retrieve each distinct package tracking number once under the already verified focused order; preserve per-package fallback. |
 | [shopify-ql-order-carriers](shopify-ql-order-carriers.md) | steps | Load independent shipment status only for a tracking or delivery fact, not an item/details question. |
 | [shopify-ql-order-desk](shopify-ql-order-desk.md) | steps | Select a verified order, answer one catalog-declared fact, and transfer each contextual follow-up into its owning FORM. |
-| [shopify-ql-no-orders](shopify-ql-no-orders.md) | steps | No order was found for the caller: a tenant wrapper that asked for it (no_orders 'return') gets the caller back; otherwise ask for a tracki… |
+| [shopify-ql-no-orders](shopify-ql-no-orders.md) | steps | Nothing was found for the customer (no orders, or an order or tracking number that is not theirs): ask the shared question (ShopifyQLOrderN… |
 | [shopify-ql-order-pickup](shopify-ql-order-pickup.md) | steps | Answer whether the selected order is a store pickup and where it stands: Shopify's pickup delivery method, or the tenant's own reading (car… |
 | [shopify-ql-order-facts-load](shopify-ql-order-facts-load.md) | steps | Project localized focused-order facts from the verified Shopify detail and available carrier evidence. |
 | [shopify-ql-order-track](shopify-ql-order-track.md) | steps | Provide where the package is and its tracking for the verified focused order. |
@@ -80,11 +80,11 @@ flowchart LR
 | [shopify-ql-order-details](shopify-ql-order-details.md) | steps | Provide order state, total, items and shipping address for the verified focused order. |
 | [shopify-ql-order-reply-check](shopify-ql-order-reply-check.md) | steps | Read a contextual order question or selection, using typed semantic continuation only when local field ownership cannot decide. A question … |
 | [shopify-ql-order-question](shopify-ql-order-question.md) | form + steps | Collect one contextual order selection or follow-up using the standard reentrant FORM protocol. |
-| [shopify-ql-order-not-listed](shopify-ql-order-not-listed.md) | form + steps | The order the customer means is not in their list (owner 2026-12-03; prod 12-01 'None of these' got the same list again): look up another e… |
+| [shopify-ql-order-not-listed](shopify-ql-order-not-listed.md) | form + steps | No order the customer means was found: none for this contact, an order or tracking number that is not theirs, or one missing from the list … |
 | [shopify-ql-tracking-inputs](shopify-ql-tracking-inputs.md) | form + steps | Collect a carrier tracking number through generic input matching; answer where to find it before resuming. |
 | [shopify-ql-tracking-number-check](shopify-ql-tracking-number-check.md) | steps | Normalize a complete carrier identifier without joining arbitrary spoken words into a false number. |
 | [shopify-ql-tracking-load](shopify-ql-tracking-load.md) | steps | Retrieve carrier status for an explicitly collected number; no inferred delivery state. |
-| [shopify-ql-shipstation-track-by-number-verified](shopify-ql-shipstation-track-by-number-verified.md) | steps | Verify the contact, collect a carrier number, retrieve real status and permit one explicit not-found correction. |
+| [shopify-ql-shipstation-track-by-number-verified](shopify-ql-shipstation-track-by-number-verified.md) | steps | Verify the contact, collect a carrier number and say its real status; a number that is not found gets the shared question (ShopifyQLNoOrder… |
 | [shopify-ql-policy-question](shopify-ql-policy-question.md) | form + steps | Collect the policy question as spoken; the generic collector owns agent, exit, retry and resumable yield behavior. |
 | [shopify-ql-policy-question-validate](shopify-ql-policy-question-validate.md) | steps | Classify a proposed policy question before accepting it; preserve the live collector when it remains a policy response. |
 | [shopify-ql-policies-load](shopify-ql-policies-load.md) | steps | Retrieve policy matches for the current question; only nonempty textual FAQ answers can become provider evidence. |

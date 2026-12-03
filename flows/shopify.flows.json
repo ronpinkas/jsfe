@@ -3556,8 +3556,8 @@
         "type": "FLOW",
         "value": "contact-support",
         "parameters": {
-          "support_context": "order or invoice tracking; no matching online order or delivery date is available",
-          "support_context_es": "rastreo del pedido o factura; no hay un pedido en línea identificado ni una fecha de entrega disponible"
+          "support_context": "your order",
+          "support_context_es": "su pedido"
         },
         "callType": "reboot"
       }
@@ -3710,15 +3710,6 @@
         ],
         "description": "track: where the package is and its tracking. delivery: when the order arrives or was delivered. items: what is in the order. details: order state, total, items and shipping address",
         "internal": true
-      },
-      {
-        "name": "no_orders",
-        "type": "string",
-        "enum": [
-          "return"
-        ],
-        "internal": true,
-        "description": "Internal: 'return' hands a caller with no online orders back to the tenant wrapper that called this flow (cargo.shopifyNoOrders) instead of asking for a tracking number; empty for the default."
       }
     ],
     "variables": {
@@ -3918,10 +3909,6 @@
             "jsfe:continuation-safety:v1"
           ]
         }
-      },
-      "no_orders": {
-        "type": "string",
-        "value": ""
       }
     },
     "steps": [
@@ -3931,12 +3918,6 @@
         "variable": "noop",
         "value": "continuationSafetyProtocol() === 1",
         "requireTrue": true
-      },
-      {
-        "id": "to_no_orders_mode",
-        "type": "SET",
-        "variable": "noop",
-        "value": "(cargo.shopifyNoOrdersReturn = no_orders === 'return', cargo.shopifyNoOrders = false, true)"
       },
       {
         "id": "to_support_context",
@@ -5156,8 +5137,7 @@
             "type": "FLOW",
             "value": "shopify-ql-no-orders",
             "parameters": {
-              "intro_message": "Sorry, I couldn't find any orders associated with your account. If you have a package tracking number, I can look it up directly.",
-              "intro_message_es": "Disculpa, no pude encontrar ningún pedido asociado con tu cuenta. Si tienes un número de rastreo del paquete, puedo buscarlo directamente."
+              "missing": "orders"
             },
             "callType": "replace",
             "initializeDefaults": true
@@ -5218,11 +5198,12 @@
         "type": "CASE",
         "branches": {
           "condition: cargo.orderMissing && cargo.orderFromCaller": {
-            "id": "dk_refresh_list",
+            "id": "dk_order_not_found",
             "type": "FLOW",
-            "value": "shopify-ql-order-desk",
+            "value": "shopify-ql-no-orders",
             "parameters": {
-              "answer": ""
+              "missing": "order",
+              "missing_number": "{{selection.key}}"
             },
             "callType": "replace",
             "initializeDefaults": true
@@ -5266,7 +5247,7 @@
         "id": "dk_focused",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.orderFromCaller=false,true)"
+        "value": "(cargo.orderFromCaller=false,cargo.shopifyNoOrdersShown=0,true)"
       },
       {
         "id": "dk_answer",
@@ -5335,31 +5316,28 @@
     "version": "1.0.0",
     "scope": "isolated",
     "safetyRevision": "no-orders-2026-10-24b",
-    "description": "No order was found for the caller: a tenant wrapper that asked for it (no_orders 'return') gets the caller back; otherwise ask for a tracking number, asked again in the same conversation say where it is and ask once more, a third time hand off to support (owner 2026-10-24).",
+    "description": "Nothing was found for the customer (no orders, or an order or tracking number that is not theirs): ask the shared question (ShopifyQLOrderNotListed); the third time in a conversation with nothing found between, hand off to support.",
     "parameters": [
       {
-        "name": "intro_message",
+        "name": "missing",
         "type": "string",
-        "description": "What to say before asking for the tracking number"
+        "enum": [
+          "orders",
+          "order",
+          "tracking"
+        ],
+        "description": "What was not found"
       },
       {
-        "name": "intro_message_es",
+        "name": "missing_number",
         "type": "string",
-        "description": "The same in Spanish"
+        "description": "The order number that was not found"
       }
     ],
     "variables": {
       "noop": {
         "type": "boolean",
         "value": true
-      },
-      "intro_message": {
-        "type": "string",
-        "value": ""
-      },
-      "intro_message_es": {
-        "type": "string",
-        "value": ""
       },
       "seen": {
         "type": "number",
@@ -5370,12 +5348,20 @@
         "value": {
           "version": 1,
           "role": "worker",
-          "summary": "No order found: ask for a tracking number; the second time say where it is; the third, hand off to support",
+          "summary": "Nothing found: ask the shared question; the third time, hand off to support",
           "parametersFrom": "parameters",
           "requires": [
             "jsfe:continuation-safety:v1"
           ]
         }
+      },
+      "missing": {
+        "type": "string",
+        "value": "orders"
+      },
+      "missing_number": {
+        "type": "string",
+        "value": ""
       }
     },
     "steps": [
@@ -5396,43 +5382,26 @@
         "id": "no_orders_route",
         "type": "CASE",
         "branches": {
-          "condition: cargo.shopifyNoOrdersReturn": {
-            "id": "no_orders_return",
-            "type": "SET",
-            "variable": "noop",
-            "value": "(cargo.shopifyNoOrders = true, cargo.shopifyNoOrdersShown = 0, true)"
-          },
           "condition: seen >= 3": {
             "id": "no_orders_support",
             "type": "FLOW",
             "value": "contact-support",
             "parameters": {
-              "support_context": "order or invoice tracking; no matching online order or delivery date is available",
-              "support_context_es": "rastreo del pedido o factura; no hay un pedido en línea identificado ni una fecha de entrega disponible"
+              "support_context": "your order",
+              "support_context_es": "su pedido"
             },
             "callType": "reboot"
           },
-          "condition: seen === 2": {
-            "id": "no_orders_where",
-            "type": "FLOW",
-            "value": "shopify-ql-shipstation-track-by-number-verified",
-            "parameters": {
-              "intro_message": "The tracking number is in the shipping notification email sent when the order is shipped.",
-              "intro_message_es": "El número de rastreo está en el correo de notificación de envío que se manda cuando se envía el pedido."
-            },
-            "callType": "replace",
-            "initializeDefaults": true
-          },
           "default": {
-            "id": "no_orders_first",
+            "id": "no_orders_ask",
             "type": "FLOW",
-            "value": "shopify-ql-shipstation-track-by-number-verified",
-            "parameters": {
-              "intro_message": "{{intro_message}}",
-              "intro_message_es": "{{intro_message_es}}"
-            },
+            "value": "shopify-ql-order-not-listed",
             "callType": "replace",
-            "initializeDefaults": true
+            "initializeDefaults": true,
+            "parameters": {
+              "missing": "{{missing}}",
+              "missing_number": "{{missing_number}}"
+            }
           }
         }
       }
@@ -7286,13 +7255,29 @@
   {
     "id": "shopify-ql-order-not-listed",
     "name": "ShopifyQLOrderNotListed",
-    "version": "1.0.0",
-    "description": "The order the customer means is not in their list (owner 2026-12-03; prod 12-01 'None of these' got the same list again): look up another email or phone, verified by its own code, or use a tracking number where the store supports it. The verified contact is released only once another one is chosen; an account it opened waits for the new code (cargo.orderAccountHeld, returned by shopify-ql-track-order), so a code abandoned here and given later for an account question opens that contact's account.",
+    "version": "1.1.0",
+    "description": "No order the customer means was found: none for this contact, an order or tracking number that is not theirs, or one missing from the list (owner 2026-12-03). Asks for another email or phone, verified by its own code; a tracking number where the store supports it (cargo.shopifyTrackingByNumber); STORE where the tenant handles store purchases (cargo.shopifyOptions.store_flow, given cell_number and email); an order or tracking number said here is looked up. The verified contact is released only once another one is chosen; an account it opened waits for the new code (cargo.orderAccountHeld, returned by shopify-ql-track-order), so a code abandoned here and given later for an account question opens that contact's account.",
     "scope": "isolated",
     "metadata": {
       "formProtocol": 2
     },
     "parameters": [
+      {
+        "name": "missing",
+        "type": "string",
+        "enum": [
+          "list",
+          "orders",
+          "order",
+          "tracking"
+        ],
+        "description": "What was not found: 'list' the order is not in the list shown, 'orders' no online orders, 'order' the order number in missing_number, 'tracking' the tracking number; empty is 'list'"
+      },
+      {
+        "name": "missing_number",
+        "type": "string",
+        "description": "The order number that was not found"
+      },
       {
         "name": "form_instance",
         "type": "string",
@@ -7430,6 +7415,50 @@
                         "número de rastreo",
                         "numero de rastreo",
                         "rastreo"
+                      ],
+                      "parameters": [
+                        {
+                          "name": "tracking_number",
+                          "type": "string",
+                          "reads": "tracking_number",
+                          "description": "The carrier tracking number, as the customer said it."
+                        }
+                      ],
+                      "exact": true
+                    }
+                  ]
+                },
+                "depends_on": [],
+                "reset_on": []
+              },
+              {
+                "name": "store",
+                "label": "bought in a store",
+                "label_es": "comprado en una tienda",
+                "when": {
+                  "form.data.store": [
+                    true
+                  ]
+                },
+                "profile": {
+                  "kind": "choice",
+                  "whole_phrases": true,
+                  "choices": [
+                    {
+                      "key": "store",
+                      "label": "it was bought in a store, not online",
+                      "label_es": "se compró en una tienda, no en línea",
+                      "phrases": [
+                        "3",
+                        "store",
+                        "in store",
+                        "in a store",
+                        "in the store",
+                        "at the store",
+                        "tienda",
+                        "en tienda",
+                        "en una tienda",
+                        "en la tienda"
                       ]
                     }
                   ]
@@ -7458,6 +7487,52 @@
                 "depends_on": [],
                 "reset_on": [],
                 "when": {}
+              },
+              {
+                "name": "order_number",
+                "label": "order number",
+                "label_es": "número de pedido",
+                "profile": {
+                  "kind": "pattern",
+                  "regex": "^(?:(?:my|the|it'?s|its|is|yes|okay|ok|order|number|mi|el|la|es|s[ií]|n[uú]mero|de|pedido|orden)[\\s,:]+)*#?\\s?([A-Za-z]{0,3}\\s?\\d{4,9})$",
+                  "group": 1,
+                  "spoken_digits": true
+                },
+                "depends_on": [],
+                "reset_on": [],
+                "when": {}
+              },
+              {
+                "name": "tracking_number",
+                "label": "tracking number",
+                "label_es": "número de rastreo",
+                "when": {
+                  "form.data.by_number": [
+                    true
+                  ]
+                },
+                "profile": {
+                  "kind": "pattern",
+                  "regex": "^(?:(?:my|the|it'?s|its|is|yes|okay|ok|tracking|number|mi|el|la|es|s[ií]|n[uú]mero|de|rastreo)[\\s,:]+)*((?=[A-Za-z0-9]*\\d)(?![A-Za-z]{0,3}\\d{4,9}$)(?!\\d{10,11}$)[A-Za-z0-9]{8,40})$",
+                  "group": 1,
+                  "spoken_digits": true
+                },
+                "depends_on": [],
+                "reset_on": []
+              }
+            ],
+            "rank_parameters": [
+              {
+                "name": "order_number",
+                "type": "string",
+                "reads": "order_number",
+                "description": "The order number, as the customer said it; an invoice or account number is not one."
+              },
+              {
+                "name": "tracking_number",
+                "type": "string",
+                "reads": "tracking_number",
+                "description": "The carrier tracking number, as the customer said it."
               }
             ]
           }
@@ -7524,7 +7599,7 @@
         "value": {
           "version": 1,
           "role": "collector",
-          "summary": "Offer another contact or a tracking number when the order is not in the list",
+          "summary": "Offer another contact, a tracking number, or a store purchase when no order was found",
           "requires": [
             "jsfe:continuation-safety:v1"
           ],
@@ -7546,7 +7621,11 @@
         "type": "string",
         "value": ""
       },
-      "no_orders_mode": {
+      "missing": {
+        "type": "string",
+        "value": ""
+      },
+      "missing_number": {
         "type": "string",
         "value": ""
       }
@@ -7586,13 +7665,25 @@
         "id": "shopify-ql-order-not-listed_arguments",
         "type": "SET",
         "variable": "form_arguments",
-        "value": "rememberFormArguments(cargo.forms[form_instance], currentContext, [], form_internal_resume)"
+        "value": "rememberFormArguments(cargo.forms[form_instance], currentContext, [\"missing\",\"missing_number\"], form_internal_resume)"
+      },
+      {
+        "id": "shopify-ql-order-not-listed_restore_missing",
+        "type": "SET",
+        "variable": "missing",
+        "value": "form_internal_resume ? form_arguments[\"missing\"] : currentContext[\"missing\"]"
+      },
+      {
+        "id": "shopify-ql-order-not-listed_restore_missing_number",
+        "type": "SET",
+        "variable": "missing_number",
+        "value": "form_internal_resume ? form_arguments[\"missing_number\"] : currentContext[\"missing_number\"]"
       },
       {
         "id": "not_listed_prompt",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.forms[form_instance].data={question:'Those are all the online orders I found for you. '+(cargo.shopifyTrackingByNumber ? (cargo.voice ? 'Press 1 or say ANOTHER CONTACT to look up another email or phone, or press 2 or say TRACKING NUMBER to use a tracking number.' : 'Type 1 to look up another email or phone, or 2 to use a tracking number.') : (cargo.voice ? 'Press 1 or say ANOTHER CONTACT to look up another email or phone.' : 'Type 1 to look up another email or phone.')),question_es:'Esos son todos los pedidos en línea que encontré a su nombre. '+(cargo.shopifyTrackingByNumber ? (cargo.voice ? 'Presione 1 o diga OTRO CONTACTO para buscar con otro correo electrónico o teléfono, o presione 2 o diga NÚMERO DE RASTREO para usar un número de rastreo.' : 'Escriba 1 para buscar con otro correo electrónico o teléfono, o 2 para usar un número de rastreo.') : (cargo.voice ? 'Presione 1 o diga OTRO CONTACTO para buscar con otro correo electrónico o teléfono.' : 'Escriba 1 para buscar con otro correo electrónico o teléfono.')),by_number:!!cargo.shopifyTrackingByNumber},true)"
+        "value": "(function notFoundQuestion(){\n const voice=!!cargo.voice,tracking=!!cargo.shopifyTrackingByNumber,store=!!(cargo.shopifyOptions && cargo.shopifyOptions.store_flow);\n const lead={orders:[\"I don't see an online order for you.\",'No veo un pedido en línea a su nombre.'],order:[\"I don't see order \"+missing_number+' for you.','No veo el pedido '+missing_number+' a su nombre.'],tracking:[\"I couldn't find that tracking number in our shipping system.\",'No encontré ese número de rastreo en nuestro sistema de envíos.']}[missing] || ['Those are all the online orders I found for you.','Esos son todos los pedidos en línea que encontré a su nombre.'];\n const ways=es=>(voice ? (es ? ['1 o diga OTRO CONTACTO para buscar con otro correo electrónico o teléfono',tracking && '2 o diga NÚMERO DE RASTREO para usar un número de rastreo',store && '3 o diga TIENDA si lo compró en una tienda'] : ['1 or say ANOTHER CONTACT to look up another email or phone',tracking && '2 or say TRACKING NUMBER to use a tracking number',store && '3 or say STORE if you bought it in a store']) : (es ? ['1 para buscar con otro correo electrónico o teléfono',tracking && '2 para usar un número de rastreo',store && '3 si lo compró en una tienda'] : ['1 to look up another email or phone',tracking && '2 to use a tracking number',store && '3 if you bought it in a store'])).filter(Boolean);\n const ask=es=>{const verb=voice ? (es ? 'presione ' : 'press ') : '',parts=ways(es).map(w=>verb+w),last=parts.pop(),or=es ? 'o ' : 'or ',text=parts.length ? parts.join(', ')+', '+or+last : last;return (voice ? text.charAt(0).toUpperCase()+text.slice(1) : (es ? 'Escriba ' : 'Type ')+text)+'.';};\n cargo.forms[form_instance].data={question:lead[0]+' '+ask(false)+(voice ? ' You can also say your order number.' : ' You can also type your order number.'),question_es:lead[1]+' '+ask(true)+(voice ? ' También puede decir su número de pedido.' : ' También puede escribir su número de pedido.'),by_number:tracking,store:store};\n return true;\n})()"
       },
       {
         "id": "shopify-ql-order-not-listed_initial",
@@ -7650,7 +7741,7 @@
         "id": "not_listed_picked",
         "type": "SET",
         "variable": "picked",
-        "value": "Object.assign({},cargo.forms[form_instance].values)"
+        "value": "(function(v){return Object.assign({},v,{order_number:String(v.order_number || '').replace(/[^A-Za-z0-9]/g,'').toUpperCase()});})(cargo.forms[form_instance].values)"
       },
       {
         "id": "shopify-ql-order-not-listed_done",
@@ -7665,6 +7756,16 @@
         "id": "not_listed_route",
         "type": "CASE",
         "branches": {
+          "condition: picked.tracking_number": {
+            "id": "not_listed_tracking_given",
+            "type": "FLOW",
+            "value": "shopify-ql-shipstation-track-by-number-verified",
+            "callType": "replace",
+            "initializeDefaults": true,
+            "parameters": {
+              "tracking_number": "{{picked.tracking_number}}"
+            }
+          },
           "condition: picked.by_number==='tracking'": {
             "id": "not_listed_tracking",
             "type": "FLOW",
@@ -7679,6 +7780,27 @@
             "value": "Okay. Is there anything else I can help you with?",
             "value_es": "De acuerdo. ¿Hay algo más en lo que pueda ayudarle?",
             "outcome": "resolved"
+          },
+          "condition: picked.order_number": {
+            "id": "not_listed_order",
+            "type": "FLOW",
+            "value": "shopify-ql-order-desk",
+            "callType": "replace",
+            "initializeDefaults": true,
+            "parameters": {
+              "answer": "{{picked.order_number}}"
+            }
+          },
+          "condition: picked.store==='store'": {
+            "id": "not_listed_store",
+            "type": "FLOW",
+            "value": "{{cargo.shopifyOptions.store_flow}}",
+            "callType": "replace",
+            "initializeDefaults": true,
+            "parameters": {
+              "cell_number": "{{cargo.otp_cell_number}}",
+              "email": "{{cargo.otp_email}}"
+            }
           },
           "default": {
             "id": "not_listed_caller",
@@ -7717,12 +7839,6 @@
         "value": "picked.email_address || ''"
       },
       {
-        "id": "not_listed_mode",
-        "type": "SET",
-        "variable": "no_orders_mode",
-        "value": "cargo.shopifyNoOrdersReturn ? 'return' : ''"
-      },
-      {
         "id": "not_listed_lead",
         "type": "SAY",
         "value": "{{new_phone || new_email ? '' : 'Sure, the email or phone you used for that order.'}}",
@@ -7753,9 +7869,7 @@
         "value": "shopify-ql-track-order",
         "callType": "replace",
         "initializeDefaults": true,
-        "parameters": {
-          "no_orders": "{{no_orders_mode}}"
-        }
+        "parameters": {}
       }
     ]
   },
@@ -8263,7 +8377,7 @@
         "id": "tracking_check_recovery",
         "type": "SET",
         "variable": "recovery",
-        "value": "(function missingTrackingReading(value,orders=[]) {\n const raw=String(value||'').trim(),text=raw.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();\n const norm=x=>String(x||'').replace(/^#/,'').replace(/\\s+/g,'').toUpperCase();\n if(/\\b(?:invoice|factura)(?=\\b|[#:_-]|\\d)/.test(text))return {kind:'invoice',number:''};\n const number=(raw.match(/#?\\b[A-Za-z]?\\d{4,}\\b/)||[''])[0];\n const explicitTracking=/\\b(?:tracking|rastreo|seguimiento)\\b/.test(text);\n if(number&&!explicitTracking){\n  const exact=orders.filter(o=>norm(o.orderNumber)===norm(number));\n  const numeric=orders.filter(o=>norm(o.orderNumber).replace(/^[A-Z]+/,'')===norm(number));\n  const matches=exact.length?exact:/^#?\\d+$/.test(number)?numeric:[];\n  if(matches.length===1)return {kind:'order',number:matches[0].orderNumber};\n  if(/\\b(?:order|pedido|orden)\\b/.test(text)||/^#?S\\d{4,}$/i.test(raw))return {kind:'order',number:''};\n }\n const timing=/\\b(?:how long|when|still|yet|cuando|cuanto tiempo|en cuanto|todavia|aun)\\b/.test(text);\n const availability=/\\b(?:not (?:showing|appearing|arrived)|no (?:aparece|llega|ha llegado))\\b/.test(text);\n if(timing||availability)return {kind:'availability',number:''};\n return {kind:'other',number:''};\n})(reading && (reading.utterance || reading.raw) || value,(cargo.shopifyOrders || {}).orders || [])"
+        "value": "(function missingTrackingReading(value,orders=[]) {\n const raw=String(value||'').trim(),text=raw.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();\n const norm=x=>String(x||'').replace(/^#/,'').replace(/\\s+/g,'').toUpperCase();\n if(/\\b(?:invoice|factura)(?=\\b|[#:_-]|\\d)/.test(text))return {kind:'invoice',number:''};\n const number=(raw.match(/#?\\b[A-Za-z]?\\d{4,}\\b/)||[''])[0];\n const explicitTracking=/\\b(?:tracking|rastreo|seguimiento)\\b/.test(text);\n if(number&&!explicitTracking){\n  const exact=orders.filter(o=>norm(o.orderNumber)===norm(number));\n  const numeric=orders.filter(o=>norm(o.orderNumber).replace(/^[A-Z]+/,'')===norm(number));\n  const matches=exact.length?exact:/^#?\\d+$/.test(number)?numeric:[];\n  if(matches.length===1)return {kind:'order',number:matches[0].orderNumber};\n  if(/\\b(?:order|pedido|orden)\\b/.test(text)||/^#?S\\d{4,}$/i.test(raw))return {kind:'order',number:norm(number)};\n }\n const timing=/\\b(?:how long|when|still|yet|cuando|cuanto tiempo|en cuanto|todavia|aun)\\b/.test(text);\n const availability=/\\b(?:not (?:showing|appearing|arrived)|no (?:aparece|llega|ha llegado))\\b/.test(text);\n if(timing||availability)return {kind:'availability',number:''};\n return {kind:'other',number:''};\n})(reading && (reading.utterance || reading.raw) || value,(cargo.shopifyOrders || {}).orders || [])"
       },
       {
         "id": "tracking_check_known_order",
@@ -8470,7 +8584,7 @@
     "version": "3.0.0",
     "id": "shopify-ql-shipstation-track-by-number-verified",
     "name": "ShopifyQLShipStationTrackByNumberVerified",
-    "description": "Verify the contact, collect a carrier number, retrieve real status and permit one explicit not-found correction.",
+    "description": "Verify the contact, collect a carrier number and say its real status; a number that is not found gets the shared question (ShopifyQLNoOrders).",
     "parameters": [
       {
         "name": "tracking_number",
@@ -8485,11 +8599,6 @@
       {
         "name": "intro_message_es",
         "description": "Optional Spanish introduction",
-        "type": "string"
-      },
-      {
-        "name": "tn_attempt",
-        "description": "Internal bounded correction marker",
         "type": "string"
       }
     ],
@@ -8508,10 +8617,6 @@
         "value": ""
       },
       "intro_message_es": {
-        "type": "string",
-        "value": ""
-      },
-      "tn_attempt": {
         "type": "string",
         "value": ""
       },
@@ -8537,7 +8642,7 @@
         "value": {
           "version": 1,
           "role": "worker",
-          "summary": "Verify the contact, collect a carrier number, retrieve real status and permit one explicit not-found correction.",
+          "summary": "Verify the contact, collect a carrier number and say its real status, or that it was not found",
           "result": {
             "path": "cargo.shopifyStandaloneTracking",
             "type": "object"
@@ -8600,7 +8705,7 @@
         "id": "tracking_number_display",
         "type": "SET",
         "variable": "tn_clean",
-        "value": "cargo.shopifyTrackingNumber"
+        "value": "(tracking_detail.success ? cargo.shopifyNoOrdersShown=0 : null,cargo.shopifyTrackingNumber)"
       },
       {
         "id": "tracking_outcome",
@@ -8613,15 +8718,12 @@
             "value_es": "Esto es lo último sobre el número de rastreo {{cargo.voice ? 'terminando en ' + tn_clean.slice(-4).split('').join(', ') : tn_clean}}:{{(() => { const t = tracking_detail; if (!t || !t.success) return ''; const map = { AC: 'Aceptado', IT: 'En tránsito', DE: 'Entregado', EX: 'Excepción', AT: 'Intento de entrega', NY: 'Aún no en el sistema', SP: 'Entregado en punto de recogida', UN: 'Desconocido' }; const lines = []; lines.push('Estado de entrega: ' + (map[t.status] || t.statusDescription || 'Desconocido')); if (t.exception) lines.push('Problema de entrega: ' + t.exception); if (t.lastEventEs) lines.push('Última actualización: ' + t.lastEventEs); if (t.actualDelivery) lines.push('Entregado el: ' + new Date(t.actualDelivery).toLocaleString('es-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })); else if (t.estimatedDelivery) lines.push('Entrega estimada: ' + new Date(t.estimatedDelivery).toLocaleDateString('es-US', { weekday: 'long', month: 'short', day: 'numeric' })); return '\\n' + lines.join('\\n'); })()}}\n\n¿Hay algo más en lo que pueda ayudarte?",
             "outcome": "resolved"
           },
-          "condition: tracking_detail.notFound && !tn_attempt": {
-            "id": "tracking_correction",
+          "condition: tracking_detail.notFound": {
+            "id": "tracking_not_found",
             "type": "FLOW",
-            "value": "shopify-ql-shipstation-track-by-number-verified",
+            "value": "shopify-ql-no-orders",
             "parameters": {
-              "tracking_number": "",
-              "tn_attempt": "1",
-              "intro_message": "I couldn't find that tracking number in our shipping system.",
-              "intro_message_es": "No encontré ese número de rastreo en nuestro sistema de envíos."
+              "missing": "tracking"
             },
             "callType": "replace",
             "initializeDefaults": true

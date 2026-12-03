@@ -3,16 +3,15 @@
 <!-- generated:start -->
 **ShopifyQLShipStationTrackByNumberVerified** · `shopify-ql-shipstation-track-by-number-verified` · version 3.0.0 · worker (called by other flows) · steps · isolated scope
 
-> Verify the contact, collect a carrier number, retrieve real status and permit one explicit not-found correction.
+> Verify the contact, collect a carrier number and say its real status; a number that is not found gets the shared question (ShopifyQLNoOrders).
 
 - **Parameters:** 
   - `tracking_number`: Carrier tracking number
   - `intro_message`: Optional introduction
   - `intro_message_es`: Optional Spanish introduction
-  - `tn_attempt`: Internal bounded correction marker
-- **Calls:** [shopify-ql-tracking-load](shopify-ql-tracking-load.md) (call), [shopify-ql-order-gate](shopify-ql-order-gate.md) (call), [shopify-ql-tracking-inputs](shopify-ql-tracking-inputs.md) (call), [load-source](../system/load-source.md) (system) (call), [shopify-ql-shipstation-track-by-number-verified](shopify-ql-shipstation-track-by-number-verified.md) (replace), [give-up](../system/give-up.md) (system) (reboot)
+- **Calls:** [shopify-ql-tracking-load](shopify-ql-tracking-load.md) (call), [shopify-ql-order-gate](shopify-ql-order-gate.md) (call), [shopify-ql-tracking-inputs](shopify-ql-tracking-inputs.md) (call), [load-source](../system/load-source.md) (system) (call), [shopify-ql-no-orders](shopify-ql-no-orders.md) (replace), [give-up](../system/give-up.md) (system) (reboot)
 - **Tools:** none
-- **Called by:** [shopify-ql-track-order](shopify-ql-track-order.md), [shopify-ql-no-orders](shopify-ql-no-orders.md), [shopify-ql-order-not-listed](shopify-ql-order-not-listed.md), [shopify-ql-shipstation-track-by-number-verified](shopify-ql-shipstation-track-by-number-verified.md)
+- **Called by:** [shopify-ql-track-order](shopify-ql-track-order.md), [shopify-ql-order-not-listed](shopify-ql-order-not-listed.md)
 
 ### Steps
 
@@ -38,9 +37,9 @@ flowchart TD
    n5 --> c6
    b7["say: Here's the latest on tracking number #123;#123;cargo.voice ? 'endin…"]
    c6 -- "tracking_detail.success" --> b7
-   b8(["replace → shopify-ql-shipstation-track-by-number-verified"])
+   b8(["replace → shopify-ql-no-orders"])
    class b8 endstep
-   c6 -- "tracking_detail.notFound && !tn_attempt" --> b8
+   c6 -- "tracking_detail.notFound" --> b8
    b9(["reboot → give-up"])
    class b9 endstep
    c6 -- "else" --> b9
