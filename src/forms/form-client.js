@@ -22,8 +22,17 @@ const pendingForm = session => {
     if (!parent) return null;
     state = parent;
   }
-  return {state, context};
+  return {state, context, frame};
 };
+
+/** The question asked now, when it is exactly the one its input declares. With anything else in it (a refusal, an
+ * acknowledgment, a computed wording) the card does not stand for it and it is left out. */
+function askedPlainly(frame, root, context, language) {
+  const input = root.id === context.form && (root.specs || []).find(spec => spec.name === context.current);
+  const words = source => source ? (language === 'es' ? source.question_es || source.question : source.question) : undefined;
+  const asked = words(frame.variables);
+  return typeof asked === 'string' && asked && asked === words(input) ? {question: asked} : {};
+}
 
 /** Today in an IANA time zone, moved by whole days, as YYYY-MM-DD (UTC arithmetic: no DST shift). */
 function daysFromToday(days, timeZone) {
@@ -40,7 +49,7 @@ export function projectForm(session, flows) {
   }
   const pending = pendingForm(session);
   if (!pending) return null;
-  const {state: root, context} = pending, cargo = session.cargo, language = session.language || 'en';
+  const {state: root, context, frame} = pending, cargo = session.cargo, language = session.language || 'en';
   // Both the code field and its free-text fallback can contain the one-time code.
   const collectingOtp = session.flowStacks.flat().some(frame => frame.flowId === 'get-and-validate-otp-code');
   let askedShown = false;
@@ -155,7 +164,8 @@ export function projectForm(session, flows) {
   gather(projected);
   const plain = field => field.kind !== 'choice' && !field.control && !field.sensitive;
   if (leaves.length === 1 && plain(leaves[0])) return null;
-  return {version: 1, form: root.id, language, fields: projected};
+  const introduction = root.introduction && String(language === 'es' ? root.introduction.es : root.introduction.en);
+  return {version: 1, form: root.id, language, ...(introduction ? {introduction, ...askedPlainly(frame, root, context, language)} : {}), fields: projected};
 }
 
 const STANDARD_LABELS = {yes: {en: 'Yes', es: 'Sí'}, no: {en: 'No', es: 'No'}};

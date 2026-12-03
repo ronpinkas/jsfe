@@ -257,8 +257,10 @@ function validateFormClientControls(id, inputs) {
 export function confirmationFirmness(performs) {
    return Array.isArray(performs) && performs.some((action) => action?.effect === 'charge') ? 'firm' : 'soft';
 }
-export function formFlow({ id, name, version, description, inputs, after = [], extraVars = {}, parameters = [], confirm = null, confirm_soft = confirmationFirmness([]) === 'soft', before_confirm = [], declined = [], stop = '', close_on_stop = false, on_no = '', resume_on_parent_change = false, before = [], done = true, primary = false, scope = 'isolated', validator = '', confirmation_condition = 'true', prompt = undefined, prompt_es = undefined, incomplete_outcome = null, on_exhausted = null, must_complete = false, first_task = '', first_task_es = '', user_description = '', user_description_es = '', acknowledge = 'all' }) {
+export function formFlow({ id, name, version, description, inputs, after = [], extraVars = {}, parameters = [], confirm = null, confirm_soft = confirmationFirmness([]) === 'soft', before_confirm = [], declined = [], stop = '', close_on_stop = false, on_no = '', resume_on_parent_change = false, before = [], done = true, primary = false, scope = 'isolated', validator = '', confirmation_condition = 'true', prompt = undefined, prompt_es = undefined, incomplete_outcome = null, on_exhausted = null, must_complete = false, first_task = '', first_task_es = '', user_description = '', user_description_es = '', introduction = '', introduction_es = '', acknowledge = 'all' }) {
    validateFormExhaustion(on_exhausted);
+   for (const [key, text] of Object.entries({ introduction, introduction_es })) if (typeof text !== 'string' || text.includes('{{')) throw new Error(`FORM ${id}: ${key} must be plain text`);
+   if (introduction_es && !introduction) throw new Error(`FORM ${id}: introduction_es needs introduction`);
    if (acknowledge !== 'all' && acknowledge !== 'data') throw new Error(`FORM ${id}: acknowledge must be 'all' or 'data'`);
    if (on_no !== '' && (typeof on_no !== 'string' || !/^[\w-]+$/.test(on_no))) throw new Error(`FORM ${id}: on_no must be a flow id`);
    if (typeof must_complete !== 'boolean') throw new Error(`FORM ${id}: must_complete must be true or false`);
@@ -303,6 +305,9 @@ export function formFlow({ id, name, version, description, inputs, after = [], e
          SIDE(`${id}_pass_reset`, '(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={}), true)'),
          SET(`${id}_arguments`,'form_arguments',`rememberFormArguments(cargo.forms[form_instance], currentContext, ${JSON.stringify(parameters.filter(p=>!p.internal&&!/^internal\b/i.test(p.description || '')).map(p=>p.name))}, form_internal_resume)`),
          ...parameters.filter(p=>!p.internal&&!/^internal\b/i.test(p.description || '')).map(p=>SET(`${id}_restore_${p.name}`,p.name,`form_internal_resume ? form_arguments[${JSON.stringify(p.name)}] : currentContext[${JSON.stringify(p.name)}]`)),
+         // The introduction is said once for an instance, before anything the form does; a card shows it itself (projectForm).
+         ...(introduction ? [WHEN(`${id}_introduce`, '!cargo.forms[form_instance].introduction', SAY(`${id}_introduction`, introduction, introduction_es || introduction)),
+            SIDE(`${id}_introduced`, `(cargo.forms[form_instance].introduction = ${JSON.stringify({ en: introduction, es: introduction_es || introduction })}, true)`)] : []),
          ...before,
          SET(`${id}_initial`, 'initial_readings', 'form_internal_resume ? [] : formInitialReadings(cargo.forms[form_instance], currentContext, cargo)'),
          WHEN(`${id}_accept_initial`, 'initial_readings.length > 0', FLOW(`${id}_initial_accept`, 'collect-input-accept', 'call', { hits: '{{initial_readings}}' })),

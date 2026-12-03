@@ -8,6 +8,10 @@ The host owns the `formClient: 1` capability; `initSession` and `updateActivity`
 
 The view has `version: 1`, the owning root instance `form`, `language`, and recursive `fields`. A field has `name`, qualified `path`, `kind`, localized `label`, `required`, `sensitive`, `filled`, optional primitive `value`, optional `error`, and safe numeric `constraints`. A field, group or alternatives the conversation is asking for now carries `current: true` (absent on every other), so a client can point at it when a partly answered form is drawn again. Choice fields have `choices: [{key,label}]`. Nested forms have `kind: 'group'` and `fields`; alternatives have `kind: 'alternatives'`, `required`, `exclusive` and `fields`. Alternative member paths remain relative to their actual form; the group does not introduce a submission object.
 
+### Introduction
+
+A form may declare `introduction` / `introduction_es`: plain text (no `{{...}}`) said once, before the form's first question, on every channel. The view then also carries `introduction` in the session's language, on every draw of that form, and `question`, the question asked now, only when the reply asks it in exactly its declared words. `session.response` is unchanged. A client that draws the introduction on its card leaves it out of the reply it shows: when the reply contains `introduction`, it removes it, and then `question`, which the card's fields also ask. Anything else in the reply stays. A client that does not know these keys shows the whole reply, as before. Since jsfe 1.102.0.
+
 ## Controls
 
 An input may name the control a card draws for it with `form_client` (still `false` to keep it off the card). It changes only presentation: the profile, validator and conversational reading are unchanged, and the card submits a string the profile already reads.
