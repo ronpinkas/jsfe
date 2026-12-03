@@ -6770,6 +6770,10 @@
           {
             "key": "other",
             "label": "asks something about this order that its status, delivery date, tracking or items cannot answer: why it is late, a refund or money back, or a complaint, such as a package shown as delivered that never arrived, delivered to the wrong address, or missing items"
+          },
+          {
+            "key": "done",
+            "label": "needs nothing else about this order: that is all, no more questions, thanks"
           }
         ]
       }
@@ -6864,7 +6868,7 @@
               {
                 "name": "order_number",
                 "type": "string",
-                "description": "One exact order ID from the displayed order list only, and only when the caller selects that order. Never invent an ID or substitute an account/phone/tracking number. Empty for the current focused order."
+                "description": "One exact order ID from the displayed order list only, when the caller selects that order by its number, date, total, status or an item in it. Never invent an ID or substitute an account/phone/tracking number. Empty for the current focused order."
               },
               {
                 "name": "order_position",
@@ -6880,7 +6884,7 @@
               }
             ],
             "responseVariable": "response",
-            "responseContext": "order question or selection for the verified current customer. Focused order: {{cargo.orderFocus || \"none selected\"}}. Displayed orders: {{shown.map(function(order,i){return (i+1)+\". \"+order.orderNumber;}).join(\"; \")}}. It answers with any question about the order contents/items, arrival/delivery, tracking, status/details, listing these orders, pickup, a selection from this list, or an unreadable reply. Extract its canonical ask and the explicitly selected order_number or order_position. With no explicit selection use the focused order; with no focused order do not invent one. Positions must be shown, IDs must exactly match this list. Do not guess between conflicting selections. A different task, such as a request to cancel or change the order, or unrelated information is a new request.",
+            "responseContext": "order question or selection for the verified current customer. Focused order: {{cargo.orderFocus || \"none selected\"}}. Displayed orders: {{shown.map(function(order,i){return (i+1)+\". \"+order.orderNumber+\", \"+String(order.createdAt || \"\").slice(0,10)+\", \"+(order.fulfillmentStatus || \"\")+\", total \"+((order.total || {}).amount || \"\")+\", items: \"+(order.items || []).map(function(x){return x.title;}).join(\" / \");}).join(\"; \")}}. It answers with any question about the order contents/items, arrival/delivery, tracking, status/details, listing these orders, pickup, a selection from this list, or an unreadable reply. Extract its canonical ask and the explicitly selected order_number or order_position. With no explicit selection use the focused order; with no focused order do not invent one. Positions must be shown, IDs must exactly match this list. Do not guess between conflicting selections. A different task, such as a request to cancel or change the order, or unrelated information is a new request.",
             "recovery": {
               "version": 1,
               "mode": "resume",
@@ -6947,7 +6951,7 @@
         "id": "order_reply_interpret",
         "type": "SET",
         "variable": "read",
-        "value": "(function orderResponseReading(local,response,shown,keys){\n if(local.ambiguous || local.invalid)return {...local,invalid:true};\n if(!response || !Object.keys(response).length)return local;\n const ask=response.ask || '',number=String(response.order_number || '').trim(),position=String(response.order_position || '').trim();\n if(ask && !keys.includes(ask))return {...local,invalid:true};\n const norm=value=>String(value || '').replace(/^#/,'').replace(/\\s+/g,'').toUpperCase();\n const byNumber=number?shown.findIndex(order=>norm(order.orderNumber)===norm(number)):-1;\n const byPosition=position?Number(position)-1:-1;\n if(number && byNumber<0 || position && (!/^[1-5]$/.test(position) || byPosition>=shown.length) || number && position && byNumber!==byPosition)return {...local,invalid:true};\n const index=position?byPosition:byNumber;\n const selected=index>=0?shown[index].orderNumber:'';\n if(local.number && selected && norm(local.number)!==norm(selected))return {...local,invalid:true};\n return {ask:ask || local.ask,index:index>=0?index:local.index,number:selected || local.number,done:local.done};\n})(read,response,shown,[\"track\",\"delivery\",\"items\",\"details\",\"list\",\"pickup\"])"
+        "value": "(function orderResponseReading(local,response,shown,keys){\n if(local.ambiguous || local.invalid)return {...local,invalid:true};\n if(!response || !Object.keys(response).length)return local;\n const ask=response.ask || '',number=String(response.order_number || '').trim(),position=String(response.order_position || '').trim();\n if(ask && !keys.includes(ask))return {...local,invalid:true};\n const norm=value=>String(value || '').replace(/^#/,'').replace(/\\s+/g,'').toUpperCase();\n const byNumber=number?shown.findIndex(order=>norm(order.orderNumber)===norm(number)):-1;\n const byPosition=position?Number(position)-1:-1;\n if(number && byNumber<0 || position && (!/^[1-5]$/.test(position) || byPosition>=shown.length) || number && position && byNumber!==byPosition)return {...local,invalid:true};\n const index=position?byPosition:byNumber;\n const selected=index>=0?shown[index].orderNumber:'';\n if(local.number && selected && norm(local.number)!==norm(selected))return {...local,invalid:true};\n return {ask:ask || local.ask,index:index>=0?index:local.index,number:selected || local.number,done:local.done || response.key==='done'};\n})(read,response,shown,[\"track\",\"delivery\",\"items\",\"details\",\"list\",\"pickup\"])"
       },
       {
         "id": "order_reply_result",
