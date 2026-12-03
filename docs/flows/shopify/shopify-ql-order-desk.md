@@ -8,7 +8,7 @@
 - **Parameters:** 
   - `answer`: Internal contextual order reply
   - `reply_context`: Accepted FORM reading bound to its exact raw reply and verified subject
-- **Calls:** [shopify-ql-order-gate](shopify-ql-order-gate.md) (call), [shopify-ql-orders-fetch](shopify-ql-orders-fetch.md) (call), [live-agent-requested](../system/live-agent-requested.md) (system) (reboot), [contact-support](../system/contact-support.md) (system) (reboot), [shopify-ql-no-orders](shopify-ql-no-orders.md) (replace), [shopify-ql-order-question](shopify-ql-order-question.md) (replace), [shopify-ql-order-detail](shopify-ql-order-detail.md) (call), [shopify-ql-order-desk](shopify-ql-order-desk.md) (replace), [give-up](../system/give-up.md) (system) (reboot), [shopify-ql-order-track](shopify-ql-order-track.md) (call), [shopify-ql-order-delivery](shopify-ql-order-delivery.md) (call), [shopify-ql-order-items](shopify-ql-order-items.md) (call), [shopify-ql-order-pickup](shopify-ql-order-pickup.md) (call), [shopify-ql-order-details](shopify-ql-order-details.md) (call)
+- **Calls:** [shopify-ql-order-gate](shopify-ql-order-gate.md) (call), [shopify-ql-orders-fetch](shopify-ql-orders-fetch.md) (call), [live-agent-requested](../system/live-agent-requested.md) (system) (reboot), [contact-support](../system/contact-support.md) (system) (reboot), [shopify-ql-order-not-listed](shopify-ql-order-not-listed.md) (replace), [shopify-ql-no-orders](shopify-ql-no-orders.md) (replace), [shopify-ql-order-question](shopify-ql-order-question.md) (replace), [shopify-ql-order-detail](shopify-ql-order-detail.md) (call), [shopify-ql-order-desk](shopify-ql-order-desk.md) (replace), [give-up](../system/give-up.md) (system) (reboot), [shopify-ql-order-track](shopify-ql-order-track.md) (call), [shopify-ql-order-delivery](shopify-ql-order-delivery.md) (call), [shopify-ql-order-items](shopify-ql-order-items.md) (call), [shopify-ql-order-pickup](shopify-ql-order-pickup.md) (call), [shopify-ql-order-details](shopify-ql-order-details.md) (call)
 - **Tools:** none
 - **Called by:** [shopify-ql-track-order](shopify-ql-track-order.md), [shopify-ql-order-desk](shopify-ql-order-desk.md), [shopify-ql-order-reply-check](shopify-ql-order-reply-check.md), [shopify-ql-order-question](shopify-ql-order-question.md), [shopify-ql-tracking-number-check](shopify-ql-tracking-number-check.md)
 
@@ -37,62 +37,65 @@ flowchart TD
    c4 -- "read.ask==='__exit'" --> b6
    b7["say: Okay. Is there anything else I can help you with?"]
    c4 -- "read.done" --> b7
-   b8(["replace → shopify-ql-no-orders"])
+   b8(["replace → shopify-ql-order-not-listed"])
    class b8 endstep
-   c4 -- "selection.key==='!none'" --> b8
-   b9(["dispatch: intent detection"])
+   c4 -- "read.notListed" --> b8
+   b9(["replace → shopify-ql-no-orders"])
    class b9 endstep
-   c4 -- "answer && !read.ask && read.index#lt;0 && !read.number" --> b9
-   b10(["replace → shopify-ql-order-question"])
+   c4 -- "selection.key==='!none'" --> b9
+   b10(["dispatch: intent detection"])
    class b10 endstep
-   c4 -- "!selection.key" --> b10
-   c11{"case"}
-   b7 --> c11
-   c4 -- "else" --> c11
-   b12(["end (back to caller)"])
-   class b12 endstep
-   c11 -- "read.done" --> b12
-   n13[["call shopify-ql-order-detail"]]
-   class n13 flowstep
-   c11 -- "else" --> n13
-   c14{"case"}
-   n13 --> c14
-   b15(["replace → shopify-ql-order-desk"])
-   class b15 endstep
-   c14 -- "cargo.orderMissing && cargo.orderFromCaller" --> b15
-   c16{"case"}
-   c14 -- "else" --> c16
-   b17(["reboot → give-up"])
-   class b17 endstep
-   c16 -- "cargo.orderMissing" --> b17
-   n18["set noop"]
-   c16 -- "else" --> n18
-   c19{"case"}
-   n18 --> c19
-   b20[["call shopify-ql-order-track"]]
-   class b20 flowstep
-   c19 -- "cargo.orderAsk==='track'" --> b20
-   b21[["call shopify-ql-order-delivery"]]
+   c4 -- "answer && !read.ask && read.index#lt;0 && !read.number" --> b10
+   b11(["replace → shopify-ql-order-question"])
+   class b11 endstep
+   c4 -- "!selection.key" --> b11
+   c12{"case"}
+   b7 --> c12
+   c4 -- "else" --> c12
+   b13(["end (back to caller)"])
+   class b13 endstep
+   c12 -- "read.done" --> b13
+   n14[["call shopify-ql-order-detail"]]
+   class n14 flowstep
+   c12 -- "else" --> n14
+   c15{"case"}
+   n14 --> c15
+   b16(["replace → shopify-ql-order-desk"])
+   class b16 endstep
+   c15 -- "cargo.orderMissing && cargo.orderFromCaller" --> b16
+   c17{"case"}
+   c15 -- "else" --> c17
+   b18(["reboot → give-up"])
+   class b18 endstep
+   c17 -- "cargo.orderMissing" --> b18
+   n19["set noop"]
+   c17 -- "else" --> n19
+   c20{"case"}
+   n19 --> c20
+   b21[["call shopify-ql-order-track"]]
    class b21 flowstep
-   c19 -- "cargo.orderAsk==='delivery'" --> b21
-   b22[["call shopify-ql-order-items"]]
+   c20 -- "cargo.orderAsk==='track'" --> b21
+   b22[["call shopify-ql-order-delivery"]]
    class b22 flowstep
-   c19 -- "cargo.orderAsk==='items'" --> b22
-   b23[["call shopify-ql-order-pickup"]]
+   c20 -- "cargo.orderAsk==='delivery'" --> b22
+   b23[["call shopify-ql-order-items"]]
    class b23 flowstep
-   c19 -- "cargo.orderAsk==='pickup'" --> b23
-   b24[["call shopify-ql-order-details"]]
+   c20 -- "cargo.orderAsk==='items'" --> b23
+   b24[["call shopify-ql-order-pickup"]]
    class b24 flowstep
-   c19 -- "else" --> b24
-   n25["set offers"]
-   b20 --> n25
-   b21 --> n25
-   b22 --> n25
-   b23 --> n25
-   b24 --> n25
-   n26(["replace → shopify-ql-order-question"])
-   class n26 endstep
-   n25 --> n26
+   c20 -- "cargo.orderAsk==='pickup'" --> b24
+   b25[["call shopify-ql-order-details"]]
+   class b25 flowstep
+   c20 -- "else" --> b25
+   n26["set offers"]
+   b21 --> n26
+   b22 --> n26
+   b23 --> n26
+   b24 --> n26
+   b25 --> n26
+   n27(["replace → shopify-ql-order-question"])
+   class n27 endstep
+   n26 --> n27
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

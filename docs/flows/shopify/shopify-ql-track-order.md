@@ -14,7 +14,7 @@
   - `no_orders` (return): Internal: 'return' hands a caller with no online orders back to the tenant wrapper that called this flow (cargo.shopifyNoOrders) instead of asking for a tracking number; empty for the default.
 - **Calls:** [shopify-ql-order-gate](shopify-ql-order-gate.md) (call), [shopify-ql-order-facts-load](shopify-ql-order-facts-load.md) (call), [authenticate-user](../system/authenticate-user.md) (system) (call), [shopify-ql-track-order](shopify-ql-track-order.md) (retry_flow of authenticate-user), [contact-support](../system/contact-support.md) (system) (cancel_flow of authenticate-user, cancel_flow), {{cargo.shopifyOptions.verified_flow}} (call), [shopify-ql-shipstation-track-by-number-verified](shopify-ql-shipstation-track-by-number-verified.md) (replace), [shopify-ql-order-desk](shopify-ql-order-desk.md) (replace)
 - **Tools:** none
-- **Called by:** intent detection, [shopify-ql-track-order](shopify-ql-track-order.md) (retry_flow of authenticate-user), [shopify-ql-order-gate](shopify-ql-order-gate.md) (retry_flow of authenticate-user, retry_flow)
+- **Called by:** intent detection, [shopify-ql-track-order](shopify-ql-track-order.md) (retry_flow of authenticate-user), [shopify-ql-order-gate](shopify-ql-order-gate.md) (retry_flow of authenticate-user, retry_flow), [shopify-ql-order-not-listed](shopify-ql-order-not-listed.md) (retry_flow of authenticate-user, retry_flow)
 
 ### Steps
 

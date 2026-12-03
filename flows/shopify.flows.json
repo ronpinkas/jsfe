@@ -3988,7 +3988,7 @@
         "id": "to_auth_done",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "cargo.orderAuthPending = false"
+        "value": "(cargo.orderAuthPending = false, cargo.orderAccountHeld && cargo.otpVerified === true ? (cargo.authenticatedAccount = true) : null, cargo.orderAccountHeld = false, true)"
       },
       {
         "id": "to_verified_tenant",
@@ -5035,7 +5035,8 @@
           "summary": "Select a verified order, answer one catalog-declared fact, and transfer each contextual follow-up into its owning FORM.",
           "delegates": [
             "shopify-ql-order-question",
-            "provide-data"
+            "provide-data",
+            "shopify-ql-order-not-listed"
           ],
           "parametersFrom": "parameters",
           "requires": [
@@ -5141,6 +5142,14 @@
             "value": "Okay. Is there anything else I can help you with?",
             "value_es": "De acuerdo. ¿Hay algo más en lo que pueda ayudarle?",
             "outcome": "resolved"
+          },
+          "condition: read.notListed": {
+            "id": "dk_not_listed",
+            "type": "FLOW",
+            "value": "shopify-ql-order-not-listed",
+            "parameters": {},
+            "callType": "replace",
+            "initializeDefaults": true
           },
           "condition: selection.key==='!none'": {
             "id": "dk_no_orders",
@@ -6774,6 +6783,10 @@
           {
             "key": "done",
             "label": "needs nothing else about this order: that is all, no more questions, thanks"
+          },
+          {
+            "key": "not_listed",
+            "label": "cannot find their order in this list: it is not there, not showing, none of these, or they mean another order that is not listed"
           }
         ]
       }
@@ -6951,13 +6964,13 @@
         "id": "order_reply_interpret",
         "type": "SET",
         "variable": "read",
-        "value": "(function orderResponseReading(local,response,shown,keys){\n if(local.ambiguous || local.invalid)return {...local,invalid:true};\n if(!response || !Object.keys(response).length)return local;\n const ask=response.ask || '',number=String(response.order_number || '').trim(),position=String(response.order_position || '').trim();\n if(ask && !keys.includes(ask))return {...local,invalid:true};\n const norm=value=>String(value || '').replace(/^#/,'').replace(/\\s+/g,'').toUpperCase();\n const byNumber=number?shown.findIndex(order=>norm(order.orderNumber)===norm(number)):-1;\n const byPosition=position?Number(position)-1:-1;\n if(number && byNumber<0 || position && (!/^[1-5]$/.test(position) || byPosition>=shown.length) || number && position && byNumber!==byPosition)return {...local,invalid:true};\n const index=position?byPosition:byNumber;\n const selected=index>=0?shown[index].orderNumber:'';\n if(local.number && selected && norm(local.number)!==norm(selected))return {...local,invalid:true};\n return {ask:ask || local.ask,index:index>=0?index:local.index,number:selected || local.number,done:local.done || response.key==='done'};\n})(read,response,shown,[\"track\",\"delivery\",\"items\",\"details\",\"list\",\"pickup\"])"
+        "value": "(function orderResponseReading(local,response,shown,keys){\n if(local.ambiguous || local.invalid)return {...local,invalid:true};\n if(!response || !Object.keys(response).length)return local;\n const ask=response.ask || '',number=String(response.order_number || '').trim(),position=String(response.order_position || '').trim();\n if(ask && !keys.includes(ask))return {...local,invalid:true};\n const norm=value=>String(value || '').replace(/^#/,'').replace(/\\s+/g,'').toUpperCase();\n const byNumber=number?shown.findIndex(order=>norm(order.orderNumber)===norm(number)):-1;\n const byPosition=position?Number(position)-1:-1;\n if(number && byNumber<0 || position && (!/^[1-5]$/.test(position) || byPosition>=shown.length) || number && position && byNumber!==byPosition)return {...local,invalid:true};\n const index=position?byPosition:byNumber;\n const selected=index>=0?shown[index].orderNumber:'';\n if(local.number && selected && norm(local.number)!==norm(selected))return {...local,invalid:true};\n return {ask:ask || local.ask,index:index>=0?index:local.index,number:selected || local.number,done:local.done || response.key==='done',notListed:response.key==='not_listed'};\n})(read,response,shown,[\"track\",\"delivery\",\"items\",\"details\",\"list\",\"pickup\"])"
       },
       {
         "id": "order_reply_result",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.inputCheck={ok:!read.invalid && !read.ambiguous && !!(read.ask || read.index >= 0 || read.number || read.done),value:{raw:value,subject:subject,read:read},message:read.invalid || read.ambiguous?'Please choose one order from the list shown.':'',message_es:read.invalid || read.ambiguous?'Elija un solo pedido de la lista mostrada.':''},true)"
+        "value": "(cargo.inputCheck={ok:!read.invalid && !read.ambiguous && !!(read.ask || read.index >= 0 || read.number || read.done || read.notListed),value:{raw:value,subject:subject,read:read},message:read.invalid || read.ambiguous?'Please choose one order from the list shown.':'',message_es:read.invalid || read.ambiguous?'Elija un solo pedido de la lista mostrada.':''},true)"
       }
     ],
     "safetyRevision": "order-recovery-2026-10-22"
@@ -7269,6 +7282,482 @@
       }
     ],
     "safetyRevision": "order-recovery-2026-10-22"
+  },
+  {
+    "id": "shopify-ql-order-not-listed",
+    "name": "ShopifyQLOrderNotListed",
+    "version": "1.0.0",
+    "description": "The order the customer means is not in their list (owner 2026-12-03; prod 12-01 'None of these' got the same list again): look up another email or phone, verified by its own code, or use a tracking number where the store supports it. The verified contact is released only once another one is chosen; an account it opened waits for the new code (cargo.orderAccountHeld, returned by shopify-ql-track-order), so a code abandoned here and given later for an account question opens that contact's account.",
+    "scope": "isolated",
+    "metadata": {
+      "formProtocol": 2
+    },
+    "parameters": [
+      {
+        "name": "form_instance",
+        "type": "string",
+        "internal": true,
+        "description": "Internal instance to resume"
+      }
+    ],
+    "variables": {
+      "form_on_exhausted": {
+        "type": "object",
+        "value": null
+      },
+      "form_on_no": {
+        "type": "string",
+        "value": ""
+      },
+      "form_must_complete": {
+        "type": "boolean",
+        "value": false
+      },
+      "form_incomplete_outcome": {
+        "type": "object",
+        "value": null
+      },
+      "form_instance": {
+        "type": "string",
+        "value": ""
+      },
+      "form_internal_resume": {
+        "type": "boolean",
+        "value": false
+      },
+      "form_resume_owner": {
+        "type": "string",
+        "value": ""
+      },
+      "form_arguments": {
+        "type": "object",
+        "value": {}
+      },
+      "form_exhaustion": {
+        "type": "object",
+        "value": null
+      },
+      "form_values": {
+        "type": "object",
+        "value": {}
+      },
+      "form_validation": {
+        "type": "string",
+        "value": ""
+      },
+      "initial_readings": {
+        "type": "array",
+        "value": []
+      },
+      "inputs": {
+        "type": "array",
+        "value": [
+          {
+            "name": "choice",
+            "question_from": "question",
+            "question": "",
+            "question_es": "",
+            "digits": {
+              "min": 1,
+              "max": 1
+            },
+            "exclusive": true,
+            "any_of": [
+              {
+                "name": "way",
+                "label": "choice",
+                "label_es": "opción",
+                "profile": {
+                  "kind": "choice",
+                  "whole_phrases": true,
+                  "choices": [
+                    {
+                      "key": "contact",
+                      "label": "look up another email or phone",
+                      "label_es": "buscar con otro correo electrónico o teléfono",
+                      "phrases": [
+                        "1",
+                        "another contact",
+                        "other contact",
+                        "another email",
+                        "another phone",
+                        "otro contacto",
+                        "otro correo",
+                        "otro teléfono"
+                      ]
+                    },
+                    {
+                      "key": "done",
+                      "label": "neither: wants nothing else",
+                      "label_es": "ninguna: no necesita nada más",
+                      "phrases": [
+                        "no",
+                        "no thanks",
+                        "no thank you",
+                        "neither",
+                        "no gracias",
+                        "ninguno",
+                        "ninguna"
+                      ]
+                    }
+                  ]
+                },
+                "depends_on": [],
+                "reset_on": [],
+                "when": {}
+              },
+              {
+                "name": "by_number",
+                "label": "tracking number",
+                "label_es": "número de rastreo",
+                "when": {
+                  "form.data.by_number": [
+                    true
+                  ]
+                },
+                "profile": {
+                  "kind": "choice",
+                  "whole_phrases": true,
+                  "choices": [
+                    {
+                      "key": "tracking",
+                      "label": "use a tracking number",
+                      "label_es": "usar un número de rastreo",
+                      "phrases": [
+                        "2",
+                        "tracking number",
+                        "tracking",
+                        "número de rastreo",
+                        "numero de rastreo",
+                        "rastreo"
+                      ]
+                    }
+                  ]
+                },
+                "depends_on": [],
+                "reset_on": []
+              },
+              {
+                "name": "phone",
+                "label": "phone number",
+                "label_es": "número de teléfono",
+                "profile": {
+                  "kind": "phone"
+                },
+                "depends_on": [],
+                "reset_on": [],
+                "when": {}
+              },
+              {
+                "name": "email_address",
+                "label": "email address",
+                "label_es": "correo electrónico",
+                "profile": {
+                  "kind": "email"
+                },
+                "depends_on": [],
+                "reset_on": [],
+                "when": {}
+              }
+            ]
+          }
+        ]
+      },
+      "parent_form": {
+        "type": "string",
+        "value": ""
+      },
+      "result_input": {
+        "type": "string",
+        "value": ""
+      },
+      "questions": {
+        "type": "array",
+        "value": []
+      },
+      "provides": {
+        "type": "object",
+        "value": null
+      },
+      "exit_context": {
+        "type": "string",
+        "value": ""
+      },
+      "exit_context_es": {
+        "type": "string",
+        "value": ""
+      },
+      "form_confirm_q": {
+        "type": "string",
+        "value": ""
+      },
+      "form_confirm_q_es": {
+        "type": "string",
+        "value": ""
+      },
+      "form_confirm_firmness": {
+        "type": "string",
+        "value": ""
+      },
+      "form_confirmation": {
+        "type": "object",
+        "value": {}
+      },
+      "form_should_confirm": {
+        "type": "boolean",
+        "value": false
+      },
+      "question": {
+        "type": "string",
+        "value": ""
+      },
+      "question_es": {
+        "type": "string",
+        "value": ""
+      },
+      "picked": {
+        "type": "object",
+        "value": null
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "collector",
+          "summary": "Offer another contact or a tracking number when the order is not in the list",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ],
+          "form": {
+            "inputs": "inputs"
+          },
+          "parametersFrom": "parameters"
+        }
+      },
+      "known": {
+        "type": "string",
+        "value": ""
+      },
+      "new_phone": {
+        "type": "string",
+        "value": ""
+      },
+      "new_email": {
+        "type": "string",
+        "value": ""
+      },
+      "no_orders_mode": {
+        "type": "string",
+        "value": ""
+      }
+    },
+    "steps": [
+      {
+        "id": "shopify-ql-order-not-listed_resume_kind",
+        "type": "SET",
+        "variable": "form_internal_resume",
+        "value": "!!form_instance"
+      },
+      {
+        "id": "shopify-ql-order-not-listed_open",
+        "type": "SET",
+        "variable": "form_instance",
+        "value": "openFormInstance(cargo, \"shopify-ql-order-not-listed\", inputs, { parent: parent_form || null, input: result_input || '', context:!!parent_form && !result_input, resume_on_parent_change: false, resume: form_instance || (!parent_form ? (cargo.formTasks || {})[\"shopify-ql-order-not-listed\"] || '' : ''), providers: provides, questions: questions, incomplete_outcome: form_incomplete_outcome, on_exhausted: form_on_exhausted, on_no: form_on_no, must_complete: form_must_complete })"
+      },
+      {
+        "id": "shopify-ql-order-not-listed_task",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "(!parent_form ? (cargo.formTasks = cargo.formTasks || {}, cargo.formTasks[\"shopify-ql-order-not-listed\"] = form_instance) : true, true)"
+      },
+      {
+        "id": "shopify-ql-order-not-listed_provider_reset",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "(delete cargo.forms[form_instance].providerRequests, delete cargo.forms[form_instance].activeGates, delete cargo.forms[form_instance].afterRunning, delete cargo.forms[form_instance].providerGateActive, true)"
+      },
+      {
+        "id": "shopify-ql-order-not-listed_pass_reset",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={}), true)"
+      },
+      {
+        "id": "shopify-ql-order-not-listed_arguments",
+        "type": "SET",
+        "variable": "form_arguments",
+        "value": "rememberFormArguments(cargo.forms[form_instance], currentContext, [], form_internal_resume)"
+      },
+      {
+        "id": "not_listed_prompt",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(cargo.forms[form_instance].data={question:'Those are all the online orders I found for you. '+(cargo.shopifyTrackingByNumber ? (cargo.voice ? 'Press 1 or say ANOTHER CONTACT to look up another email or phone, or press 2 or say TRACKING NUMBER to use a tracking number.' : 'Type 1 to look up another email or phone, or 2 to use a tracking number.') : (cargo.voice ? 'Press 1 or say ANOTHER CONTACT to look up another email or phone.' : 'Type 1 to look up another email or phone.')),question_es:'Esos son todos los pedidos en línea que encontré a su nombre. '+(cargo.shopifyTrackingByNumber ? (cargo.voice ? 'Presione 1 o diga OTRO CONTACTO para buscar con otro correo electrónico o teléfono, o presione 2 o diga NÚMERO DE RASTREO para usar un número de rastreo.' : 'Escriba 1 para buscar con otro correo electrónico o teléfono, o 2 para usar un número de rastreo.') : (cargo.voice ? 'Presione 1 o diga OTRO CONTACTO para buscar con otro correo electrónico o teléfono.' : 'Escriba 1 para buscar con otro correo electrónico o teléfono.')),by_number:!!cargo.shopifyTrackingByNumber},true)"
+      },
+      {
+        "id": "shopify-ql-order-not-listed_initial",
+        "type": "SET",
+        "variable": "initial_readings",
+        "value": "form_internal_resume ? [] : formInitialReadings(cargo.forms[form_instance], currentContext, cargo)"
+      },
+      {
+        "id": "shopify-ql-order-not-listed_accept_initial",
+        "type": "CASE",
+        "branches": {
+          "condition: initial_readings.length > 0": {
+            "id": "shopify-ql-order-not-listed_initial_accept",
+            "type": "FLOW",
+            "value": "collect-input-accept",
+            "callType": "call",
+            "parameters": {
+              "hits": "{{initial_readings}}"
+            }
+          },
+          "default": {
+            "id": "shopify-ql-order-not-listed_accept_initial_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "shopify-ql-order-not-listed_run",
+        "type": "FLOW",
+        "value": "run-form",
+        "callType": "call",
+        "parameters": {
+          "rf_form": "{{form_instance}}"
+        }
+      },
+      {
+        "id": "shopify-ql-order-not-listed_left",
+        "type": "CASE",
+        "branches": {
+          "condition: rf_status !== 'complete' || !cargo.forms[form_instance]": {
+            "id": "shopify-ql-order-not-listed_left_end",
+            "type": "END"
+          },
+          "default": {
+            "id": "shopify-ql-order-not-listed_left_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "not_listed_picked",
+        "type": "SET",
+        "variable": "picked",
+        "value": "Object.assign({},cargo.forms[form_instance].values)"
+      },
+      {
+        "id": "shopify-ql-order-not-listed_done",
+        "type": "FLOW",
+        "value": "form-done",
+        "callType": "call",
+        "parameters": {
+          "form": "{{form_instance}}"
+        }
+      },
+      {
+        "id": "not_listed_route",
+        "type": "CASE",
+        "branches": {
+          "condition: picked.by_number==='tracking'": {
+            "id": "not_listed_tracking",
+            "type": "FLOW",
+            "value": "shopify-ql-shipstation-track-by-number-verified",
+            "callType": "replace",
+            "initializeDefaults": true,
+            "parameters": {}
+          },
+          "condition: picked.way==='done'": {
+            "id": "not_listed_done",
+            "type": "SAY",
+            "value": "Okay. Is there anything else I can help you with?",
+            "value_es": "De acuerdo. ¿Hay algo más en lo que pueda ayudarle?",
+            "outcome": "resolved"
+          },
+          "default": {
+            "id": "not_listed_caller",
+            "type": "SET",
+            "variable": "known",
+            "value": "(cargo.otpSentOn!=='email' && !!cargo.callerId && String(cargo.callerId).replace(/\\D/g,'').slice(-10)===String(cargo.otp_cell_number || '').replace(/\\D/g,'').slice(-10)) ? 'no' : ''"
+          }
+        }
+      },
+      {
+        "id": "not_listed_stop",
+        "type": "CASE",
+        "branches": {
+          "condition: picked.way==='done'": {
+            "id": "not_listed_end",
+            "type": "END"
+          },
+          "default": {
+            "id": "not_listed_stop_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "not_listed_phone",
+        "type": "SET",
+        "variable": "new_phone",
+        "value": "picked.phone || ''"
+      },
+      {
+        "id": "not_listed_email",
+        "type": "SET",
+        "variable": "new_email",
+        "value": "picked.email_address || ''"
+      },
+      {
+        "id": "not_listed_mode",
+        "type": "SET",
+        "variable": "no_orders_mode",
+        "value": "cargo.shopifyNoOrdersReturn ? 'return' : ''"
+      },
+      {
+        "id": "not_listed_lead",
+        "type": "SAY",
+        "value": "{{new_phone || new_email ? '' : 'Sure, the email or phone you used for that order.'}}",
+        "value_es": "{{new_phone || new_email ? '' : 'Claro, el correo electrónico o teléfono que usó para ese pedido.'}}"
+      },
+      {
+        "id": "not_listed_release",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(cargo.authenticatedAccount===true ? (cargo.orderAccountHeld=true,cargo.authenticatedAccount=false) : null,cargo.otpVerified=false,cargo.otp_cell_number=null,cargo.otp_email=null,cargo.otpSentOn='',cargo.otpHash=null,cargo.otpTimestamp=null,cargo.otpAltHash=null,cargo.otpAltTimestamp=null,cargo.otpAltEmail='',cargo.orderNumberAsked='',cargo.trackingNumberAsked='',cargo.orderAuthPending=true,true)"
+      },
+      {
+        "id": "not_listed_verify",
+        "type": "FLOW",
+        "value": "authenticate-user",
+        "callType": "call",
+        "parameters": {
+          "retry_flow": "shopify-ql-track-order",
+          "cancel_flow": "contact-support",
+          "cell_number": "{{new_phone}}",
+          "email": "{{new_email}}",
+          "caller_on_file": "{{known}}"
+        }
+      },
+      {
+        "id": "not_listed_orders",
+        "type": "FLOW",
+        "value": "shopify-ql-track-order",
+        "callType": "replace",
+        "initializeDefaults": true,
+        "parameters": {
+          "no_orders": "{{no_orders_mode}}"
+        }
+      }
+    ]
   },
   {
     "id": "shopify-ql-tracking-inputs",
