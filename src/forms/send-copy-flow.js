@@ -15,9 +15,12 @@
  * - The web chat link (WEB_LINK_KEY, owner 2026-11-26: "can I continue this on my computer?") is made at send time by the
  *   host's get-web-chat-link tool. With no medium or destination named it is texted to the caller's number, else emailed to
  *   the email on file, else the medium is asked; any number or email the caller names is used, as for any item.
- * - Any item to a target that is not the caller's own (their phone, the verified cell, the email on file) is read back and
- *   sent only on YES, with a warning for the web link, the whole conversation, or a registered document that declares a
- *   disclaimer (owner 2026-11-26: anything in the chat may be sensitive). A sender item's own flow gates its destination.
+ * - The email on file is a verified customer's only: cargo.accountEmail, which the tenant sets from the verified account, else
+ *   the address the code went to. It is offered in full when no address was given (owner 2026-12-03).
+ * - Any item to a target that is not the caller's own (their phone, the verified cell, the email on file) is read back once and
+ *   sent only on YES: ask-email's read-back is that question for an address it collected, and a second one is asked only when
+ *   the item has a warning (owner 2026-12-03): the web link, the whole conversation, or a registered document that declares
+ *   a disclaimer (owner 2026-11-26: anything in the chat may be sensitive). A sender item's own flow gates its destination.
  * No authentication gate here (owner rule: an authenticated caller's chat and documents are theirs to send anywhere;
  * before authentication no reply holds account data). A sender flow gates its own document.
  */
@@ -46,7 +49,7 @@ const sendCopy = defineWorker({
    contract: { role: 'router', summary: 'Sends a reply, registered document, the whole conversation or a link to continue it on the web, as the caller picks, by text or email, through the system send workers or the document\'s sender flow' },
    id: 'send-copy',
    name: 'SendCopy',
-   version: '1.3.0',
+   version: '1.4.0',
    primary: true,
    prompt: 'Send a copy',
    prompt_es: 'Enviar una copia',
@@ -60,7 +63,7 @@ const sendCopy = defineWorker({
    ],
    variables: vars({
       noop: false, sc_items: [], sc_key: '', sc_item: null, sc_last: null, sc_last_head: '', sc_offer_q: '', sc_offer_q_es: '', sc_doc_list: '', sc_email: '', sc_phone: '',
-      sc_medium: '', sc_medium_q: '', sc_medium_q_es: '', sc_given: '', sc_other: false, sc_too_long: false, sc_media: [], sc_forced: '', sc_to: '', sc_subject: '', sc_content: '', sc_sent: false, sc_link: '', sc_trusted: true, sc_warning: '', sc_warning_es: '', sc_target: '', sc_confirm_q: '', sc_confirm_q_es: '',
+      sc_medium: '', sc_medium_q: '', sc_medium_q_es: '', sc_given: '', sc_other: false, sc_too_long: false, sc_media: [], sc_forced: '', sc_to: '', sc_subject: '', sc_content: '', sc_sent: false, sc_link: '', sc_on_file: '', sc_account_email: false, sc_email_q: '', sc_email_q_es: '', sc_read_back: false, sc_ask: false, sc_warning: '', sc_warning_es: '', sc_target: '', sc_confirm_q: '', sc_confirm_q_es: '',
    }),
    steps: [
       set('sc_items', 'sc_items', 'sendables(cargo)'),
@@ -94,9 +97,12 @@ const sendCopy = defineWorker({
       set('sc_email', 'sc_email', `${EMAIL_IN_JS}(typeof destination === 'string' ? destination : '')`),
       set('sc_phone', 'sc_phone', "readPhone(typeof destination === 'string' ? destination : '')"),
       set('sc_medium', 'sc_medium', "typeof medium === 'string' && (medium === 'text' || medium === 'email') ? medium : sc_email ? 'email' : sc_phone ? 'text' : ''"),
+      // the email on file: the verified account's, else the address the verification code went to
+      set('sc_on_file', 'sc_on_file', "cargo.otpVerified === true ? [cargo.accountEmail, cargo.otp_email].map(function (e) { return String(e || '').trim(); }).find(function (e) { return validateEmail(e); }) || '' : ''"),
+      set('sc_account_email', 'sc_account_email', "!!sc_on_file && sc_on_file === String(cargo.accountEmail || '').trim()"),
       // the web chat link: texted to the caller's number when nothing was named, else emailed to the email on file
       when('sc_link_text', "sc_item.kind === 'web_link' && !sc_medium && !!cargo.twilioNumber && !!textDestination(cargo)", set('sc_link_text_set', 'sc_medium', "'text'")),
-      when('sc_link_email', "sc_item.kind === 'web_link' && !sc_medium && validateEmail(String(cargo.otp_email || ''))", set('sc_link_email_set', 'sc_email', 'String(cargo.otp_email)')),
+      when('sc_link_email', "sc_item.kind === 'web_link' && !sc_medium && !!sc_on_file", set('sc_link_email_set', 'sc_email', 'sc_on_file')),
       when('sc_link_email_medium', "sc_item.kind === 'web_link' && !sc_medium && !!sc_email", set('sc_link_email_medium_set', 'sc_medium', "'email'")),
       when('sc_link', "sc_item.kind === 'web_link'", { id: 'sc_link_call', type: 'CALL-TOOL', tool: 'get-web-chat-link', variable: 'sc_link', args: {}, onFail: set('sc_link_failed', 'sc_link', "''") }),
       when('sc_link_none', "sc_item.kind === 'web_link' && !sc_link", say('sc_link_none_say', "Sorry, I couldn't make a link to continue on the web." + ANYTHING_ELSE, 'Lo siento, no pude crear un enlace para continuar en la web.' + ANYTHING_ELSE_ES)),
@@ -144,7 +150,9 @@ const sendCopy = defineWorker({
          question: 'What email address should I send it to?', question_es: '¿A qué correo electrónico se lo envío?', on_file: '',
       })),
       when('sc_other_email_read', "sc_other && sc_medium === 'email'", set('sc_other_email_set', 'sc_email', "cargo.email && validateEmail(String(cargo.email)) ? String(cargo.email) : ''")),
-      when('sc_other_email_end', "sc_other && sc_medium === 'email' && !sc_email", end('sc_other_email_done')),
+      when('sc_other_email_heard', "sc_other && sc_medium === 'email'", set('sc_other_email_read_back', 'sc_read_back', 'true')),
+      when('sc_other_email_bad', "sc_other && sc_medium === 'email' && !sc_email", say('sc_other_email_bad_say', "Sorry, I couldn't read that email address, so I didn't send it." + ANYTHING_ELSE, 'Lo siento, no pude entender ese correo electrónico, así que no lo envié.' + ANYTHING_ELSE_ES)),
+      when('sc_other_email_end', "sc_other && sc_medium === 'email' && !sc_email", end('sc_other_email_done', { outcome: 'unresolved', reason: 'no_email' })),
 
       // a sender item: its flow collects what it needs (destination, identity) and tells the caller every outcome
       set('sc_given', 'sc_given', "sc_medium === 'email' ? sc_email : sc_phone"),
@@ -169,26 +177,31 @@ const sendCopy = defineWorker({
       when('sc_number_bad_end', "sc_medium === 'text' && !cargo.textTo", end('sc_number_bad_done', { outcome: 'unresolved', reason: 'no_phone_number' })),
       when('sc_text_four', "sc_medium === 'text'", effect('sc_text_four_set', 'cargo.textTo4 = last4(cargo.textTo, cargo.voice)')),
 
-      // email: the address given, else asked (the verified email offered)
+      // email: the address given, else asked, offering the email on file
       set('sc_to', 'sc_to', "sc_medium === 'email' && sc_email && validateEmail(sc_email) ? sc_email : ''"),
       when('sc_email_clear', "sc_medium === 'email' && !sc_to", effect('sc_email_clear_set', "cargo.email = ''")),
+      set('sc_email_q', 'sc_email_q', "!sc_on_file ? 'What email address should I send it to?' : \"I'll email it to \" + emailSaid(sc_on_file, cargo.voice) + (sc_account_email ? ', the email on your account' : '') + (cargo.voice ? '. Press 1 or say OK to send it, or say a different email address.' : '. Type OK to send it, or type a different email address.')"),
+      set('sc_email_q_es', 'sc_email_q_es', "!sc_on_file ? '¿A qué correo electrónico se lo envío?' : 'Se lo enviaré a ' + emailSaid(sc_on_file, cargo.voice, true) + (sc_account_email ? ', el correo de su cuenta' : '') + (cargo.voice ? '. Presione 1 o diga OK para enviarlo, o diga otro correo electrónico.' : '. Escriba OK para enviarlo, o escriba otro correo electrónico.')"),
       when('sc_ask_email', "sc_medium === 'email' && !sc_to", call('sc_ask_email_call', 'ask-email', {
-         question: 'What email address should I send it to?',
-         question_es: '¿A qué correo electrónico se lo envío?',
-         on_file: '{{cargo.otp_email}}',
+         question: '{{sc_email_q}}',
+         question_es: '{{sc_email_q_es}}',
+         on_file: '{{sc_on_file}}',
       })),
+      when('sc_email_heard', "sc_medium === 'email' && !sc_to", set('sc_email_read_back', 'sc_read_back', 'true')),
       when('sc_email_read', "sc_medium === 'email' && !sc_to", set('sc_email_pick', 'sc_to', "cargo.email && validateEmail(String(cargo.email)) ? String(cargo.email) : ''")),
-      when('sc_email_none_end', "sc_medium === 'email' && !sc_to", end('sc_email_none_done')),
+      when('sc_email_none', "sc_medium === 'email' && !sc_to", say('sc_email_none_say', "Sorry, I couldn't read that email address, so I didn't send it." + ANYTHING_ELSE, 'Lo siento, no pude entender ese correo electrónico, así que no lo envié.' + ANYTHING_ELSE_ES)),
+      when('sc_email_none_end', "sc_medium === 'email' && !sc_to", end('sc_email_none_done', { outcome: 'unresolved', reason: 'no_email' })),
 
-      // a target that is not the caller's own (their phone, the verified cell, the email on file): read back, with the item's
-      // warning when it has one (the web link, the whole conversation, a registered document's disclaimer), sent only on YES
-      set('sc_trusted', 'sc_trusted', "(sc_medium === 'email' ? sc_to.toLowerCase() === String(cargo.otp_email || '').trim().toLowerCase() : [cargo.callerId, cargo.otp_cell_number].map(function (n) { return String(n || '').replace(/\\D/g, '').slice(-10); }).filter(function (n) { return n.length === 10; }).indexOf(String(cargo.textTo || '').replace(/\\D/g, '').slice(-10)) >= 0)"),
-      when('sc_warning', '!sc_trusted', set('sc_warning_set', 'sc_warning', "sc_item.kind === 'web_link' ? 'This link opens our conversation, including any account details, for whoever has it. ' : sc_item.kind === 'conversation' ? 'This is our whole conversation, including any account details. ' : sc_item.disclaimer ? String(sc_item.disclaimer) + ' ' : ''")),
-      when('sc_warning_es', '!sc_trusted', set('sc_warning_es_set', 'sc_warning_es', "sc_item.kind === 'web_link' ? 'Este enlace abre nuestra conversación, incluidos los datos de su cuenta, para quien lo tenga. ' : sc_item.kind === 'conversation' ? 'Es toda nuestra conversación, incluidos los datos de su cuenta. ' : sc_item.disclaimer ? String(sc_item.disclaimer_es || sc_item.disclaimer) + ' ' : ''")),
-      when('sc_target', '!sc_trusted', set('sc_target_set', 'sc_target', "sc_medium === 'email' ? sc_to : String(cargo.textTo || '').replace(/\\D/g, '').slice(-10).replace(/^(\\d{3})(\\d{3})(\\d{4})$/, '($1) $2-$3')")),
-      when('sc_confirm_q', '!sc_trusted', set('sc_confirm_q_set', 'sc_confirm_q', "sc_warning + 'Should I send it to ' + sc_target + '? ' + yesNoKeys('en', cargo)")),
-      when('sc_confirm_q_es', '!sc_trusted', set('sc_confirm_q_es_set', 'sc_confirm_q_es', "sc_warning_es + '¿Se lo envío a ' + sc_target + '? ' + yesNoKeys('es', cargo)")),
-      when('sc_confirm', '!sc_trusted', call('sc_confirm_ask', 'ask-choice', {
+      // a target that is not the caller's own (their phone, the verified cell, the email on file): sent only on YES. An address
+      // ask-email just read back has had its YES: only an item with a warning (the web link, the whole conversation, a registered
+      // document's disclaimer) is asked about again, saying why
+      set('sc_warning', 'sc_warning', "sc_item.kind === 'web_link' ? 'This link opens our conversation, including any account details, for whoever has it. ' : sc_item.kind === 'conversation' ? 'This is our whole conversation, including any account details. ' : sc_item.disclaimer ? String(sc_item.disclaimer) + ' ' : ''"),
+      set('sc_warning_es', 'sc_warning_es', "sc_item.kind === 'web_link' ? 'Este enlace abre nuestra conversación, incluidos los datos de su cuenta, para quien lo tenga. ' : sc_item.kind === 'conversation' ? 'Es toda nuestra conversación, incluidos los datos de su cuenta. ' : sc_item.disclaimer ? String(sc_item.disclaimer_es || sc_item.disclaimer) + ' ' : ''"),
+      set('sc_ask', 'sc_ask', "!(sc_medium === 'email' ? !!sc_on_file && [sc_on_file, cargo.otp_email].some(function (e) { return String(e || '').trim().toLowerCase() === sc_to.toLowerCase(); }) : [cargo.callerId, cargo.otp_cell_number].map(function (n) { return String(n || '').replace(/\\D/g, '').slice(-10); }).filter(function (n) { return n.length === 10; }).indexOf(String(cargo.textTo || '').replace(/\\D/g, '').slice(-10)) >= 0) && (!sc_read_back || !!sc_warning)"),
+      when('sc_target', 'sc_ask', set('sc_target_set', 'sc_target', "sc_medium === 'email' ? sc_to : String(cargo.textTo || '').replace(/\\D/g, '').slice(-10).replace(/^(\\d{3})(\\d{3})(\\d{4})$/, '($1) $2-$3')")),
+      when('sc_confirm_q', 'sc_ask', set('sc_confirm_q_set', 'sc_confirm_q', "sc_warning + (sc_read_back ? (sc_account_email ? 'The address you gave is not the email on your account. ' : '') + 'Are you sure you want it sent there? ' : 'Should I send it to ' + sc_target + '? ') + yesNoKeys('en', cargo)")),
+      when('sc_confirm_q_es', 'sc_ask', set('sc_confirm_q_es_set', 'sc_confirm_q_es', "sc_warning_es + (sc_read_back ? (sc_account_email ? 'La dirección que me dio no es el correo de su cuenta. ' : '') + '¿Seguro que quiere que se lo envíe ahí? ' : '¿Se lo envío a ' + sc_target + '? ') + yesNoKeys('es', cargo)")),
+      when('sc_confirm', 'sc_ask', call('sc_confirm_ask', 'ask-choice', {
          question: '{{sc_confirm_q}}',
          question_es: '{{sc_confirm_q_es}}',
          choices: [{ key: 'yes', phrases: ['1'] }, { key: 'no', phrases: ['2'] }],
@@ -198,11 +211,11 @@ const sendCopy = defineWorker({
          answer_precheck: 'send-copy-destination-answer',
       })),
       // another email address or phone number: SendCopy again with it, so it is read back in its turn
-      when('sc_corrected', "!sc_trusted && (cargo.choice === 'email' || cargo.choice === 'text')", set('sc_corrected_set', 'sc_given', `cargo.choice === 'email' ? ${EMAIL_IN_JS}(cargo.choiceText) : readPhone(String(cargo.choiceText || ''))`)),
-      when('sc_corrected_medium', "!sc_trusted && (cargo.choice === 'email' || cargo.choice === 'text')", set('sc_corrected_medium_set', 'sc_medium', 'cargo.choice')),
-      when('sc_corrected_again', "!sc_trusted && !!sc_given && (sc_medium === 'email' || sc_medium === 'text') && (cargo.choice === 'email' || cargo.choice === 'text')", { id: 'sc_corrected_again_flow', type: 'FLOW', value: 'send-copy', callType: 'replace', parameters: { item: '{{sc_item.key}}', medium: '{{sc_medium}}', destination: '{{sc_given}}', no_closing: '{{no_closing}}' } }),
-      when('sc_confirm_no', "!sc_trusted && cargo.choice !== 'yes'", say('sc_confirm_no_say', "Okay, I didn't send it." + ANYTHING_ELSE, 'De acuerdo, no lo envié.' + ANYTHING_ELSE_ES)),
-      when('sc_confirm_no_end', "!sc_trusted && cargo.choice !== 'yes'", end('sc_confirm_no_done', { outcome: 'unresolved', reason: 'declined' })),
+      when('sc_corrected', "sc_ask && (cargo.choice === 'email' || cargo.choice === 'text')", set('sc_corrected_set', 'sc_given', `cargo.choice === 'email' ? ${EMAIL_IN_JS}(cargo.choiceText) : readPhone(String(cargo.choiceText || ''))`)),
+      when('sc_corrected_medium', "sc_ask && (cargo.choice === 'email' || cargo.choice === 'text')", set('sc_corrected_medium_set', 'sc_medium', 'cargo.choice')),
+      when('sc_corrected_again', "sc_ask && !!sc_given && (sc_medium === 'email' || sc_medium === 'text') && (cargo.choice === 'email' || cargo.choice === 'text')", { id: 'sc_corrected_again_flow', type: 'FLOW', value: 'send-copy', callType: 'replace', parameters: { item: '{{sc_item.key}}', medium: '{{sc_medium}}', destination: '{{sc_given}}', no_closing: '{{no_closing}}' } }),
+      when('sc_confirm_no', "sc_ask && cargo.choice !== 'yes'", say('sc_confirm_no_say', "Okay, I didn't send it." + ANYTHING_ELSE, 'De acuerdo, no lo envié.' + ANYTHING_ELSE_ES)),
+      when('sc_confirm_no_end', "sc_ask && cargo.choice !== 'yes'", end('sc_confirm_no_done', { outcome: 'unresolved', reason: 'declined' })),
 
       // send: a sender item runs its flow (it tells the caller); content goes as is
       set('sc_subject', 'sc_subject', "sc_item.kind === 'web_link' ? (language === 'es' ? 'Continúe nuestra conversación en la web' : 'Continue our conversation on the web') : language === 'es' ? 'Su copia de nuestra conversación' : sc_item.kind === 'conversation' ? 'Your copy of our conversation' : 'Your copy from our conversation'"),

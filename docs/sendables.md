@@ -75,3 +75,8 @@ conversation is emailed as `conversationCopy(cargo.chatTurns, language)` (subjec
 goes through the system workers (`text-destination` + `send-text`, `ask-email` + `send-email-message`) as is. A **sender
 flow** is called with `{medium, destination, args}` before any destination is asked, sets `cargo.copyHandled = true` and
 tells the caller every outcome; without that (no such flow), SendCopy says it could not send. There is no authentication gate in SendCopy: a sender flow gates its own document.
+
+**The email on file.** Once the customer is verified (`cargo.otpVerified`), SendCopy offers `cargo.accountEmail`, which the
+tenant's flows set from the verified account (and clear with it), else the address the verification code went to. An address
+the caller gives instead is read back once and sent on that YES. Only an item with a warning (the web link, the whole
+conversation, a `disclaimer`) is asked about again, saying why.

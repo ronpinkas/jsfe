@@ -52,7 +52,7 @@ await check('nothing named, on a call with a line that texts: the link is texted
 });
 
 await check('nothing named, no line to text from: the link is emailed to the email on file', async () => {
-   const r = await run({voice: true, otp_email: 'ana@example.com'}, {});
+   const r = await run({voice: true, otpVerified: true, otp_email: 'ana@example.com'}, {});
    assert.deepEqual(sent, [{medium: 'email', to: 'ana@example.com', message: `Continue our conversation on the web: ${LINK}`}], JSON.stringify(sent));
    assert.match(r, /^Done\. I emailed it to ana@example\.com\./);
 });
@@ -88,7 +88,7 @@ await check('the caller\'s own phone, the verified cell and the email on file ar
    assert.deepEqual(sent.map((x) => x.to), ['3105551234']);
    await run({...CALLER, otp_cell_number: '8185550199'}, {destination: '818 555 0199'});
    assert.deepEqual(sent.map((x) => x.to), ['8185550199']);
-   await run({...CALLER, otp_email: 'Ana@Example.com'}, {medium: 'email', destination: 'ana@example.com'});
+   await run({...CALLER, otpVerified: true, otp_email: 'Ana@Example.com'}, {medium: 'email', destination: 'ana@example.com'});
    assert.deepEqual(sent.map((x) => [x.medium, x.to]), [['email', 'ana@example.com']]);
 });
 
@@ -112,6 +112,50 @@ await check('every item to someone else is read back: a reply plainly, the conve
    ({r} = await ask({item: 'reply-2', medium: 'text'}));
    assert.deepEqual(sent.map((x) => x.to), ['3105551234'], 'the caller\'s own phone: no question');
    assert.match(r, /^Done\./);
+});
+
+// Prod 2026-12-03 09:50-09:55 CAcbde5754: a verified caller gave an address five times, said YES to it and was asked again; the
+// email on their account was never offered.
+await check('the email on file is offered to a verified customer, an address read back is sent on that one YES', async () => {
+   const TURNS = [{n: 1, role: 'user', text: 'a charge'}, {n: 2, role: 'assistant', text: 'Your case number is VA-1.'}];
+   const VERIFIED = {...CALLER, chatTurns: TURNS, otpVerified: true, accountEmail: 'kim@example.com', otp_cell_number: '3105551234'};
+   const go = async (cargo, args, ...says) => {
+      sent.length = 0;
+      let {engine, session} = await engineFor(cargo);
+      session = await engine.updateActivity({role: 'user', content: 'email it', start: {flow: 'SendCopy', arguments: args}}, session);
+      const replies = [String(session.response)];
+      for (const content of says) { session = await engine.updateActivity({role: 'user', content}, session); replies.push(String(session.response)); }
+      return replies;
+   };
+   const ARGS = {item: 'reply-2', medium: 'email'};
+   let r = await go(VERIFIED, ARGS, '1');
+   assert.equal(r[0], "I'll email it to k i m at e x a m p l e dot c o m, the email on your account. Press 1 or say OK to send it, or say a different email address.");
+   assert.deepEqual(sent.map((x) => x.to), ['kim@example.com']);
+   assert.match(r[1], /^Done\. I emailed it to kim@example\.com\./);
+   r = await go(VERIFIED, ARGS, 'bob at example dot com', '1');
+   assert.match(r[1], /^I have b o b at e x a m p l e dot c o m\. Is that right\?/);
+   assert.deepEqual(sent.map((x) => x.to), ['bob@example.com'], 'one YES sends it');
+   assert.match(r[2], /^Done\./);
+   await go(VERIFIED, {...ARGS, destination: 'Kim@Example.com'});
+   assert.equal(sent.length, 1, 'the email on file named in the request: no question');
+   r = await go(VERIFIED, {item: 'conversation', medium: 'email'}, 'bob at example dot com', '1');
+   assert.match(r[2], /^This is our whole conversation, including any account details\. The address you gave is not the email on your account\. Are you sure you want it sent there\? Press 1/);
+   assert.deepEqual(sent, [], 'a warning is asked about, saying why');
+   // no email on the account: asked plainly, still one YES
+   r = await go({...VERIFIED, accountEmail: ''}, ARGS, 'bob at example dot com', 'yes');
+   assert.match(r[0], /^What email address should I send it to\?/);
+   assert.deepEqual(sent.map((x) => x.to), ['bob@example.com']);
+   // the code went to an email and the tenant sets no account email: that address, not called the account's
+   r = await go({...VERIFIED, accountEmail: undefined, otp_cell_number: '', otp_email: 'ana@example.com'}, ARGS);
+   assert.match(r[0], /^I'll email it to a n a at e x a m p l e dot c o m\. Press 1/);
+   // not verified: no address on file is said or used
+   r = await go({...VERIFIED, otpVerified: false, otp_email: 'kim@example.com'}, ARGS, 'ok');
+   assert.match(r[0], /^What email address should I send it to\?/);
+   assert.deepEqual(sent, []);
+   // giving up is said (prod: "Flow completed.")
+   r = await go({...VERIFIED, accountEmail: ''}, ARGS, 'bob at example dot com', 'no', 'K.', 'K.', 'K.');
+   assert.ok(r.every((x) => !/Flow completed/.test(x)), JSON.stringify(r));
+   assert.ok(r.some((x) => /^Sorry, I couldn't read that email address, so I didn't send it\./.test(x)), JSON.stringify(r));
 });
 
 await check('registerSendable takes a disclaimer on a content entry only', () => {
