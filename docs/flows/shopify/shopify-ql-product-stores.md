@@ -1,7 +1,7 @@
 # ShopifyQLProductStores
 
 <!-- generated:start -->
-**ShopifyQLProductStores** · `shopify-ql-product-stores` · version 3.0.0 · worker (called by other flows) · form + steps · isolated scope
+**ShopifyQLProductStores** · `shopify-ql-product-stores` · version 3.0.1 · worker (called by other flows) · form + steps · isolated scope
 
 > Collect the listed product and nearby city/state/ZIP, then retrieve live store inventory for its variant.
 

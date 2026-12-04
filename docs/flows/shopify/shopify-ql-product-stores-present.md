@@ -1,12 +1,13 @@
 # ShopifyQLProductStoresPresent
 
 <!-- generated:start -->
-**ShopifyQLProductStoresPresent** · `shopify-ql-product-stores-present` · version 3.0.0 · worker (called by other flows) · steps · isolated scope
+**ShopifyQLProductStoresPresent** · `shopify-ql-product-stores-present` · version 3.1.0 · worker (called by other flows) · steps · isolated scope
 
 > Present live store inventory without fabricating locations, quantities or geocoding success.
 
 - **Parameters:** 
   - `result`: Store result
+  - `variant`: The checked product option's variant id
 - **Calls:** no other flow
 - **Tools:** none
 - **Called by:** [shopify-ql-product-stores](shopify-ql-product-stores.md), [shopify-ql-product-location-retry](shopify-ql-product-location-retry.md)
@@ -16,7 +17,7 @@
 ```mermaid
 flowchart TD
    START(("start"))
-   n0["set locator, result"]
+   n0["set online, locator, result"]
    START --> n0
    c1{"case"}
    n0 --> c1

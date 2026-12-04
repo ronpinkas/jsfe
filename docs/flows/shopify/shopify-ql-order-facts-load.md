@@ -1,7 +1,7 @@
 # ShopifyQLOrderFactsLoad
 
 <!-- generated:start -->
-**ShopifyQLOrderFactsLoad** · `shopify-ql-order-facts-load` · version 3.0.0 · worker (called by other flows) · steps · isolated scope
+**ShopifyQLOrderFactsLoad** · `shopify-ql-order-facts-load` · version 3.0.1 · worker (called by other flows) · steps · isolated scope
 
 > Project localized focused-order facts from the verified Shopify detail and available carrier evidence.
 

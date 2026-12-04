@@ -1,7 +1,7 @@
 # ShopifyQLProductLocationRetry
 
 <!-- generated:start -->
-**ShopifyQLProductLocationRetry** · `shopify-ql-product-location-retry` · version 3.0.0 · worker (called by other flows) · form + steps · isolated scope
+**ShopifyQLProductLocationRetry** · `shopify-ql-product-location-retry` · version 3.0.1 · worker (called by other flows) · form + steps · isolated scope
 
 > Ask once for a corrected city or ZIP after a geocoding miss.
 
