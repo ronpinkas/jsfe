@@ -133,7 +133,7 @@ flowchart TD
    n37 --> c38
    b39(["reboot → verification-failed"])
    class b39 endstep
-   c38 -- "no_code_given && cargo.otpWordMisses #gt;= 3" --> b39
+   c38 -- "no_code_given && cargo.otpWordMisses #gt;= 6" --> b39
    c40{"case"}
    c38 -- "else" --> c40
    b41["say: Understood. First we need to finish verifying your identity…"]

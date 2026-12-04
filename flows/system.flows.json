@@ -3171,7 +3171,7 @@
         "id": "otp_word_cap",
         "type": "CASE",
         "branches": {
-          "condition: no_code_given && cargo.otpWordMisses >= 3": {
+          "condition: no_code_given && cargo.otpWordMisses >= 6": {
             "id": "otp_word_end",
             "type": "FLOW",
             "value": "verification-failed",
