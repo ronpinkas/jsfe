@@ -405,7 +405,8 @@ const validateCode=worker('validate-otp-code','ValidateOtpCode','Validate a chal
       "condition: !no_code_given && otp_reply && otp_reply.key === '__agent'":call('otp_ranked_agent','live-agent-requested',undefined,'reboot'),
       default:effect('otp_reply_route_none','true')}),
    effect('otp_word_count','(cargo.otpWordMisses=Number(cargo.otpWordMisses || 0)+(no_code_given?1:0),true)'),
-   when('otp_word_cap','no_code_given && cargo.otpWordMisses >= 3',verificationEnd('otp_word_end')),
+   // Words alone end it at the sixth reply (owner 2026-12-04): at the third, callers still getting or saying the code lost it.
+   when('otp_word_cap','no_code_given && cargo.otpWordMisses >= 6',verificationEnd('otp_word_end')),
    // a reason for the call authentication serves is acknowledged: verification comes first
    when('otp_usecase_ack',"no_code_given && otp_reply && String(otp_reply.key || '').indexOf('usecase:') === 0",say('otp_usecase_explain','Understood. First we need to finish verifying your identity. I sent you a message with a six-digit code in it. Read those six digits back to me. You can also {{cargo.verb}} EXIT to cancel.',"Entendido. Primero necesitamos completar la verificación de su identidad. Le envié un mensaje con un código de seis dígitos. Dígame esos seis dígitos. También puede {{cargo.voice ? 'decir' : 'escribir'}} SALIR para cancelar.")),
    when('otp_explanation',"no_code_given && !(no_code_given && otp_reply && String(otp_reply.key || '').indexOf('usecase:') === 0)",say('otp_explain','Let me explain. I sent you a message with a six-digit code in it. Read those six digits back to me. You can also {{cargo.verb}} EXIT to cancel.',"Le explico. Le envié un mensaje con un código de seis dígitos. Dígame esos seis dígitos. También puede {{cargo.voice ? 'decir' : 'escribir'}} SALIR para cancelar.")),

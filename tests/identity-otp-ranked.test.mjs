@@ -40,6 +40,11 @@ assert.match(r.s.response,/^Go ahead\. Read me the six digits when you have them
 r=await at('One moment, I am looking.','choice:has_code','Balance',{otpWordMisses:2,otpCodeHolds:3});
 assert.doesNotMatch(r.s.response,/Go ahead/,r.s.response);assert.equal(r.s.cargo.otpWordMisses,3);checks++;
 console.log('PASS having or getting the code is no word miss, within its own bound');
+// Words that are not a code end the verification at the sixth, not the third (owner 2026-12-04; prod 12-03 11:09: "Estoy diciendo" cancelled the code the caller read 11 seconds later).
+for(const misses of [2,4]){r=await at('Okay then','answers','Balance',{otpWordMisses:misses});assert.match(r.s.response,/Let me explain/,r.s.response);assert.equal(r.s.cargo.otpWordMisses,misses+1);checks++;}
+r=await at('Okay then','answers','Balance',{otpWordMisses:5});
+assert.match(r.s.response,/wasn't able to verify/,r.s.response);assert.doesNotMatch(r.s.response,/Let me explain/);checks++;
+console.log('PASS words alone end the verification at the sixth reply');
 // A digit or two inside a sentence is no attempt at a code (owner 2026-12-02; prod 12-01 "No tengo los 6 dígitos." heard "I was expecting a 6-digit code" and counted a miss).
 r=await at('No tengo los 6 dígitos.','choice:resend','Balance',{otpFormatMisses:2});
 assert.equal(r.s.cargo.testResends,1);assert.doesNotMatch(r.s.response,/expecting a 6-digit|Esperaba/);assert.equal(r.s.cargo.otpFormatMisses,2);checks++;
