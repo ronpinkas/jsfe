@@ -1,7 +1,7 @@
 # SendCopy
 
 <!-- generated:start -->
-**SendCopy** · `send-copy` · version 1.3.0 · **entry point** (intent detection can start it) · steps · isolated scope
+**SendCopy** · `send-copy` · version 1.4.0 · **entry point** (intent detection can start it) · steps · isolated scope
 
 > Asks to be sent something by text or email, whatever it is ('email me that', 'text me the case number', 'send me the receipt', 'can I have that emailed to me', 'send me a copy of this chat', 'mándame eso por mensaje', 'me lo puede mandar por correo'), or asks to continue this conversation on the web or another device ('can I continue this on my computer?', 'send me a link to continue on the web', '¿puedo seguir esto en mi computadora?'). Not: continuing the conversation by text (SwitchToText).
 
@@ -75,7 +75,7 @@ flowchart TD
    b21(["end (back to caller)"])
    class b21 endstep
    c20 -- "!sc_item" --> b21
-   n22["set sc_email, sc_phone, sc_medium"]
+   n22["set sc_email, sc_phone, sc_medium, sc_on_file, sc_account_email"]
    c20 -- "else" --> n22
    c23{"case"}
    n22 --> c23
@@ -85,7 +85,7 @@ flowchart TD
    b24 --> c25
    c23 -- "else" --> c25
    b26["set sc_email"]
-   c25 -- "sc_item.kind === 'web_link' && !sc_medium && validateEmail(String(car…" --> b26
+   c25 -- "sc_item.kind === 'web_link' && !sc_medium && !!sc_on_file" --> b26
    c27{"case"}
    b26 --> c27
    c25 -- "else" --> c27
@@ -202,188 +202,200 @@ flowchart TD
    c70{"case"}
    b69 --> c70
    c68 -- "else" --> c70
-   b71(["end (back to caller)"])
-   class b71 endstep
-   c70 -- "sc_other && sc_medium === 'email' && !sc_email" --> b71
-   n72["set sc_given"]
-   c70 -- "else" --> n72
-   c73{"case"}
-   n72 --> c73
-   b74["set assignment_side_effect"]
-   c73 -- "!!sc_item.sender" --> b74
-   c75{"case"}
-   b74 --> c75
-   c73 -- "else" --> c75
-   b76[["call #123;#123;sc_item.sender#125;#125;"]]
-   class b76 flowstep
-   c75 -- "!!sc_item.sender" --> b76
+   b71["set sc_read_back"]
+   c70 -- "sc_other && sc_medium === 'email'" --> b71
+   c72{"case"}
+   b71 --> c72
+   c70 -- "else" --> c72
+   b73["say: Sorry, I couldn't read that email address, so I didn't send…"]
+   c72 -- "sc_other && sc_medium === 'email' && !sc_email" --> b73
+   c74{"case"}
+   b73 --> c74
+   c72 -- "else" --> c74
+   b75(["end (back to caller)"])
+   class b75 endstep
+   c74 -- "sc_other && sc_medium === 'email' && !sc_email" --> b75
+   n76["set sc_given"]
+   c74 -- "else" --> n76
    c77{"case"}
-   b76 --> c77
-   c75 -- "else" --> c77
-   b78["say: Sorry, I couldn't send it.#123;#123;typeof no_closing !== 'undefine…"]
-   c77 -- "!!sc_item.sender && cargo.copyHandled !== true" --> b78
+   n76 --> c77
+   b78["set assignment_side_effect"]
+   c77 -- "!!sc_item.sender" --> b78
    c79{"case"}
    b78 --> c79
    c77 -- "else" --> c79
-   b80(["end (back to caller)"])
-   class b80 endstep
-   c79 -- "!!sc_item.sender && cargo.copyHandled !== true" --> b80
+   b80[["call #123;#123;sc_item.sender#125;#125;"]]
+   class b80 flowstep
+   c79 -- "!!sc_item.sender" --> b80
    c81{"case"}
+   b80 --> c81
    c79 -- "else" --> c81
-   b82(["end (back to caller)"])
-   class b82 endstep
-   c81 -- "!!sc_item.sender" --> b82
+   b82["say: Sorry, I couldn't send it.#123;#123;typeof no_closing !== 'undefine…"]
+   c81 -- "!!sc_item.sender && cargo.copyHandled !== true" --> b82
    c83{"case"}
+   b82 --> c83
    c81 -- "else" --> c83
-   b84["set assignment_side_effect"]
-   c83 -- "sc_medium === 'text'" --> b84
+   b84(["end (back to caller)"])
+   class b84 endstep
+   c83 -- "!!sc_item.sender && cargo.copyHandled !== true" --> b84
    c85{"case"}
-   b84 --> c85
    c83 -- "else" --> c85
-   b86[["call ask-choice What phone number should I text it to?"]]
-   class b86 flowstep
-   c85 -- "sc_medium === 'text' && !cargo.textTo" --> b86
+   b86(["end (back to caller)"])
+   class b86 endstep
+   c85 -- "!!sc_item.sender" --> b86
    c87{"case"}
-   b86 --> c87
    c85 -- "else" --> c87
    b88["set assignment_side_effect"]
-   c87 -- "sc_medium === 'text' && !cargo.textTo" --> b88
+   c87 -- "sc_medium === 'text'" --> b88
    c89{"case"}
    b88 --> c89
    c87 -- "else" --> c89
-   b90["say: Sorry, I couldn't read that phone number.#123;#123;typeof no_closin…"]
+   b90[["call ask-choice What phone number should I text it to?"]]
+   class b90 flowstep
    c89 -- "sc_medium === 'text' && !cargo.textTo" --> b90
    c91{"case"}
    b90 --> c91
    c89 -- "else" --> c91
-   b92(["end (back to caller)"])
-   class b92 endstep
+   b92["set assignment_side_effect"]
    c91 -- "sc_medium === 'text' && !cargo.textTo" --> b92
    c93{"case"}
+   b92 --> c93
    c91 -- "else" --> c93
-   b94["set assignment_side_effect"]
-   c93 -- "sc_medium === 'text'" --> b94
-   n95["set sc_to"]
-   b94 --> n95
-   c93 -- "else" --> n95
-   c96{"case"}
-   n95 --> c96
-   b97["set assignment_side_effect"]
-   c96 -- "sc_medium === 'email' && !sc_to" --> b97
-   c98{"case"}
-   b97 --> c98
-   c96 -- "else" --> c98
-   b99[["call ask-email"]]
-   class b99 flowstep
-   c98 -- "sc_medium === 'email' && !sc_to" --> b99
+   b94["say: Sorry, I couldn't read that phone number.#123;#123;typeof no_closin…"]
+   c93 -- "sc_medium === 'text' && !cargo.textTo" --> b94
+   c95{"case"}
+   b94 --> c95
+   c93 -- "else" --> c95
+   b96(["end (back to caller)"])
+   class b96 endstep
+   c95 -- "sc_medium === 'text' && !cargo.textTo" --> b96
+   c97{"case"}
+   c95 -- "else" --> c97
+   b98["set assignment_side_effect"]
+   c97 -- "sc_medium === 'text'" --> b98
+   n99["set sc_to"]
+   b98 --> n99
+   c97 -- "else" --> n99
    c100{"case"}
-   b99 --> c100
-   c98 -- "else" --> c100
-   b101["set sc_to"]
+   n99 --> c100
+   b101["set assignment_side_effect"]
    c100 -- "sc_medium === 'email' && !sc_to" --> b101
-   c102{"case"}
-   b101 --> c102
-   c100 -- "else" --> c102
-   b103(["end (back to caller)"])
-   class b103 endstep
-   c102 -- "sc_medium === 'email' && !sc_to" --> b103
-   n104["set sc_trusted"]
-   c102 -- "else" --> n104
+   n102["set sc_email_q, sc_email_q_es"]
+   b101 --> n102
+   c100 -- "else" --> n102
+   c103{"case"}
+   n102 --> c103
+   b104[["call ask-email"]]
+   class b104 flowstep
+   c103 -- "sc_medium === 'email' && !sc_to" --> b104
    c105{"case"}
-   n104 --> c105
-   b106["set sc_warning"]
-   c105 -- "!sc_trusted" --> b106
+   b104 --> c105
+   c103 -- "else" --> c105
+   b106["set sc_read_back"]
+   c105 -- "sc_medium === 'email' && !sc_to" --> b106
    c107{"case"}
    b106 --> c107
    c105 -- "else" --> c107
-   b108["set sc_warning_es"]
-   c107 -- "!sc_trusted" --> b108
+   b108["set sc_to"]
+   c107 -- "sc_medium === 'email' && !sc_to" --> b108
    c109{"case"}
    b108 --> c109
    c107 -- "else" --> c109
-   b110["set sc_target"]
-   c109 -- "!sc_trusted" --> b110
+   b110["say: Sorry, I couldn't read that email address, so I didn't send…"]
+   c109 -- "sc_medium === 'email' && !sc_to" --> b110
    c111{"case"}
    b110 --> c111
    c109 -- "else" --> c111
-   b112["set sc_confirm_q"]
-   c111 -- "!sc_trusted" --> b112
-   c113{"case"}
-   b112 --> c113
-   c111 -- "else" --> c113
-   b114["set sc_confirm_q_es"]
-   c113 -- "!sc_trusted" --> b114
-   c115{"case"}
-   b114 --> c115
-   c113 -- "else" --> c115
-   b116[["call ask-choice sc_confirm_q"]]
-   class b116 flowstep
-   c115 -- "!sc_trusted" --> b116
-   c117{"case"}
-   b116 --> c117
-   c115 -- "else" --> c117
-   b118["set sc_given"]
-   c117 -- "!sc_trusted && (cargo.choice === 'email' #124;#124; cargo.choice === 'text')" --> b118
-   c119{"case"}
-   b118 --> c119
-   c117 -- "else" --> c119
-   b120["set sc_medium"]
-   c119 -- "!sc_trusted && (cargo.choice === 'email' #124;#124; cargo.choice === 'text')" --> b120
-   c121{"case"}
-   b120 --> c121
-   c119 -- "else" --> c121
-   b122(["replace → send-copy"])
-   class b122 endstep
-   c121 -- "!sc_trusted && !!sc_given && (sc_medium === 'email' #124;#124; sc_medium === …" --> b122
-   c123{"case"}
-   c121 -- "else" --> c123
-   b124["say: Okay, I didn't send it.#123;#123;typeof no_closing !== 'undefined' …"]
-   c123 -- "!sc_trusted && cargo.choice !== 'yes'" --> b124
-   c125{"case"}
-   b124 --> c125
-   c123 -- "else" --> c125
-   b126(["end (back to caller)"])
-   class b126 endstep
-   c125 -- "!sc_trusted && cargo.choice !== 'yes'" --> b126
-   n127["set sc_subject"]
-   c125 -- "else" --> n127
+   b112(["end (back to caller)"])
+   class b112 endstep
+   c111 -- "sc_medium === 'email' && !sc_to" --> b112
+   n113["set sc_warning, sc_warning_es, sc_ask"]
+   c111 -- "else" --> n113
+   c114{"case"}
+   n113 --> c114
+   b115["set sc_target"]
+   c114 -- "sc_ask" --> b115
+   c116{"case"}
+   b115 --> c116
+   c114 -- "else" --> c116
+   b117["set sc_confirm_q"]
+   c116 -- "sc_ask" --> b117
+   c118{"case"}
+   b117 --> c118
+   c116 -- "else" --> c118
+   b119["set sc_confirm_q_es"]
+   c118 -- "sc_ask" --> b119
+   c120{"case"}
+   b119 --> c120
+   c118 -- "else" --> c120
+   b121[["call ask-choice sc_confirm_q"]]
+   class b121 flowstep
+   c120 -- "sc_ask" --> b121
+   c122{"case"}
+   b121 --> c122
+   c120 -- "else" --> c122
+   b123["set sc_given"]
+   c122 -- "sc_ask && (cargo.choice === 'email' #124;#124; cargo.choice === 'text')" --> b123
+   c124{"case"}
+   b123 --> c124
+   c122 -- "else" --> c124
+   b125["set sc_medium"]
+   c124 -- "sc_ask && (cargo.choice === 'email' #124;#124; cargo.choice === 'text')" --> b125
+   c126{"case"}
+   b125 --> c126
+   c124 -- "else" --> c126
+   b127(["replace → send-copy"])
+   class b127 endstep
+   c126 -- "sc_ask && !!sc_given && (sc_medium === 'email' #124;#124; sc_medium === 'text…" --> b127
    c128{"case"}
-   n127 --> c128
-   b129[["call send-text"]]
-   class b129 flowstep
-   c128 -- "sc_medium === 'text'" --> b129
+   c126 -- "else" --> c128
+   b129["say: Okay, I didn't send it.#123;#123;typeof no_closing !== 'undefined' …"]
+   c128 -- "sc_ask && cargo.choice !== 'yes'" --> b129
    c130{"case"}
    b129 --> c130
    c128 -- "else" --> c130
-   b131[["call send-email-message"]]
-   class b131 flowstep
-   c130 -- "sc_medium === 'email'" --> b131
-   n132["set sc_sent"]
-   b131 --> n132
+   b131(["end (back to caller)"])
+   class b131 endstep
+   c130 -- "sc_ask && cargo.choice !== 'yes'" --> b131
+   n132["set sc_subject"]
    c130 -- "else" --> n132
    c133{"case"}
    n132 --> c133
-   b134["say: Done. I texted it to the number ending in #123;#123;cargo.textTo4#125;#125;…"]
-   c133 -- "sc_sent && sc_medium === 'text'" --> b134
+   b134[["call send-text"]]
+   class b134 flowstep
+   c133 -- "sc_medium === 'text'" --> b134
    c135{"case"}
    b134 --> c135
    c133 -- "else" --> c135
-   b136["say: Done. I emailed it to #123;#123;sc_to#125;#125;.#123;#123;typeof no_closing !== 'un…"]
-   c135 -- "sc_sent && sc_medium === 'email'" --> b136
-   c137{"case"}
-   b136 --> c137
-   c135 -- "else" --> c137
-   b138["say: Sorry, I couldn't send it.#123;#123;typeof no_closing !== 'undefine…"]
-   c137 -- "!sc_sent" --> b138
-   c139{"case"}
-   b138 --> c139
-   c137 -- "else" --> c139
-   b140(["end (back to caller)"])
-   class b140 endstep
-   c139 -- "!sc_sent" --> b140
+   b136[["call send-email-message"]]
+   class b136 flowstep
+   c135 -- "sc_medium === 'email'" --> b136
+   n137["set sc_sent"]
+   b136 --> n137
+   c135 -- "else" --> n137
+   c138{"case"}
+   n137 --> c138
+   b139["say: Done. I texted it to the number ending in #123;#123;cargo.textTo4#125;#125;…"]
+   c138 -- "sc_sent && sc_medium === 'text'" --> b139
+   c140{"case"}
+   b139 --> c140
+   c138 -- "else" --> c140
+   b141["say: Done. I emailed it to #123;#123;sc_to#125;#125;.#123;#123;typeof no_closing !== 'un…"]
+   c140 -- "sc_sent && sc_medium === 'email'" --> b141
+   c142{"case"}
+   b141 --> c142
+   c140 -- "else" --> c142
+   b143["say: Sorry, I couldn't send it.#123;#123;typeof no_closing !== 'undefine…"]
+   c142 -- "!sc_sent" --> b143
+   c144{"case"}
+   b143 --> c144
+   c142 -- "else" --> c144
+   b145(["end (back to caller)"])
+   class b145 endstep
+   c144 -- "!sc_sent" --> b145
    DONE(["end (back to caller)"])
    class DONE endstep
-   c139 -- "else" --> DONE
+   c144 -- "else" --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

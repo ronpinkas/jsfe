@@ -18921,7 +18921,7 @@
   },
   {
     "scope": "isolated",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "id": "send-copy",
     "name": "SendCopy",
     "primary": true,
@@ -19058,9 +19058,29 @@
         "type": "string",
         "value": ""
       },
-      "sc_trusted": {
+      "sc_on_file": {
+        "type": "string",
+        "value": ""
+      },
+      "sc_account_email": {
         "type": "boolean",
-        "value": true
+        "value": false
+      },
+      "sc_email_q": {
+        "type": "string",
+        "value": ""
+      },
+      "sc_email_q_es": {
+        "type": "string",
+        "value": ""
+      },
+      "sc_read_back": {
+        "type": "boolean",
+        "value": false
+      },
+      "sc_ask": {
+        "type": "boolean",
+        "value": false
       },
       "sc_warning": {
         "type": "string",
@@ -19357,6 +19377,18 @@
         "value": "typeof medium === 'string' && (medium === 'text' || medium === 'email') ? medium : sc_email ? 'email' : sc_phone ? 'text' : ''"
       },
       {
+        "id": "sc_on_file",
+        "type": "SET",
+        "variable": "sc_on_file",
+        "value": "cargo.otpVerified === true ? [cargo.accountEmail, cargo.otp_email].map(function (e) { return String(e || '').trim(); }).find(function (e) { return validateEmail(e); }) || '' : ''"
+      },
+      {
+        "id": "sc_account_email",
+        "type": "SET",
+        "variable": "sc_account_email",
+        "value": "!!sc_on_file && sc_on_file === String(cargo.accountEmail || '').trim()"
+      },
+      {
         "id": "sc_link_text",
         "type": "CASE",
         "branches": {
@@ -19378,11 +19410,11 @@
         "id": "sc_link_email",
         "type": "CASE",
         "branches": {
-          "condition: sc_item.kind === 'web_link' && !sc_medium && validateEmail(String(cargo.otp_email || ''))": {
+          "condition: sc_item.kind === 'web_link' && !sc_medium && !!sc_on_file": {
             "id": "sc_link_email_set",
             "type": "SET",
             "variable": "sc_email",
-            "value": "String(cargo.otp_email)"
+            "value": "sc_on_file"
           },
           "default": {
             "id": "sc_link_email_skip",
@@ -19862,12 +19894,50 @@
         }
       },
       {
+        "id": "sc_other_email_heard",
+        "type": "CASE",
+        "branches": {
+          "condition: sc_other && sc_medium === 'email'": {
+            "id": "sc_other_email_read_back",
+            "type": "SET",
+            "variable": "sc_read_back",
+            "value": "true"
+          },
+          "default": {
+            "id": "sc_other_email_heard_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sc_other_email_bad",
+        "type": "CASE",
+        "branches": {
+          "condition: sc_other && sc_medium === 'email' && !sc_email": {
+            "id": "sc_other_email_bad_say",
+            "type": "SAY",
+            "value": "Sorry, I couldn't read that email address, so I didn't send it.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "Lo siento, no pude entender ese correo electrónico, así que no lo envié.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
+          },
+          "default": {
+            "id": "sc_other_email_bad_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "sc_other_email_end",
         "type": "CASE",
         "branches": {
           "condition: sc_other && sc_medium === 'email' && !sc_email": {
             "id": "sc_other_email_done",
-            "type": "END"
+            "type": "END",
+            "outcome": "unresolved",
+            "reason": "no_email"
           },
           "default": {
             "id": "sc_other_email_end_skip",
@@ -20120,6 +20190,18 @@
         }
       },
       {
+        "id": "sc_email_q",
+        "type": "SET",
+        "variable": "sc_email_q",
+        "value": "!sc_on_file ? 'What email address should I send it to?' : \"I'll email it to \" + emailSaid(sc_on_file, cargo.voice) + (sc_account_email ? ', the email on your account' : '') + (cargo.voice ? '. Press 1 or say OK to send it, or say a different email address.' : '. Type OK to send it, or type a different email address.')"
+      },
+      {
+        "id": "sc_email_q_es",
+        "type": "SET",
+        "variable": "sc_email_q_es",
+        "value": "!sc_on_file ? '¿A qué correo electrónico se lo envío?' : 'Se lo enviaré a ' + emailSaid(sc_on_file, cargo.voice, true) + (sc_account_email ? ', el correo de su cuenta' : '') + (cargo.voice ? '. Presione 1 o diga OK para enviarlo, o diga otro correo electrónico.' : '. Escriba OK para enviarlo, o escriba otro correo electrónico.')"
+      },
+      {
         "id": "sc_ask_email",
         "type": "CASE",
         "branches": {
@@ -20129,13 +20211,31 @@
             "value": "ask-email",
             "callType": "call",
             "parameters": {
-              "question": "What email address should I send it to?",
-              "question_es": "¿A qué correo electrónico se lo envío?",
-              "on_file": "{{cargo.otp_email}}"
+              "question": "{{sc_email_q}}",
+              "question_es": "{{sc_email_q_es}}",
+              "on_file": "{{sc_on_file}}"
             }
           },
           "default": {
             "id": "sc_ask_email_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sc_email_heard",
+        "type": "CASE",
+        "branches": {
+          "condition: sc_medium === 'email' && !sc_to": {
+            "id": "sc_email_read_back",
+            "type": "SET",
+            "variable": "sc_read_back",
+            "value": "true"
+          },
+          "default": {
+            "id": "sc_email_heard_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"
@@ -20161,12 +20261,32 @@
         }
       },
       {
+        "id": "sc_email_none",
+        "type": "CASE",
+        "branches": {
+          "condition: sc_medium === 'email' && !sc_to": {
+            "id": "sc_email_none_say",
+            "type": "SAY",
+            "value": "Sorry, I couldn't read that email address, so I didn't send it.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "Lo siento, no pude entender ese correo electrónico, así que no lo envié.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
+          },
+          "default": {
+            "id": "sc_email_none_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "sc_email_none_end",
         "type": "CASE",
         "branches": {
           "condition: sc_medium === 'email' && !sc_to": {
             "id": "sc_email_none_done",
-            "type": "END"
+            "type": "END",
+            "outcome": "unresolved",
+            "reason": "no_email"
           },
           "default": {
             "id": "sc_email_none_end_skip",
@@ -20177,52 +20297,28 @@
         }
       },
       {
-        "id": "sc_trusted",
-        "type": "SET",
-        "variable": "sc_trusted",
-        "value": "(sc_medium === 'email' ? sc_to.toLowerCase() === String(cargo.otp_email || '').trim().toLowerCase() : [cargo.callerId, cargo.otp_cell_number].map(function (n) { return String(n || '').replace(/\\D/g, '').slice(-10); }).filter(function (n) { return n.length === 10; }).indexOf(String(cargo.textTo || '').replace(/\\D/g, '').slice(-10)) >= 0)"
-      },
-      {
         "id": "sc_warning",
-        "type": "CASE",
-        "branches": {
-          "condition: !sc_trusted": {
-            "id": "sc_warning_set",
-            "type": "SET",
-            "variable": "sc_warning",
-            "value": "sc_item.kind === 'web_link' ? 'This link opens our conversation, including any account details, for whoever has it. ' : sc_item.kind === 'conversation' ? 'This is our whole conversation, including any account details. ' : sc_item.disclaimer ? String(sc_item.disclaimer) + ' ' : ''"
-          },
-          "default": {
-            "id": "sc_warning_skip",
-            "type": "SET",
-            "variable": "noop",
-            "value": "true"
-          }
-        }
+        "type": "SET",
+        "variable": "sc_warning",
+        "value": "sc_item.kind === 'web_link' ? 'This link opens our conversation, including any account details, for whoever has it. ' : sc_item.kind === 'conversation' ? 'This is our whole conversation, including any account details. ' : sc_item.disclaimer ? String(sc_item.disclaimer) + ' ' : ''"
       },
       {
         "id": "sc_warning_es",
-        "type": "CASE",
-        "branches": {
-          "condition: !sc_trusted": {
-            "id": "sc_warning_es_set",
-            "type": "SET",
-            "variable": "sc_warning_es",
-            "value": "sc_item.kind === 'web_link' ? 'Este enlace abre nuestra conversación, incluidos los datos de su cuenta, para quien lo tenga. ' : sc_item.kind === 'conversation' ? 'Es toda nuestra conversación, incluidos los datos de su cuenta. ' : sc_item.disclaimer ? String(sc_item.disclaimer_es || sc_item.disclaimer) + ' ' : ''"
-          },
-          "default": {
-            "id": "sc_warning_es_skip",
-            "type": "SET",
-            "variable": "noop",
-            "value": "true"
-          }
-        }
+        "type": "SET",
+        "variable": "sc_warning_es",
+        "value": "sc_item.kind === 'web_link' ? 'Este enlace abre nuestra conversación, incluidos los datos de su cuenta, para quien lo tenga. ' : sc_item.kind === 'conversation' ? 'Es toda nuestra conversación, incluidos los datos de su cuenta. ' : sc_item.disclaimer ? String(sc_item.disclaimer_es || sc_item.disclaimer) + ' ' : ''"
+      },
+      {
+        "id": "sc_ask",
+        "type": "SET",
+        "variable": "sc_ask",
+        "value": "!(sc_medium === 'email' ? !!sc_on_file && [sc_on_file, cargo.otp_email].some(function (e) { return String(e || '').trim().toLowerCase() === sc_to.toLowerCase(); }) : [cargo.callerId, cargo.otp_cell_number].map(function (n) { return String(n || '').replace(/\\D/g, '').slice(-10); }).filter(function (n) { return n.length === 10; }).indexOf(String(cargo.textTo || '').replace(/\\D/g, '').slice(-10)) >= 0) && (!sc_read_back || !!sc_warning)"
       },
       {
         "id": "sc_target",
         "type": "CASE",
         "branches": {
-          "condition: !sc_trusted": {
+          "condition: sc_ask": {
             "id": "sc_target_set",
             "type": "SET",
             "variable": "sc_target",
@@ -20240,11 +20336,11 @@
         "id": "sc_confirm_q",
         "type": "CASE",
         "branches": {
-          "condition: !sc_trusted": {
+          "condition: sc_ask": {
             "id": "sc_confirm_q_set",
             "type": "SET",
             "variable": "sc_confirm_q",
-            "value": "sc_warning + 'Should I send it to ' + sc_target + '? ' + yesNoKeys('en', cargo)"
+            "value": "sc_warning + (sc_read_back ? (sc_account_email ? 'The address you gave is not the email on your account. ' : '') + 'Are you sure you want it sent there? ' : 'Should I send it to ' + sc_target + '? ') + yesNoKeys('en', cargo)"
           },
           "default": {
             "id": "sc_confirm_q_skip",
@@ -20258,11 +20354,11 @@
         "id": "sc_confirm_q_es",
         "type": "CASE",
         "branches": {
-          "condition: !sc_trusted": {
+          "condition: sc_ask": {
             "id": "sc_confirm_q_es_set",
             "type": "SET",
             "variable": "sc_confirm_q_es",
-            "value": "sc_warning_es + '¿Se lo envío a ' + sc_target + '? ' + yesNoKeys('es', cargo)"
+            "value": "sc_warning_es + (sc_read_back ? (sc_account_email ? 'La dirección que me dio no es el correo de su cuenta. ' : '') + '¿Seguro que quiere que se lo envíe ahí? ' : '¿Se lo envío a ' + sc_target + '? ') + yesNoKeys('es', cargo)"
           },
           "default": {
             "id": "sc_confirm_q_es_skip",
@@ -20276,7 +20372,7 @@
         "id": "sc_confirm",
         "type": "CASE",
         "branches": {
-          "condition: !sc_trusted": {
+          "condition: sc_ask": {
             "id": "sc_confirm_ask",
             "type": "FLOW",
             "value": "ask-choice",
@@ -20319,7 +20415,7 @@
         "id": "sc_corrected",
         "type": "CASE",
         "branches": {
-          "condition: !sc_trusted && (cargo.choice === 'email' || cargo.choice === 'text')": {
+          "condition: sc_ask && (cargo.choice === 'email' || cargo.choice === 'text')": {
             "id": "sc_corrected_set",
             "type": "SET",
             "variable": "sc_given",
@@ -20337,7 +20433,7 @@
         "id": "sc_corrected_medium",
         "type": "CASE",
         "branches": {
-          "condition: !sc_trusted && (cargo.choice === 'email' || cargo.choice === 'text')": {
+          "condition: sc_ask && (cargo.choice === 'email' || cargo.choice === 'text')": {
             "id": "sc_corrected_medium_set",
             "type": "SET",
             "variable": "sc_medium",
@@ -20355,7 +20451,7 @@
         "id": "sc_corrected_again",
         "type": "CASE",
         "branches": {
-          "condition: !sc_trusted && !!sc_given && (sc_medium === 'email' || sc_medium === 'text') && (cargo.choice === 'email' || cargo.choice === 'text')": {
+          "condition: sc_ask && !!sc_given && (sc_medium === 'email' || sc_medium === 'text') && (cargo.choice === 'email' || cargo.choice === 'text')": {
             "id": "sc_corrected_again_flow",
             "type": "FLOW",
             "value": "send-copy",
@@ -20380,7 +20476,7 @@
         "id": "sc_confirm_no",
         "type": "CASE",
         "branches": {
-          "condition: !sc_trusted && cargo.choice !== 'yes'": {
+          "condition: sc_ask && cargo.choice !== 'yes'": {
             "id": "sc_confirm_no_say",
             "type": "SAY",
             "value": "Okay, I didn't send it.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
@@ -20398,7 +20494,7 @@
         "id": "sc_confirm_no_end",
         "type": "CASE",
         "branches": {
-          "condition: !sc_trusted && cargo.choice !== 'yes'": {
+          "condition: sc_ask && cargo.choice !== 'yes'": {
             "id": "sc_confirm_no_done",
             "type": "END",
             "outcome": "unresolved",
