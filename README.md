@@ -543,6 +543,12 @@ const engine = new WorkflowEngine(logger, aiCallback, flows, tools,
   elsewhere, or the host's `cargo.verb`), and `yesNoKeys(lang, cargo, yes, no)` ("Press 1 or say YES, or press 2 or say
   NO." on a call): every yes/no question names 1 for YES and 2 for NO on a call. A FLOW call's parameters interpolate
   values, not expressions, so build such a question in a SET step and pass the variable.
+- Schedules and appointment times (`{timezone, hours: {mon: [{open, close}]}}`, the User Admin hours editor's shape):
+  `scheduleOpenNow(schedule, now)` (no hours = always open), `hoursPhrase(schedule, lang)` ("every day from 9 AM to 5 PM,
+  Pacific time"), `zipCovered(zips, zip)` ('913xx', '91301-91311', '91325'), `readWhen(text, {now, timezone})` (what a
+  customer said about when, in English or Spanish, as `{dates, from, to, at, later, any}`, or null), `openSlots({hours,
+  calendars, service, busy, preference, now, zip, calendar, count})` (up to `count` open times, earliest first, with
+  `label` / `label_es`; no business hours = nothing to book) and `slotToWords(slot, lang, today)`.
 - Checks: `validateDigits(input, min, max)` (digits only, length in range), `validatePhone(phone, acceptInternational)`
   (10 digits, or 11 with a leading 1; with `acceptInternational`, any 11 to 15), `validateEmail` (`x@y.z`, no spaces),
   `validateCardNumber` (12 to 19 digits passing Luhn), `validateExpiration(MM, YY)` (a real month, not expired, at most

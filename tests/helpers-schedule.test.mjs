@@ -1,0 +1,136 @@
+// jsfe/helpers schedule.js — schedules, service areas, reading a time preference, open times, a slot in words.
+//   node tests/helpers-schedule.test.mjs
+import assert from 'node:assert/strict';
+import { agentHoursText, hoursPhrase, scheduleOpenNow, zipCovered, readWhen, openSlots, slotToWords } from '../dist/helpers/schedule.js';
+import { STANDARD_FUNCTIONS } from '../dist/helpers/index.js';
+
+let checks = 0;
+const eq = (got, want, what) => { assert.deepEqual(got, want, what); checks++; };
+const r = (open, close) => [{ open, close }];
+const PT = 'America/Los_Angeles';
+
+// ---- hours as words, open now (moved from hy-rag-lambdas foundation/voice/agent-hours.js, same results) ----
+const collections = { timezone: PT, hours: { mon: r('09:00', '19:00'), tue: r('09:00', '19:00'), wed: r('09:00', '19:00'), thu: r('10:00', '19:00'), fri: r('10:00', '19:00'), sat: r('09:00', '15:00') } };
+eq(agentHoursText(collections, 'en'), 'Our agents are available Monday through Wednesday 9 AM to 7 PM, Thursday and Friday 10 AM to 7 PM, and Saturday 9 AM to 3 PM, Pacific time.', 'agent hours, English');
+eq(agentHoursText(collections, 'es'), 'Nuestros agentes están disponibles de lunes a miércoles de 9:00 a 19:00, jueves y viernes de 10:00 a 19:00, y sábado de 9:00 a 15:00, hora del Pacífico.', 'agent hours, Spanish');
+for (const s of [undefined, null, {}, { hours: {} }, { hours: { mon: [] } }, { hours: { mon: [{ open: '', close: '' }] } }]) {
+   eq(agentHoursText(s, 'en'), '', 'no hours: nothing to say');
+}
+eq(agentHoursText({ hours: { mon: [{ open: '9am', close: '5pm' }], tue: r('09:00', '17:00') } }, 'en'), 'Our agents are available Tuesday 9 AM to 5 PM.', 'malformed range skipped');
+const everyDay = { timezone: PT, hours: Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, r('09:00', '17:00')])) };
+eq(hoursPhrase(everyDay, 'en'), 'every day from 9 AM to 5 PM, Pacific time', 'department phrase, every day');
+eq(hoursPhrase(everyDay, 'es'), 'todos los días de 9:00 a 17:00, hora del Pacífico', 'department phrase, Spanish');
+eq(scheduleOpenNow(null), true, 'no schedule: open');
+eq(scheduleOpenNow(collections, new Date('2026-12-09T18:00:00Z')), true, 'Wednesday 10 AM PT: open');
+eq(scheduleOpenNow(collections, new Date('2026-12-09T03:30:00Z')), false, 'Tuesday 7:30 PM PT: closed at the close');
+eq(scheduleOpenNow(collections, new Date('2026-12-13T19:00:00Z')), false, 'Sunday: closed');
+eq(scheduleOpenNow(collections, new Date('2026-12-10T08:00:00Z')), false, 'Thursday midnight Pacific (08:00 UTC): closed');
+let told = '';
+eq(scheduleOpenNow({ timezone: 'Mars/Base', hours: { mon: r('09:00', '17:00') } }, new Date(), (tz) => { told = tz; }), true, 'unknown zone: open, and told');
+eq(told, 'Mars/Base', 'the zone named');
+
+// ---- service areas ----
+eq(zipCovered(['913xx'], '91325'), true, 'prefix');
+eq(zipCovered(['913xx'], '91425'), false, 'other prefix');
+eq(zipCovered(['91301-91311'], '91305'), true, 'range');
+eq(zipCovered(['91301-91311'], '91312'), false, 'past the range');
+eq(zipCovered(['90210'], '90210-1234'), true, 'zip+4 reads as its zip');
+eq(zipCovered([], '91325'), true, 'no list: everywhere');
+eq(zipCovered(['913xx'], ''), true, 'no zip: nothing to filter by');
+
+// ---- reading a time preference ----
+const NOW = '2026-12-09T18:00:00Z'; // Wednesday, December 9, 10 AM Pacific
+const when = (text) => readWhen(text, { now: NOW, timezone: PT });
+eq(when('Saturday morning'), { dates: ['2026-12-12'], from: '00:00', to: '12:00' }, 'Saturday morning');
+eq(when('el sábado por la mañana'), { dates: ['2026-12-12'], from: '00:00', to: '12:00' }, 'sábado por la mañana');
+eq(when('tomorrow afternoon'), { dates: ['2026-12-10'], from: '12:00', to: '17:00' }, 'tomorrow afternoon');
+eq(when('mañana por la tarde'), { dates: ['2026-12-10'], from: '12:00', to: '17:00' }, 'mañana por la tarde');
+eq(when('mañana por la mañana'), { dates: ['2026-12-10'], from: '00:00', to: '12:00' }, 'mañana por la mañana');
+eq(when('pasado mañana'), { dates: ['2026-12-11'] }, 'pasado mañana');
+eq(when('after 5 on weekdays').from, '17:00', 'after 5: afternoon by default');
+eq(when('after 5 on weekdays').dates.length, 43, 'weekdays across 60 days');
+eq(when('después de las 5 de la tarde'), { from: '17:00' }, 'después de las 5 de la tarde: one bound, not two');
+eq(when('before noon'), { to: '12:00' }, 'before noon');
+eq(when('between 9 and 1'), { from: '09:00', to: '13:00' }, 'between 9 and 1');
+eq(when('entre las 10 y las 2'), { from: '10:00', to: '14:00' }, 'entre las 10 y las 2');
+eq(when('Friday at 10'), { dates: ['2026-12-11'], at: '10:00' }, 'Friday at 10');
+eq(when('a las 3 de la tarde el jueves'), { dates: ['2026-12-10'], at: '15:00' }, 'a las 3 de la tarde el jueves');
+eq(when('at 7pm'), { at: '19:00' }, 'am/pm said');
+eq(when('9:30'), { at: '09:30' }, 'a clock time alone');
+eq(when('next Wednesday'), { dates: ['2026-12-16'] }, 'next Wednesday: not today');
+eq(when('Wednesday'), { dates: ['2026-12-09'] }, 'Wednesday said on a Wednesday: today');
+eq(when('next week'), { dates: ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'] }, 'next week');
+eq(when('this weekend'), { dates: ['2026-12-12', '2026-12-13'] }, 'this weekend');
+eq(when('el fin de semana'), { dates: ['2026-12-12', '2026-12-13'] }, 'el fin de semana');
+eq(when('December 18'), { dates: ['2026-12-18'] }, 'December 18');
+eq(when('the 18th'), { dates: ['2026-12-18'] }, 'the 18th');
+eq(when('18 de diciembre'), { dates: ['2026-12-18'] }, '18 de diciembre');
+eq(when('January 4'), { dates: ['2027-01-04'] }, 'a month past now is next year');
+eq(when('12/1'), { dates: ['2027-12-01'] }, 'a past date this year is next year');
+eq(when('the 3rd'), { dates: ['2027-01-03'] }, 'a day of the month already past: next month');
+eq(when('something later'), { later: true }, 'later');
+eq(when('más tarde'), { later: true }, 'más tarde');
+eq(when('any time'), { any: true }, 'any time');
+eq(when('lo antes posible'), { any: true }, 'lo antes posible');
+eq(when('Mondays'), { dates: ['2026-12-14', '2026-12-21', '2026-12-28', '2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25', '2027-02-01'] }, 'every Monday within 60 days (to Feb 6)');
+eq(when('I need my AC fixed'), null, 'nothing about time');
+eq(when('may I come in'), null, 'a month word without a day is not a date');
+eq(when(''), null, 'nothing');
+
+// ---- open times ----
+const hours = { timezone: PT, hours: { mon: r('08:00', '17:00'), tue: r('08:00', '17:00'), wed: r('08:00', '17:00'), thu: r('08:00', '17:00'), fri: r('08:00', '17:00'), sat: r('09:00', '13:00') } };
+const keys = (slots) => slots.map((s) => s.key);
+
+// A. professional services: exact times, customer picks, a busy calendar
+const doctors = [{ key: 'lee', name: 'Dr. Lee' }, { key: 'patel', name: 'Dr. Patel', schedule: { hours: { thu: r('12:00', '17:00') } } }];
+const visit = { length: 60, buffer: 10, time: 'exact', step: 15, avail: 'check', notice: 240, ahead: 60 };
+eq(keys(openSlots({ hours, calendars: doctors, service: visit, now: NOW, calendar: 'lee' })), ['2026-12-09T14:00@lee', '2026-12-09T14:15@lee', '2026-12-09T14:30@lee'], '4 h notice from 10 AM: 2 PM first');
+eq(keys(openSlots({ hours, calendars: doctors, service: visit, now: NOW, calendar: 'lee', busy: [{ calendar: 'lee', start: '2026-12-09T22:30:00Z', end: '2026-12-09T23:30:00Z' }] })),
+   ['2026-12-09T15:45@lee', '2026-12-09T16:00@lee', '2026-12-10T08:00@lee'], 'a 2:30-3:30 booking plus 10 min buffers: 3:45 and 4:00, then tomorrow');
+eq(keys(openSlots({ hours, calendars: doctors, service: visit, now: NOW, calendar: 'patel', preference: when('Thursday') })), ['2026-12-10T12:00@patel', '2026-12-10T12:15@patel', '2026-12-10T12:30@patel'], 'a calendar\'s own hours');
+eq(keys(openSlots({ hours, calendars: doctors, service: visit, now: NOW, preference: when('Thursday at 1') })), ['2026-12-10T13:00@lee'], 'an exact time: one slot, first calendar with room');
+eq(keys(openSlots({ hours, calendars: doctors, service: visit, now: NOW, calendar: 'lee', preference: { notBefore: '2026-12-11T08:00:00Z' } }))[0], '2026-12-11T08:00@lee', 'later: after the times offered');
+
+// B. on-site service: arrival windows, jobs per window, zip and skill
+const crews = [{ key: 'north', zips: ['913xx'], skills: ['HVAC'] }, { key: 'south', zips: ['914xx'], skills: ['HVAC', 'plumbing'] }];
+const ac = { length: 90, buffer: 30, time: 'window', windows: [{ open: '08:00', close: '12:00' }, { open: '12:00', close: '16:00' }], per: 2, avail: 'check', notice: 120, ahead: 14, skill: 'hvac' };
+const full = (day, from) => [0, 1].map(() => ({ calendar: 'north', start: `${day}T${from}:00Z`, end: `${day}T${from}:00Z` }));
+eq(keys(openSlots({ hours, calendars: crews, service: ac, now: NOW, zip: '91325' })), ['2026-12-09T12:00@north', '2026-12-10T08:00@north', '2026-12-10T12:00@north'], 'the morning window has started: the afternoon one first');
+eq(keys(openSlots({ hours, calendars: crews, service: ac, now: NOW, zip: '91325', busy: full('2026-12-09', '20') })), ['2026-12-10T08:00@north', '2026-12-10T12:00@north', '2026-12-11T08:00@north'], 'two jobs in the afternoon window: full');
+eq(keys(openSlots({ hours, calendars: crews, service: { ...ac, skill: 'plumbing' }, now: NOW, zip: '91325' })), [], 'no crew in the area has the skill');
+eq(keys(openSlots({ hours, calendars: crews, service: ac, now: NOW, zip: '90210' })), [], 'outside the service area');
+eq(keys(openSlots({ hours, calendars: crews, service: ac, now: NOW, zip: '91425', preference: when('Saturday morning') })), [], 'Saturday 9-1 holds no full 8-12 window');
+eq(openSlots({ hours, calendars: crews, service: ac, now: NOW, zip: '91325' })[1].label, 'tomorrow between 8 AM and 12 PM', 'a window as words');
+
+// C. home improvement estimate: accept the customer's time, office assigns later
+const estimators = [{ key: 'mike', zips: ['913xx'] }, { key: 'ana', zips: ['900xx', '902xx'] }];
+const estimate = { length: 90, time: 'exact', step: 60, avail: 'accept', notice: 1440, ahead: 21 };
+const sat10 = openSlots({ hours, calendars: estimators, service: estimate, now: NOW, zip: '91325', preference: when('Saturday morning'), busy: [{ calendar: 'mike', start: '2026-12-12T17:00:00Z', end: '2026-12-12T20:00:00Z' }] });
+eq(keys(sat10), ['2026-12-12T09:00@mike', '2026-12-12T10:00@mike', '2026-12-12T11:00@mike'], 'accept: bookings do not block; inside Saturday hours');
+eq(sat10[1].start, '2026-12-12T18:00:00.000Z', '10 AM Pacific in UTC');
+eq(keys(openSlots({ hours, calendars: estimators, service: estimate, now: NOW, zip: '91325', preference: when('tomorrow') })), ['2026-12-10T10:00@mike', '2026-12-10T11:00@mike', '2026-12-10T12:00@mike'], '24 h notice from 10 AM: tomorrow from 10 AM');
+eq(keys(openSlots({ hours, calendars: estimators, service: estimate, now: NOW, zip: '91325', preference: when('tomorrow after 3') })), ['2026-12-10T15:00@mike'], 'after 3, and 90 minutes must end by 5');
+eq(openSlots({ hours, service: estimate, now: NOW }).length, 3, 'no calendars: one unnamed calendar');
+eq(openSlots({ hours, service: estimate, now: NOW })[0].calendar, '', 'unnamed');
+eq(openSlots({ service: estimate, now: NOW }), [], 'no business hours: nothing to book');
+
+// daylight saving: Sunday 2027-03-14 springs forward; Monday 8 AM is 15:00Z, the Friday before is 16:00Z
+const dst = openSlots({ hours, service: { length: 60, time: 'exact', step: 60, avail: 'accept', ahead: 10 }, now: '2027-03-12T08:00:00Z', preference: { dates: ['2027-03-12', '2027-03-15'], at: '08:00' }, count: 5 });
+eq(dst.map((s) => s.start), ['2027-03-12T16:00:00.000Z', '2027-03-15T15:00:00.000Z'], '8 AM on both sides of the change');
+
+// ---- a slot in words ----
+const slot = { date: '2026-12-15', from: '09:15', to: '10:15' };
+eq(slotToWords(slot), 'Tuesday, December 15 at 9:15 AM', 'exact, English');
+eq(slotToWords(slot, 'es'), 'el martes 15 de diciembre a las 9:15', 'exact, Spanish');
+eq(slotToWords({ date: '2026-12-15', from: '13:00', to: '14:00' }, 'es'), 'el martes 15 de diciembre a las 13:00', 'las 13:00');
+eq(slotToWords({ date: '2026-12-15', from: '01:30', to: '02:30' }, 'es'), 'el martes 15 de diciembre a la 1:30', 'la 1:30');
+eq(slotToWords({ date: '2026-12-10', from: '08:00', to: '12:00', window: true }, 'en', '2026-12-09'), 'tomorrow between 8 AM and 12 PM', 'tomorrow, window');
+eq(slotToWords({ date: '2026-12-09', from: '12:00', to: '16:00', window: true }, 'es', '2026-12-09'), 'hoy entre las 12:00 y las 16:00', 'hoy, window');
+eq(slotToWords({ date: '2026-12-15', from: '08:00', to: '12:00', window: true }), 'Tuesday, December 15, between 8 AM and 12 PM', 'a date, window');
+eq(slotToWords(null), '', 'nothing');
+
+// the flow-callable ones are standard functions
+for (const name of ['hoursPhrase', 'scheduleOpenNow', 'zipCovered', 'readWhen', 'openSlots', 'slotToWords']) {
+   eq(typeof STANDARD_FUNCTIONS[name], 'function', `${name} is a standard function`);
+}
+console.log(`schedule: ${checks} checks passed`);
