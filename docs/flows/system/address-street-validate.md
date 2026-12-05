@@ -9,8 +9,9 @@
   - `form`: form
   - `value`: value
   - `values`: values
-- **Calls:** no other flow
-- **Tools:** `geocode-street`
+  - `reading`: reading
+- **Calls:** [address-check-declined](address-check-declined.md) (by name)
+- **Tools:** `geocode-street`, `validate-address`
 - **Called by:** [collect-geocoded-address](collect-geocoded-address.md) (validator)
 
 ### Steps
@@ -28,19 +29,41 @@ flowchart TD
    b3(["end (back to caller)"])
    class b3 endstep
    c2 -- "!/^\d#123;1,6#125;\s+(?:\d#123;1,3#125;\s+)?[A-Za-z\xC0-\xFF]/.test(String(value))" --> b3
-   n4["set components"]
+   n4["set components, held"]
    c2 -- "else" --> n4
-   n5[/"tool: geocode-street"/]
-   class n5 toolstep
-   n4 --> n5
-   n5f["set result"]
-   n5 -- "fails" --> n5f
-   n6["set location"]
-   n5 --> n6
-   n5f --> n6
+   c5{"case"}
+   n4 --> c5
+   b6[/"tool: geocode-street"/]
+   class b6 toolstep
+   c5 -- "!held" --> b6
+   b6f["set result"]
+   b6 -- "fails" --> b6f
+   c7{"case"}
+   b6 --> c7
+   b6f --> c7
+   c5 -- "else" --> c7
+   b8["set location"]
+   c7 -- "!held" --> b8
+   c9{"case"}
+   b8 --> c9
+   c7 -- "else" --> c9
+   n10["set line"]
+   c9 -- "!held" --> n10
+   c9 -- "else" --> n10
+   c11{"case"}
+   n10 --> c11
+   b12[/"tool: validate-address"/]
+   class b12 toolstep
+   c11 -- "!held" --> b12
+   b12f["set checked"]
+   b12 -- "fails" --> b12f
+   n13["set verdict"]
+   b12 --> n13
+   b12f --> n13
+   c11 -- "else" --> n13
    DONE(["end (back to caller)"])
    class DONE endstep
-   n6 --> DONE
+   n13 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

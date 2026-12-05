@@ -1,7 +1,7 @@
 # System flows
 
 <!-- generated:start -->
-79 flows (3 entry points), 14 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
+84 flows (3 entry points), 14 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
 
 ```mermaid
 flowchart LR
@@ -76,7 +76,7 @@ flowchart LR
 | [contact-caller-declined](contact-caller-declined.md) | steps | Repeat contact collection without offering caller ID. |
 | [contact-split-failed](contact-split-failed.md) | steps | Restart a split identifier after too many digits. |
 | [contact-not-on-file](contact-not-on-file.md) | steps | Re-collect a rejected account contact, then offer the common retry menu at the rejection limit. |
-| [collect-geocoded-address](collect-geocoded-address.md) | form + steps | Collect a mailing address in any order, project geocoder evidence, and read the complete address back for confirmation. |
+| [collect-geocoded-address](collect-geocoded-address.md) | form + steps | Collect a mailing address in any order, project geocoder evidence, check it with Google Address Validation, and read the complete address b… |
 | [address-zip-validate](address-zip-validate.md) | steps | Read city and state from geocoder evidence for the proposed ZIP; missing geocoder data requires an explicit city. |
 | [address-street-validate](address-street-validate.md) | steps | Validate a proposed street against its ZIP; retain unverified wording when geocoding is inconclusive. |
 | [address-zip-prompt](address-zip-prompt.md) | steps | Render the ZIP question from the owned address instance, naming the calling form's label. |
@@ -106,6 +106,11 @@ flowchart LR
 | [rank-choice-reply](rank-choice-reply.md) | steps | Worker: rank an answer no reader matched over a question's declared choices and return the pick as cargo.rankedChoice ('' when none). insis… |
 | [send-copy-destination-answer](send-copy-destination-answer.md) | steps | Worker: answer_key 'email' when the answer holds an email address, 'text' when it is a phone number, else nothing. |
 | [transfer-to-line](transfer-to-line.md) | steps | Worker: offer to connect the caller with the tenant's department `line` (a key of cargo.transferLines). On a call inside its hours YES sets… |
+| [address-street-accepted](address-street-accepted.md) | steps | After the street: the city Google named fills a missing city; otherwise the city is asked. |
+| [address-city-validate](address-city-validate.md) | steps | Match a city to the ZIP code's listed place names; any city when the ZIP code lists none. |
+| [address-unit-validate](address-unit-validate.md) | steps | Refuse a unit answer that is not a unit; check the address with its unit when Google checked the street. |
+| [address-form-validate](address-form-validate.md) | steps | The whole address: a card that left the unit blank on a building with units is asked it once. |
+| [address-check-declined](address-check-declined.md) | steps | NO to Google's version of the address: ask that part again once; the next answer is kept as given. |
 <!-- generated:end -->
 
 ## How to read these docs

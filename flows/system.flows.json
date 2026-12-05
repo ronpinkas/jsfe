@@ -2662,6 +2662,14 @@
         "type": "string",
         "value": ""
       },
+      "otp_last_six": {
+        "type": "string",
+        "value": ""
+      },
+      "otp_last_six_ok": {
+        "type": "boolean",
+        "value": false
+      },
       "contract": {
         "type": "object",
         "value": {
@@ -2790,10 +2798,56 @@
         "value": "''"
       },
       {
+        "id": "otp_last_six",
+        "type": "SET",
+        "variable": "otp_last_six",
+        "value": "/^\\d{7,8}$/.test(normalized_otp_code) ? normalized_otp_code.slice(-6) : ''"
+      },
+      {
+        "id": "otp_last_six_reset",
+        "type": "SET",
+        "variable": "otp_last_six_ok",
+        "value": "false"
+      },
+      {
+        "id": "otp_last_six_try",
+        "type": "CASE",
+        "branches": {
+          "condition: !!otp_last_six": {
+            "id": "otp_last_six_tool",
+            "type": "CALL-TOOL",
+            "tool": "validate-otp",
+            "variable": "otp_last_six_ok",
+            "args": {
+              "otp": "{{otp_last_six}}",
+              "container": "{{cargo}}"
+            },
+            "onFail": {
+              "id": "otp_last_six_failed",
+              "type": "SET",
+              "variable": "otp_last_six_ok",
+              "value": "false"
+            }
+          },
+          "default": {
+            "id": "otp_last_six_try_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "otp_last_six_code",
+        "type": "SET",
+        "variable": "normalized_otp_code",
+        "value": "otp_last_six_ok === true ? otp_last_six : normalized_otp_code"
+      },
+      {
         "id": "otp_tenant_code",
         "type": "CASE",
         "branches": {
-          "condition: cargo.authOptions && cargo.authOptions.code_validator && String(user_choice).replace(/\\D/g,'').length !== 6 && /[0-9]/.test(user_choice)": {
+          "condition: cargo.authOptions && cargo.authOptions.code_validator && String(user_choice).replace(/\\D/g,'').length !== 6 && /[0-9]/.test(user_choice) && otp_last_six_ok !== true": {
             "id": "otp_tenant_code_call",
             "type": "FLOW",
             "value": "{{cargo.authOptions.code_validator}}",
@@ -2859,6 +2913,12 @@
         "id": "otp_response",
         "type": "CASE",
         "branches": {
+          "condition: otp_last_six_ok === true": {
+            "id": "otp_last_six_verified",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          },
           "condition: normalized_otp_code.length === 6 && answer_key !== 'another_account' && answer_key !== 'code_notice'": {
             "id": "otp_check_tool",
             "type": "CALL-TOOL",
@@ -14128,8 +14188,8 @@
   {
     "id": "collect-geocoded-address",
     "name": "CollectGeocodedAddress",
-    "version": "1.1.0",
-    "description": "Collect a mailing address in any order, project geocoder evidence, and read the complete address back for confirmation.",
+    "version": "1.2.0",
+    "description": "Collect a mailing address in any order, project geocoder evidence, check it with Google Address Validation, and read the complete address back for confirmation.",
     "scope": "isolated",
     "metadata": {
       "formProtocol": 2
@@ -14271,8 +14331,12 @@
               "other_needs_letter": true
             },
             "choices_from": "city_choices",
+            "validator": "address-city-validate",
             "when": {
               "form.data.city_known": true
+            },
+            "required_when": {
+              "form.data.city_ask": "yes"
             },
             "depends_on": [
               "zip"
@@ -14330,6 +14394,7 @@
               "zip"
             ],
             "validator": "address-street-validate",
+            "after": "address-street-accepted",
             "prepare": "address-street-prompt",
             "question_from": "street_question",
             "question": "What is the street address?",
@@ -14350,7 +14415,11 @@
           {
             "name": "unit",
             "declinable": true,
+            "validator": "address-unit-validate",
             "argument_description": "apartment or unit number alone, such as 4 or 12B",
+            "depends_on": [
+              "street"
+            ],
             "reset_on": [
               "street"
             ],
@@ -14579,7 +14648,7 @@
         "id": "address_data",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.forms[form_instance].data=Object.assign({need_city:false},cargo.forms[form_instance].data || {}), draft.street ? (cargo.addressDraft={said:draft.street}) : null, true)"
+        "value": "(cargo.forms[form_instance].data=Object.assign({need_city:false,city_ask:'yes'},cargo.forms[form_instance].data || {}), draft.street ? (cargo.addressDraft={said:draft.street}) : null, true)"
       },
       {
         "id": "address_spec",
@@ -14604,6 +14673,12 @@
         "type": "SET",
         "variable": "noop",
         "value": "(function(d,labelled){d.label=address_label;d.label_es=address_label_es;d.labelled=labelled;d.city_state_question=labelled?'What city and state is your '+address_label+' in?':'What city and state is that in?';d.city_state_question_es=labelled?'¿En qué ciudad y estado está su '+address_label_es+'?':'¿En qué ciudad y estado está?';d.unit_question=labelled?'Is there an apartment or unit number in your '+address_label+'? '+channelVerb('en',cargo,true)+' the number, or NONE.':'Is there an apartment or unit number? '+channelVerb('en',cargo,true)+' the number, or NONE.';d.unit_question_es=labelled?'¿Hay un número de apartamento o unidad en su '+address_label_es+'? '+channelVerb('es',cargo,true)+' el número, o NINGUNO.':'¿Hay un número de apartamento o unidad? '+channelVerb('es',cargo,true)+' el número, o NINGUNO.';return true;})(cargo.forms[form_instance].data,typeof address_spec.label==='string'&&!!address_spec.label.trim())"
+      },
+      {
+        "id": "address_unit_question",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(cargo.forms[form_instance].data.unit_question_plain=undefined,(function unitQuestion(data,building) {\n   if(data.unit_question_plain===undefined){data.unit_question_plain=data.unit_question;data.unit_question_plain_es=data.unit_question_es;}\n   data.unit_question=data.units_needed?building.en:data.unit_question_plain;data.unit_question_es=data.units_needed?building.es:data.unit_question_plain_es;\n   return true;\n})(cargo.forms[form_instance].data,{\"en\":\"This building has apartments. What is the apartment number?\",\"es\":\"Este edificio tiene apartamentos. ¿Cuál es el número de apartamento?\"}))"
       },
       {
         "id": "collect-geocoded-address_initial",
@@ -14658,10 +14733,211 @@
         }
       },
       {
+        "id": "collect-geocoded-address_values",
+        "type": "SET",
+        "variable": "form_values",
+        "value": "cargo.forms[form_instance].values"
+      },
+      {
+        "id": "collect-geocoded-address_validation_reset",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "(cargo.formCheck = null, true)"
+      },
+      {
+        "id": "collect-geocoded-address_validate",
+        "type": "FLOW",
+        "value": "address-form-validate",
+        "callType": "call",
+        "parameters": {
+          "form": "{{form_instance}}",
+          "values": "{{form_values}}"
+        }
+      },
+      {
+        "id": "collect-geocoded-address_closed_at_validation",
+        "type": "CASE",
+        "branches": {
+          "condition: !cargo.forms[form_instance]": {
+            "id": "collect-geocoded-address_closed_at_validation_end",
+            "type": "END"
+          },
+          "default": {
+            "id": "collect-geocoded-address_closed_at_validation_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "collect-geocoded-address_validation",
+        "type": "SET",
+        "variable": "form_validation",
+        "value": "applyFormValidation(cargo, form_instance, cargo.formCheck)"
+      },
+      {
+        "id": "collect-geocoded-address_resolve_validation_exhausted",
+        "type": "CASE",
+        "branches": {
+          "condition: form_validation === 'failed'": {
+            "id": "collect-geocoded-address_validation_exhaustion",
+            "type": "SET",
+            "variable": "form_exhaustion",
+            "value": "exhaustFormInput(cargo,form_instance,((cargo.formCheck || {}).invalid || [])[0] ? cargo.formCheck.invalid[0].name : '')"
+          },
+          "default": {
+            "id": "collect-geocoded-address_resolve_validation_exhausted_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "collect-geocoded-address_recover_validation_exhausted",
+        "type": "CASE",
+        "branches": {
+          "condition: form_exhaustion": {
+            "id": "collect-geocoded-address_validation_recovery",
+            "type": "FLOW",
+            "value": "{{form_exhaustion.flow}}",
+            "callType": "reboot",
+            "parameters": {
+              "form": "{{form_exhaustion.form}}",
+              "failed_form": "{{form_exhaustion.failed_form}}",
+              "input": "{{form_exhaustion.input}}",
+              "failed_input": "{{form_exhaustion.failed_input}}",
+              "reason": "{{form_exhaustion.reason}}"
+            }
+          },
+          "default": {
+            "id": "collect-geocoded-address_recover_validation_exhausted_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "collect-geocoded-address_optional_validation_failed",
+        "type": "CASE",
+        "branches": {
+          "condition: (form_validation === 'failed') && !!formIncompleteOutcome(cargo,form_instance,{outcome:'unresolved',reason:form_instance+'_incomplete'}).owner": {
+            "id": "collect-geocoded-address_optional_validation_failed_dispatch",
+            "type": "DISPATCH",
+            "outcome": "{{formConversationOutcome(cargo,form_instance,form_instance+'_incomplete',true,\"none\").outcome}}",
+            "reason": "{{formConversationOutcome(cargo,form_instance,form_instance+'_incomplete',true,\"none\").reason}}",
+            "recovery": {
+              "version": 1,
+              "mode": "{{formConversationOutcome(cargo,form_instance,form_instance+'_incomplete',true,\"none\").recovery.mode}}",
+              "reason": "{{formConversationOutcome(cargo,form_instance,form_instance+'_incomplete',true,\"none\").recovery.reason}}",
+              "form": "{{formConversationOutcome(cargo,form_instance,form_instance+'_incomplete',true,\"none\").recovery.form || ''}}",
+              "flow": "{{formConversationOutcome(cargo,form_instance,form_instance+'_incomplete',true,\"none\").recovery.flow || ''}}"
+            }
+          },
+          "default": {
+            "id": "collect-geocoded-address_optional_validation_failed_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "collect-geocoded-address_validation_failed_recovery",
+        "type": "CASE",
+        "branches": {
+          "condition: form_validation === 'failed'": {
+            "id": "collect-geocoded-address_validation_stamp",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true",
+            "recovery": {
+              "version": 1,
+              "mode": "{{formConversationOutcome(cargo,form_instance,'validation_exhausted',true,\"none\").recovery.mode}}",
+              "reason": "{{formConversationOutcome(cargo,form_instance,'validation_exhausted',true,\"none\").recovery.reason}}",
+              "form": "{{formConversationOutcome(cargo,form_instance,'validation_exhausted',true,\"none\").recovery.form || ''}}",
+              "flow": "{{formConversationOutcome(cargo,form_instance,'validation_exhausted',true,\"none\").recovery.flow || ''}}"
+            }
+          },
+          "default": {
+            "id": "collect-geocoded-address_validation_failed_recovery_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "collect-geocoded-address_validation_failed",
+        "type": "CASE",
+        "branches": {
+          "condition: form_validation === 'failed'": {
+            "id": "collect-geocoded-address_validation_give_up",
+            "type": "FLOW",
+            "value": "give-up",
+            "callType": "reboot",
+            "parameters": {
+              "context": "{{exit_context}}",
+              "context_es": "{{exit_context_es}}"
+            }
+          },
+          "default": {
+            "id": "collect-geocoded-address_validation_failed_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "collect-geocoded-address_validation_message",
+        "type": "CASE",
+        "branches": {
+          "condition: form_validation === 'retry' && cargo.formCheck.message": {
+            "id": "collect-geocoded-address_validation_keep",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "keepFormLine(cargo,form_instance,cargo.formCheck.message,cargo.formCheck.message_es)"
+          },
+          "default": {
+            "id": "collect-geocoded-address_validation_message_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "collect-geocoded-address_validation_retry",
+        "type": "CASE",
+        "branches": {
+          "condition: form_validation === 'retry'": {
+            "id": "collect-geocoded-address_validate_again",
+            "type": "FLOW",
+            "value": "collect-geocoded-address",
+            "callType": "replace",
+            "initializeDefaults": true,
+            "parameters": {
+              "parent_form": "{{parent_form}}",
+              "result_input": "{{result_input}}",
+              "form_instance": "{{form_instance}}"
+            }
+          },
+          "default": {
+            "id": "collect-geocoded-address_validation_retry_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "address_resolved",
         "type": "SET",
         "variable": "address_result",
-        "value": "(function resolvedAddress(values,data) {\n   const unit=String(values.unit ?? '').replace(/^(apt\\.?|unit|#)\\s*/i,'');\n   const street=data.street?.street || values.street || '',city=values.city && data.location?.state ? values.city+', '+data.location.state : data.location?.line || values.city_state || '';\n   return {street,unit,city,zip:String(values.zip || ''),line:street+(unit?' Apt '+unit:'')+', '+city+' '+values.zip,verified:data.street?.verified===true,said:data.street?.said || values.street || ''};\n})(cargo.forms[form_instance].values,cargo.forms[form_instance].data)"
+        "value": "(function resolvedAddress(values,data) {\n   const unit=String(values.unit ?? '').replace(/^(apt\\.?|unit|#)\\s*/i,'');\n   // Google's address, when it validated the street, city and ZIP code the form holds now (a later correction falls back to the caller's words)\n   const v=data.validation,checked=!!(v&&v.input&&v.input.street===String(values.street || '')&&v.input.zip===String(values.zip || '')&&v.input.city===String(values.city || values.city_state || ''));\n   const street=checked&&v.street?v.street:data.street?.street || values.street || '',city=checked&&v.city?v.city+(v.state?', '+v.state:''):values.city && data.location?.state ? values.city+', '+data.location.state : data.location?.line || values.city_state || '';\n   const zip=checked&&v.zip?v.zip:String(values.zip || '');\n   return {street,unit,city,zip,line:street+(unit?' Apt '+unit:'')+', '+city+' '+zip,verified:checked?v.verified===true:data.street?.verified===true,said:data.street?.said || values.street || '',\n      address_verified:checked&&v.verified===true,unit_verified:checked&&!!unit&&v.unit_confirmed===true,formatted:checked?v.formatted:''};\n})(cargo.forms[form_instance].values,cargo.forms[form_instance].data)"
       },
       {
         "id": "collect-geocoded-address_confirmation_applicable",
@@ -14946,7 +15222,7 @@
         "id": "address_zip_result",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.forms[form].data=Object.assign({},cargo.forms[form].data,{location:location,need_city:!location,city_known:!!location,city_choice:!!(location&&location.cities.length),city_choices:(function cityChoices(location) {\n   return (location?.cities || []).map((name,index)=>({key:name,keys:[String(index+1)],phrases:[name],label:name,neutral:true}));\n})(location)}), location&&!location.cities.length&&cargo.forms[form].values.city===undefined?(cargo.forms[form].values.city=location.city,cargo.forms[form].accepted.city={origin:'derived',revision:cargo.forms[form].revision||0}):null, cargo.inputCheck={ok:true,value:String(value)}, true)"
+        "value": "(cargo.forms[form].data=Object.assign({},cargo.forms[form].data,{location:location,need_city:!location,city_known:!!location,city_choice:!!(location&&location.cities.length),city_ask:location&&location.cities.length?'no':'yes',city_choices:(function cityChoices(location) {\n   return (location?.cities || []).map((name,index)=>({key:name,keys:[String(index+1)],phrases:[name],label:name,neutral:true}));\n})(location)}), location&&!location.cities.length&&cargo.forms[form].values.city===undefined?(cargo.forms[form].values.city=location.city,cargo.forms[form].accepted.city={origin:'derived',revision:cargo.forms[form].revision||0}):null, cargo.inputCheck={ok:true,value:String(value)}, true)"
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"
@@ -14972,6 +15248,11 @@
         "name": "values",
         "type": "object",
         "description": "values"
+      },
+      {
+        "name": "reading",
+        "type": "object",
+        "description": "reading"
       }
     ],
     "variables": {
@@ -14992,6 +15273,22 @@
         "type": "object",
         "value": null
       },
+      "held": {
+        "type": "boolean",
+        "value": false
+      },
+      "line": {
+        "type": "string",
+        "value": ""
+      },
+      "checked": {
+        "type": "object",
+        "value": null
+      },
+      "verdict": {
+        "type": "object",
+        "value": null
+      },
       "contract": {
         "type": "object",
         "value": {
@@ -14999,7 +15296,8 @@
           "role": "worker",
           "summary": "Validate a proposed street against its ZIP; retain unverified wording when geocoding is inconclusive.",
           "tools": [
-            "geocode-street"
+            "geocode-street",
+            "validate-address"
           ],
           "result": {
             "path": "cargo.inputCheck",
@@ -15067,32 +15365,126 @@
         "value": "'postal_code:'+values.zip+'|country:US'"
       },
       {
-        "id": "address_street_tool",
-        "type": "CALL-TOOL",
-        "tool": "geocode-street",
-        "variable": "result",
-        "args": {
-          "address": "{{value}}",
-          "components": "{{components}}"
-        },
-        "onFail": {
-          "id": "address_street_failed",
-          "type": "SET",
-          "variable": "result",
-          "value": "null"
+        "id": "address_street_held",
+        "type": "SET",
+        "variable": "held",
+        "value": "!!(reading && reading.proposalResume && cargo.forms[form].data.check)"
+      },
+      {
+        "id": "address_street_lookup",
+        "type": "CASE",
+        "branches": {
+          "condition: !held": {
+            "id": "address_street_tool",
+            "type": "CALL-TOOL",
+            "tool": "geocode-street",
+            "variable": "result",
+            "args": {
+              "address": "{{value}}",
+              "components": "{{components}}"
+            },
+            "onFail": {
+              "id": "address_street_failed",
+              "type": "SET",
+              "variable": "result",
+              "value": "null"
+            }
+          },
+          "default": {
+            "id": "address_street_lookup_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
         }
       },
       {
-        "id": "address_street_projection",
-        "type": "SET",
-        "variable": "location",
-        "value": "(function streetLocation(result,said,zip) {\n   const row=result?.results?.[0] || result || {},components=row.components || row.address_components || [];\n   const part=kind=>components.find(c=>(c.types || []).includes(kind))?.long_name || '';\n   const types=row.types || [],locationType=row.location_type || row.geometry?.location_type || '';\n   const exact=result?.status==='OK'&&row.partial_match!==true&&types.includes('street_address')&&locationType==='ROOFTOP'&&part('street_number')&&part('route')&&(!part('postal_code')||part('postal_code')===zip);\n   // An exact street match names the place its mail carries; it corrects a city read from the ZIP code alone (90805 is\n   // Lakewood to the ZIP lookup, while its streets are Long Beach and Lakewood)\n   const city=exact?part('locality')||part('postal_town')||part('sublocality')||part('sublocality_level_1')||part('neighborhood'):'';\n   return {street:exact?part('street_number')+' '+part('route'):String(said).trim(),said:String(said).trim(),verified:!!exact,city};\n})(result,value,values.zip)"
+        "id": "address_street_located",
+        "type": "CASE",
+        "branches": {
+          "condition: !held": {
+            "id": "address_street_projection",
+            "type": "SET",
+            "variable": "location",
+            "value": "(function streetLocation(result,said,zip) {\n   const row=result?.results?.[0] || result || {},components=row.components || row.address_components || [];\n   const part=kind=>components.find(c=>(c.types || []).includes(kind))?.long_name || '';\n   const types=row.types || [],locationType=row.location_type || row.geometry?.location_type || '';\n   const exact=result?.status==='OK'&&row.partial_match!==true&&types.includes('street_address')&&locationType==='ROOFTOP'&&part('street_number')&&part('route')&&(!part('postal_code')||part('postal_code')===zip);\n   // An exact street match names the place its mail carries; it corrects a city read from the ZIP code alone (90805 is\n   // Lakewood to the ZIP lookup, while its streets are Long Beach and Lakewood)\n   const city=exact?part('locality')||part('postal_town')||part('sublocality')||part('sublocality_level_1')||part('neighborhood'):'';\n   return {street:exact?part('street_number')+' '+part('route'):String(said).trim(),said:String(said).trim(),verified:!!exact,city};\n})(result,value,values.zip)"
+          },
+          "default": {
+            "id": "address_street_located_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
       },
       {
-        "id": "address_street_result",
+        "id": "address_street_derive",
+        "type": "CASE",
+        "branches": {
+          "condition: !held": {
+            "id": "address_street_result",
+            "type": "SET",
+            "variable": "noop",
+            "value": "(cargo.forms[form].data.street=location, location.city&&cargo.forms[form].accepted&&cargo.forms[form].accepted.city&&cargo.forms[form].accepted.city.origin==='derived'&&cargo.forms[form].values.city!==location.city?(cargo.forms[form].values.city=location.city):null, true)"
+          },
+          "default": {
+            "id": "address_street_derive_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "address_street_line",
+        "type": "SET",
+        "variable": "line",
+        "value": "(function addressLine(street,unit,values,data) {\n   const u=String(unit ?? '').replace(/^(apt\\.?|unit|#)\\s*/i,'').trim(),state=data?.location?.state || '';\n   // a ZIP code with several place names and no city yet: the state alone, so Google names the city (never one of the list guessed)\n   const city=values?.city?values.city+(state?', '+state:''):String(values?.city_state || (data?.city_choice?state:data?.location?.line) || '');\n   return [String(street ?? '').trim()+(u?' Apt '+u:''),city].filter(Boolean).join(', ')+(values?.zip?' '+values.zip:'');\n})(value,'',Object.assign({},cargo.forms[form].values,values),cargo.forms[form].data)"
+      },
+      {
+        "id": "address_street_check",
+        "type": "CASE",
+        "branches": {
+          "condition: !held": {
+            "id": "address_street_validate",
+            "type": "CALL-TOOL",
+            "tool": "validate-address",
+            "variable": "checked",
+            "args": {
+              "address": "{{line}}",
+              "previous_response_id": ""
+            },
+            "onFail": {
+              "id": "address_street_check_failed",
+              "type": "SET",
+              "variable": "checked",
+              "value": "null"
+            }
+          },
+          "default": {
+            "id": "address_street_check_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "address_street_verdict",
+        "type": "SET",
+        "variable": "verdict",
+        "value": "(function addressVerdict(result,said) {\n   if(!result || result.status!=='ok' || !result.parts || typeof result.parts!=='object')return null;\n   const p=result.parts,text=k=>String(p[k]?.text || ''),g=String(result.granularity || '');\n   const number=p.street_number || null,route=p.route || null,street=[text('street_number'),text('route')].filter(Boolean).join(' ');\n   const fold=s=>String(s ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\n   const changed=[number,route].some(x=>x&&(x.corrected===true||x.replaced===true));\n   const coarse=!['PREMISE','SUB_PREMISE','PREMISE_PROXIMITY'].includes(g)||g==='PREMISE_PROXIMITY'&&number?.level!=='CONFIRMED';\n   const suspicious=[number,route].some(x=>x&&x.level==='UNCONFIRMED_AND_SUSPICIOUS');\n   const differs=!!street&&fold(street)!==fold(said);\n   const cityReplaced=p.locality?.replaced===true,zipReplaced=p.postal_code?.replaced===true;\n   const ask=!street?'':differs&&(changed||coarse||suspicious)?'street':coarse||suspicious?'street_unconfirmed':cityReplaced||zipReplaced?'place':'';\n   return {street,city:text('locality') || text('postal_town') || text('sublocality') || text('sublocality_level_1') || text('neighborhood'),\n      state:text('administrative_area_level_1'),zip:(/\\d{5}/.exec(text('postal_code')) || [''])[0],formatted:String(result.formatted || '').replace(/,\\s*USA$/,''),\n      granularity:g,verified:!!number&&!!route&&!coarse&&!suspicious,ask,city_replaced:cityReplaced,zip_replaced:zipReplaced,\n      units_needed:(result.missing || []).includes('subpremise'),unit_confirmed:p.subpremise?.level==='CONFIRMED',response_id:String(result.response_id || '')};\n})(checked,value)"
+      },
+      {
+        "id": "address_street_checked",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.forms[form].data.street=location, location.city&&cargo.forms[form].accepted&&cargo.forms[form].accepted.city&&cargo.forms[form].accepted.city.origin==='derived'&&cargo.forms[form].values.city!==location.city?(cargo.forms[form].values.city=location.city):null, cargo.inputCheck={ok:true,value:String(value)}, true)"
+        "value": "(cargo.inputCheck=(function streetCheck(state,values,verdict,value,reading,keys) {\n   const data=state.data,said=String(value),cur=Object.assign({},state.values,values);\n   const derived=state.accepted?.city?.origin==='derived',cityInput=data.city_known===true;\n   const setCity=v=>{if(!v.city)return;if(cityInput){state.values.city=v.city;cur.city=v.city;}else{state.values.city_state=v.city+(v.state?', '+v.state:'');cur.city_state=state.values.city_state;}};\n   const units=v=>{data.units_needed=!!(v&&v.units_needed);};\n   // the city Google names, when the form has none yet: one of the ZIP code's listed names (accents, case, punctuation folded), or any city when it lists none\n   const fold=x=>String(x ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\n   const cityFrom=v=>{if(!v||!v.city||!cityInput||cur.city)return '';const list=data.city_choices || [];if(!list.length)return v.city;const hit=list.find(c=>fold(c.key)===fold(v.city));return hit?String(hit.key):'';};\n   const take=(v,street)=>{\n      data.validation=Object.assign({},v,{input:{street,city:String(cur.city || data.street_city || cur.city_state || ''),zip:String(cur.zip || '')}});\n      data.street={street:v.street,said:data.check?data.check.said:said,verified:v.verified,city:v.city};\n   };\n   // the staged version checked again while it waits for the caller (the proposal's refresh): the same question\n   if(reading&&reading.proposalResume&&!reading.proposalApproval&&data.check)return {ok:true,value:said,proposal:data.check.proposal};\n   // YES to Google's version (the proposal's revalidation): its street, city and ZIP code\n   if(reading&&reading.proposalApproval&&data.check){\n      const v=data.check.verdict;\n      if(v.city_replaced||derived&&v.city&&cur.city!==v.city)setCity(v);\n      if(v.zip_replaced&&v.zip){state.values.zip=v.zip;cur.zip=v.zip;}\n      data.street_city=cityFrom(v);take(v,said);units(v);data.check=null;\n      return {ok:true,value:said};\n   }\n   data.check=null;data.street_city=cityFrom(verdict);data.check_street=verdict&&verdict.street?verdict.street:'';data.check_rid=verdict?verdict.response_id:'';\n   // Google could not be asked, found nothing or named no street: the form goes on as before\n   if(!verdict||!verdict.street){data.validation=null;units(null);return {ok:true,value:said};}\n   // a city the form derived from the ZIP code follows Google's, as it follows an exact street match\n   if(derived&&verdict.city&&cur.city!==verdict.city){state.values.city=verdict.city;cur.city=verdict.city;}\n   const ask=verdict.ask==='place'&&!verdict.zip_replaced&&derived?'':verdict.ask;\n   if(ask&&!data.check_declined){\n      const q=ask==='street'?['Did you mean '+verdict.street+'?','¿Quiso decir '+verdict.street+'?']\n         :ask==='street_unconfirmed'?['I could not confirm '+said+'. Is that right?','No pude confirmar '+said+'. ¿Es correcto?']\n         :verdict.zip_replaced?['The ZIP code for that address is '+verdict.zip+'. Is that right?','El código postal de esa dirección es '+verdict.zip+'. ¿Es correcto?']\n         :['That ZIP code is in '+verdict.city+'. Is that right?','Ese código postal está en '+verdict.city+'. ¿Es correcto?'];\n      const proposal={question:q[0]+' '+keys.en,question_es:q[1]+' '+keys.es,on_declined:'address-check-declined'};\n      data.check={kind:ask,said,verdict,proposal};\n      return {ok:true,value:ask==='street'?verdict.street:said,proposal};\n   }\n   // asked once and declined: the caller's words, not verified\n   if(ask){data.validation=null;data.street={street:said,said,verified:false,city:''};units(Object.assign({},verdict,{verified:false}));return {ok:true,value:said};}\n   take(verdict,said);units(verdict);\n   return {ok:true,value:said};\n})(cargo.forms[form],values,verdict,value,reading,({en:yesNoKeys('en',cargo),es:yesNoKeys('es',cargo)})), true)"
+      },
+      {
+        "id": "address_street_unit_question",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function unitQuestion(data,building) {\n   if(data.unit_question_plain===undefined){data.unit_question_plain=data.unit_question;data.unit_question_plain_es=data.unit_question_es;}\n   data.unit_question=data.units_needed?building.en:data.unit_question_plain;data.unit_question_es=data.units_needed?building.es:data.unit_question_plain_es;\n   return true;\n})(cargo.forms[form].data,{\"en\":\"This building has apartments. What is the apartment number?\",\"es\":\"Este edificio tiene apartamentos. ¿Cuál es el número de apartamento?\"})"
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"
@@ -15175,7 +15567,7 @@
         "id": "address_street_prompt",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.forms[form].data.street_question=(cargo.forms[form].data.location?'Got it, '+(cargo.forms[form].values.city?cargo.forms[form].values.city+', '+cargo.forms[form].data.location.state:cargo.forms[form].data.location.line)+'. ':'')+(cargo.forms[form].data.labelled?'What is the street of your '+cargo.forms[form].data.label+'?':'What is the street address?'),cargo.forms[form].data.street_question_es=(cargo.forms[form].data.location?'Entendido, '+(cargo.forms[form].values.city?cargo.forms[form].values.city+', '+cargo.forms[form].data.location.state:cargo.forms[form].data.location.line)+'. ':'')+(cargo.forms[form].data.labelled?'¿Cuál es la calle de su '+cargo.forms[form].data.label_es+'?':'¿Cuál es la dirección?'),true)"
+        "value": "(cargo.forms[form].data.street_question=(cargo.forms[form].data.city_choice&&!cargo.forms[form].values.city?'Got it. ':cargo.forms[form].data.location?'Got it, '+(cargo.forms[form].values.city?cargo.forms[form].values.city+', '+cargo.forms[form].data.location.state:cargo.forms[form].data.location.line)+'. ':'')+(cargo.forms[form].data.labelled?'What is the street of your '+cargo.forms[form].data.label+'?':'What is the street address?'),cargo.forms[form].data.street_question_es=(cargo.forms[form].data.city_choice&&!cargo.forms[form].values.city?'Entendido. ':cargo.forms[form].data.location?'Entendido, '+(cargo.forms[form].values.city?cargo.forms[form].values.city+', '+cargo.forms[form].data.location.state:cargo.forms[form].data.location.line)+'. ':'')+(cargo.forms[form].data.labelled?'¿Cuál es la calle de su '+cargo.forms[form].data.label_es+'?':'¿Cuál es la dirección?'),true)"
       }
     ],
     "variables": {
@@ -15374,7 +15766,7 @@
         "id": "address_retry_clear",
         "type": "SET",
         "variable": "noop",
-        "value": "(part==='all' ? (resetFormInputs(cargo,form_instance,['zip','city','city_state','street','unit']),cargo.forms[form_instance].data={retry:true,need_city:false}) : resetFormInputs(cargo,form_instance,[part==='city' ? (cargo.forms[form_instance].data.city_choice ? 'city' : 'city_state') : part]),true)"
+        "value": "(part==='all' ? (resetFormInputs(cargo,form_instance,['zip','city','city_state','street','unit']),cargo.forms[form_instance].data={retry:true,need_city:false}) : resetFormInputs(cargo,form_instance,[part==='city' ? (cargo.forms[form_instance].data.city_choice ? 'city' : 'city_state') : part]),part!=='city' && part!=='unit' ? (cargo.forms[form_instance].data.check_declined=false,cargo.forms[form_instance].data.unit_retry=false) : null,true)"
       },
       {
         "id": "address_retry",
@@ -21287,6 +21679,373 @@
         "reason": "transfer_declined"
       }
     ],
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "address-street-accepted",
+    "name": "AddressStreetAccepted",
+    "description": "After the street: the city Google named fills a missing city; otherwise the city is asked.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "input",
+        "type": "string",
+        "description": "input"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "description": "value"
+      }
+    ],
+    "steps": [
+      {
+        "id": "address-street-accepted_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "address_street_accepted",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function streetAccepted(state) {\n   const data=state.data;data.city_ask='yes';\n   const v=state.values.city;\n   if(data.city_known===true&&(v===undefined||v===null||v==='')&&data.street_city){state.values.city=data.street_city;state.accepted.city={origin:'derived',revision:state.revision || 0};}\n   return true;\n})(cargo.forms[form])"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "After the street: the city Google named fills a missing city; otherwise the city is asked.",
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "address-city-validate",
+    "name": "AddressCityValidate",
+    "description": "Match a city to the ZIP code's listed place names; any city when the ZIP code lists none.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "description": "value"
+      }
+    ],
+    "steps": [
+      {
+        "id": "address-city-validate_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "address_city_check",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function(choices,listed){cargo.inputCheck=!choices.length?{ok:true,value:String(value)}:listed?{ok:true,value:listed}:{ok:false,quiet:true};return true;})(cargo.forms[form].data.city_choices || [],(function listedPlace(value,choices) {\n   const fold=s=>String(s ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\n   const said=fold(value),hit=said?(choices || []).find(c=>fold(c.key)===said||fold(c.label)===said):null;\n   return hit?String(hit.key):'';\n})(value,cargo.forms[form].data.city_choices))"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Match a city to the ZIP code's listed place names; any city when the ZIP code lists none.",
+          "result": {
+            "path": "cargo.inputCheck",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "address-unit-validate",
+    "name": "AddressUnitValidate",
+    "description": "Refuse a unit answer that is not a unit; check the address with its unit when Google checked the street.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "description": "value"
+      },
+      {
+        "name": "values",
+        "type": "object",
+        "description": "values"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "pre": {
+        "type": "object",
+        "value": null
+      },
+      "line": {
+        "type": "string",
+        "value": ""
+      },
+      "rid": {
+        "type": "string",
+        "value": ""
+      },
+      "checked": {
+        "type": "object",
+        "value": null
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Refuse a unit answer that is not a unit; check the address with its unit when Google checked the street.",
+          "tools": [
+            "validate-address"
+          ],
+          "result": {
+            "path": "cargo.inputCheck",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "address-unit-validate_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "address_unit_pre",
+        "type": "SET",
+        "variable": "pre",
+        "value": "(function unitPrecheck(data,value) {\n   const u=String(value).replace(/^(apartment|apartamento|departamento|apt\\.?|unit|unidad|#)\\s*/i,'').replace(/[.,#:]+/g,' ').replace(/\\s+/g,' ').trim();\n   if(!(/^[A-Za-z]$/.test(u)||/\\d/.test(u)&&/^[A-Za-z0-9-]{1,8}(?:\\s[A-Za-z0-9-]{1,4})?$/.test(u)))\n      return {ok:false,message:\"That doesn't look like an apartment number.\",message_es:'Eso no parece un número de apartamento.'};\n   return data.check_street?{ok:true,value:String(value),check:true,unit:u}:{ok:true,value:String(value)};\n})(cargo.forms[form].data,value)"
+      },
+      {
+        "id": "address_unit_line",
+        "type": "SET",
+        "variable": "line",
+        "value": "pre.check ? (function addressLine(street,unit,values,data) {\n   const u=String(unit ?? '').replace(/^(apt\\.?|unit|#)\\s*/i,'').trim(),state=data?.location?.state || '';\n   // a ZIP code with several place names and no city yet: the state alone, so Google names the city (never one of the list guessed)\n   const city=values?.city?values.city+(state?', '+state:''):String(values?.city_state || (data?.city_choice?state:data?.location?.line) || '');\n   return [String(street ?? '').trim()+(u?' Apt '+u:''),city].filter(Boolean).join(', ')+(values?.zip?' '+values.zip:'');\n})(cargo.forms[form].data.check_street,pre.unit,Object.assign({},cargo.forms[form].values,values),cargo.forms[form].data) : ''"
+      },
+      {
+        "id": "address_unit_rid",
+        "type": "SET",
+        "variable": "rid",
+        "value": "String(cargo.forms[form].data.check_rid || '')"
+      },
+      {
+        "id": "address_unit_check",
+        "type": "CASE",
+        "branches": {
+          "condition: pre.check === true": {
+            "id": "address_unit_validate",
+            "type": "CALL-TOOL",
+            "tool": "validate-address",
+            "variable": "checked",
+            "args": {
+              "address": "{{line}}",
+              "previous_response_id": "{{rid}}"
+            },
+            "onFail": {
+              "id": "address_unit_check_failed",
+              "type": "SET",
+              "variable": "checked",
+              "value": "null"
+            }
+          },
+          "default": {
+            "id": "address_unit_check_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "address_unit_result",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(cargo.inputCheck=(function unitResult(data,pre,checked) {\n   if(!pre.check)return {ok:pre.ok,...(pre.value!==undefined?{value:pre.value}:{}),...(pre.quiet?{quiet:true}:{}),...(pre.message?{message:pre.message,message_es:pre.message_es}:{})};\n   const confirmed=!!(checked&&checked.status==='ok'&&checked.parts&&checked.parts.subpremise&&checked.parts.subpremise.level==='CONFIRMED');\n   if(checked&&checked.status==='ok'&&!confirmed&&!data.unit_retry){\n      data.unit_retry=true;\n      return {ok:false,message:'I could not confirm apartment '+pre.unit+' at that address.',message_es:'No pude confirmar el apartamento '+pre.unit+' en esa dirección.'};\n   }\n   data.unit_retry=false;\n   if(data.validation)data.validation.unit_confirmed=confirmed;\n   return {ok:true,value:pre.value};\n})(cargo.forms[form].data,pre,checked), true)"
+      }
+    ],
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "address-form-validate",
+    "name": "AddressFormValidate",
+    "description": "The whole address: a card that left the unit blank on a building with units is asked it once.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "values",
+        "type": "object",
+        "description": "values"
+      }
+    ],
+    "steps": [
+      {
+        "id": "address-form-validate_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "address_form_check",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(cargo.formCheck=(function unitsGiven(state) {\n   const data=state.data,accepted=state.accepted&&state.accepted.unit;\n   if(data.units_needed&&state.values.unit===null&&accepted&&accepted.origin==='form_submission'&&!data.units_told){data.units_told=true;return {ok:false,invalid:[{name:'unit'}]};}\n   return {ok:true};\n})(cargo.forms[form]), true)"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "The whole address: a card that left the unit blank on a building with units is asked it once.",
+          "result": {
+            "path": "cargo.formCheck",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "address-check-declined",
+    "name": "AddressCheckDeclined",
+    "description": "NO to Google's version of the address: ask that part again once; the next answer is kept as given.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "input",
+        "type": "string",
+        "description": "input"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "description": "value"
+      },
+      {
+        "name": "reading",
+        "type": "object",
+        "description": "reading"
+      }
+    ],
+    "steps": [
+      {
+        "id": "address-check-declined_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "address_check_declined",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function checkDeclined(cargo,form,accept,reset) {\n   const state=cargo.forms[form],data=state.data,c=data.check || {};\n   data.check_declined=true;data.check=null;\n   if(c.kind==='place'){\n      accept(cargo,[{form,name:'street',value:c.said,ok:true,origin:'answer'}]);\n      data.street={street:c.said,said:c.said,verified:false,city:''};data.validation=null;data.city_ask='yes';data.street_city='';\n      reset(cargo,form,[c.verdict&&c.verdict.zip_replaced?'zip':data.city_known===true?'city':'city_state']);\n   }\n   return true;\n})(cargo,form,acceptFormReadings,resetFormInputs)"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "NO to Google's version of the address: ask that part again once; the next answer is kept as given.",
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
     "safetyRevision": "dispatch-intake-2026-10-22"
   }
 ]
