@@ -13,7 +13,8 @@ for(const raw of ['Pague 130','Pagué 130','ya pagué 130','I paid 130','we have
 }
 for(const [raw,amount] of [['75 cents',.75],['75 centavos',.75],['123 con 75 centavos',123.75],['pay 50 with card ending 4242',50],['pagar 50 con tarjeta que termina en 4242',50],
  // dollars and two cent digits with no word between them (owner 2026-10-29)
- ['157 95',157.95],['$157 95',157.95],['pagar 157 95',157.95]]){
+ ['157 95',157.95],['$157 95',157.95],['pagar 157 95',157.95],
+ ['1 63 and 52 cents.',163.52],['1 6 3 and 52 cents.',163.52],['Quiero pagar 1 63 con 52 centavos',163.52],['1 63 dollars',163]]){
  assert.equal(readMoneyAmount(raw,USD),amount,raw);checks++;
 }
 // a card's last four read in pairs is never an amount (owner 2026-10-29)

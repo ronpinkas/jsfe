@@ -102,6 +102,9 @@ for (const [s, want] of [['pagar cuenta 50, Ciento Treinta y Cuatro Dólares', N
    ['87 and 21', 87.21], ['102 con 21', 102.21], ['87 and 2', NaN],
    // dollars and two cent digits with no word between them, as speech-to-text writes them (owner 2026-10-29)
    ['157 95', 157.95], ['$157 95', 157.95], ['pagar 157 95 por favor', 157.95], ['100 50', 100.5], ['1 50', 1.5], ['95 52', NaN], ['15 00', NaN], ['157 9', NaN],
+   // dollars in pieces before a money word (owner 2026-12-04); two numbers, a decimal or no money word are unchanged
+   ['1 63 and 52 cents.', 163.52], ['1 6 3 and 52 cents.', 163.52], ['1 63 con 52 centavos', 163.52], ['1 6 3 dólares con 52 centavos', 163.52], ['1 63 dollars', 163],
+   ['1 and 52 cents', 1.52], ['50 100 dollars', 100], ['1 63 52', 1.63], ['1 6 3', NaN], ['$1.50 63 dollars', NaN],
    ['157 95 o 160 20', NaN], ['10 18 centavos', NaN], ['157 950', NaN], ['157.95 20', 157.95]]) {
    const got = amountInAnswer(s);
    eq(Number.isNaN(want) ? Number.isNaN(got) : got === want, true, `amountInAnswer("${s}") = ${got}`);

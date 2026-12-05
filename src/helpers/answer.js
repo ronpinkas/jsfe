@@ -349,6 +349,12 @@ const DOLLARS_JOINED_CENTS = /(\$\s*)?(\d+)(\s*(?:dollars?|d[oó]lar(?:es)?|buck
 // digits, and never two-digit dollars: "95 52" is four digits, a card's last four read in pairs.
 const DOLLARS_SPACE_CENTS = /(?<![\d.,])(\$\s*)?(\d|\d{3,})\s+(\d{2})(?![\d.,]|\s*(?:dollars?|d[oó]lar(?:es)?|bucks?|cents?|centavos?)\b)/gi;
 
+// Dollars said in pieces, as speech-to-text writes "one sixty three" ("1 63") or "one six three" ("1 6 3"), are one number when
+// a dollar word or "and NN cents" follows (prod 2026-12-04 CAb2b7f: "1 63 and 52 cents" was asked again twice). A first digit and
+// then single digits or one pair: "50 100 dollars" stays two numbers (a sub account and an amount).
+const DOLLARS_IN_PIECES = /(?<![\d$.,-]\s*)\d(?:(?:\s+\d)+|\s+\d{2})(?=\s*(?:(?:dollars?|d[oó]lar(?:es)?|bucks?)\b|(?:and|con|y)\s*(?:un\s+)?\d{1,2}\s*(?:cents?|centavos?)\b))/gi;
+export function joinDollarPieces(input) { return String(input ?? '').replace(DOLLARS_IN_PIECES, (digits) => digits.replace(/\s+/g, '')); }
+
 /**
  * The amount an answer names, or NaN when it names none or is ambiguous. Prod replay 2026-10-14: the first number in the
  * answer was taken, so "pagar cuenta 50, ciento treinta y cuatro…" paid $50, "$10 con 18 centavos" paid $10.00 and an
@@ -360,7 +366,7 @@ export function amountInAnswer(input) { return numericAmountReading(input).value
 
 /** Internal numeric evidence shared by the opt-in money reader; legacy results stay unchanged. */
 export function numericAmountReading(input) {
-   const raw = String(input ?? '');
+   const raw = joinDollarPieces(input);
    // A connector plus cents is a fragment of another amount, not a new standalone payment.
    // A caller can instead explicitly request "51 cents" or provide the complete dollars and cents.
    if (/^\s*(?:and|con|y)\s*(?:un\s+)?\d{1,2}\s*(?:cents?|centavos?)\b/i.test(raw)) return {value:NaN,candidates:0};

@@ -1,5 +1,5 @@
 /** Opt-in currency grammar. Existing amountInAnswer/isAmountAnswer retain their published 1.6 semantics. */
-import {numericAmountReading} from './answer.js';
+import {joinDollarPieces,numericAmountReading} from './answer.js';
 import {scanSpokenMoney} from './spoken-money.js';
 
 /** A profile must declare its currency; currently only USD grammar is supported. No exchange-rate inference. */
@@ -26,7 +26,7 @@ function completeMoneyAnswer(input) {
    let raw=String(input??'').trim().replace(/^[¡!]+|[.!]+$/g,'').trim();
    raw=raw.replace(/^(?:please|por favor)[, ]+/i,'').replace(/[, ]+(?:please|por favor)$/i,'').trim();
    raw=raw.replace(PAYMENT_PREFIX,'').replace(AMOUNT_LABEL_PREFIX,'').replace(AMOUNT_LABEL_SUFFIX,'').replace(ACCOUNT_PREFIX,'').replace(CARD_SUFFIX,'').replace(ACCOUNT_SUFFIX,'').trim();
-   if(NUMERIC_MONEY.test(raw))return true;
+   if(NUMERIC_MONEY.test(joinDollarPieces(raw)))return true;
    const {readings,invalid}=scanSpokenMoney(raw);
    return !invalid.length&&readings.length===1&&readings[0].start===0&&readings[0].end===raw.length;
 }
