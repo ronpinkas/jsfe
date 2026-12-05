@@ -510,6 +510,48 @@
     }
   },
   {
+    "id": "validate-address",
+    "name": "Validate Address",
+    "description": "Checks a whole US mailing address with Google Address Validation and reports each part (confirmed, corrected, replaced or inferred), the parts missing (subpremise: the building has units), the granularity, the suggested action and the corrected address, so address collection can confirm Google's version and ask for an apartment only when the building has units. A failure leaves the address as given.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "type": "string",
+          "description": "The whole address as one line, e.g. 5846 Estrella Avenue Apt 1, Los Angeles, CA 90044",
+          "default": ""
+        },
+        "previous_response_id": {
+          "type": "string",
+          "description": "Google's response id of an earlier check of the same address, when it is checked again with a change",
+          "default": ""
+        }
+      },
+      "required": [
+        "address"
+      ],
+      "additionalProperties": false
+    },
+    "implementation": {
+      "type": "local",
+      "function": "validateAddress",
+      "args": [
+        "address",
+        "previous_response_id"
+      ],
+      "timeout": 6000
+    },
+    "security": {
+      "requiresAuth": false,
+      "auditLevel": "low",
+      "dataClassification": "public",
+      "rateLimit": {
+        "requests": 20,
+        "window": 60000
+      }
+    }
+  },
+  {
     "id": "get-whatsapp-link",
     "name": "Get WhatsApp Link",
     "description": "The tenant's WhatsApp chat link (https://wa.me/<digits>). By default (an invitation) only when all three hold: a WhatsApp channel, its admin switch 'Invite callers to switch to WhatsApp' (inviteCallers), and Meta's APPROVED invite template. With notTemplateInvite (a message we write ourselves, not the invite template): whenever the tenant has a WhatsApp channel with a number. '' otherwise.",

@@ -6,7 +6,7 @@ import {STANDARD_FUNCTIONS} from '../dist/helpers/index.js';
 let checks=0;
 const S=(id,value)=>({id,type:'SET',variable:'noop',value});
 const component=(long_name,short_name,types)=>({long_name,short_name,types});
-const tools=['geocode-zip','geocode-street'].map(id=>({id,name:id,description:'Synthetic geocoder',parameters:{type:'object',properties:{components:{type:'string'},address:{type:'string'}}},implementation:{type:'local',function:id,retries:0}}));
+const tools=['geocode-zip','geocode-street','validate-address'].map(id=>({id,name:id,description:'Synthetic geocoder',parameters:{type:'object',properties:{components:{type:'string'},address:{type:'string'}}},implementation:{type:'local',function:id,retries:0}}));
 function setup(flow,{language='en',voice=true,functions={},toolDefs=[]}={}){
  const warnings=[],ai=[];const engine=new WorkflowEngine({info(){},debug(){},error(){},warn(...args){warnings.push(args.join(' '));}},async(system,user)=>{ai.push({system,user});return /voice input cleaner/.test(system)?'90015':'{"flowName":"None"}';},linkFormSchemas([...FLOWS,flow]),toolDefs,{...STANDARD_FUNCTIONS,...functions},{},false,language);engine.disableCommands();
  let session=engine.initSession('test',crypto.randomUUID(),language);session.cargo.voice=voice;
@@ -15,7 +15,7 @@ function setup(flow,{language='en',voice=true,functions={},toolDefs=[]}={}){
 for(const language of ['en','es'])for(const voice of [true,false]){
  const calls=[];const owner=defineForm({id:'address-owner',name:'AddressOwner',description:'Collect a complete mailing address.',contract:{summary:'Owned address input'},inputs:[{name:'address',form:'collect-geocoded-address'}],after:[S('completed','(cargo.completedAddress=cargo.forms[form_instance].values.address,true)')]});
  const t=setup(owner,{language,voice,toolDefs:tools,functions:{
-  'geocode-zip':async args=>{calls.push(['zip',args]);return{status:'OK',results:[{address_components:[component('90015','90015',['postal_code']),component('Los Angeles','Los Angeles',['locality']),component('California','CA',['administrative_area_level_1']),component('United States','US',['country'])]}]};},
+  'validate-address':async()=>({status:'not_found'}),'geocode-zip':async args=>{calls.push(['zip',args]);return{status:'OK',results:[{address_components:[component('90015','90015',['postal_code']),component('Los Angeles','Los Angeles',['locality']),component('California','CA',['administrative_area_level_1']),component('United States','US',['country'])]}]};},
   'geocode-street':async args=>{calls.push(['street',args]);return{status:'OK',results:[{address_components:[component('22','22',['street_number']),component('Elm Street','Elm St',['route']),component('90015','90015',['postal_code'])],types:['street_address'],geometry:{location_type:'ROOFTOP'},partial_match:false,formatted_address:'22 Elm St, Los Angeles, CA 90015, USA'}]};}
  }});
  assert.match(await t.say('begin',true),language==='es'?/código postal/i:/zip code/i);

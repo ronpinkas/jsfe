@@ -34,8 +34,143 @@ export function streetLocation(result,said,zip) {
    const city=exact?part('locality')||part('postal_town')||part('sublocality')||part('sublocality_level_1')||part('neighborhood'):'';
    return {street:exact?part('street_number')+' '+part('route'):String(said).trim(),said:String(said).trim(),verified:!!exact,city};
 }
+/** A place name as the caller gave it, matched to the listed name it means: accents, case and edge punctuation never
+ * distinguish two names ("Los Ángeles" is Los Angeles, "Highland." is Highland). '' when it is none of them. */
+export function listedPlace(value,choices) {
+   const fold=s=>String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+   const said=fold(value),hit=said?(choices || []).find(c=>fold(c.key)===said||fold(c.label)===said):null;
+   return hit?String(hit.key):'';
+}
+/** The whole address as one line for Google Address Validation: "street[ Apt unit], City, ST zip". */
+export function addressLine(street,unit,values,data) {
+   const u=String(unit ?? '').replace(/^(apt\.?|unit|#)\s*/i,'').trim(),state=data?.location?.state || '';
+   // a ZIP code with several place names and no city yet: the state alone, so Google names the city (never one of the list guessed)
+   const city=values?.city?values.city+(state?', '+state:''):String(values?.city_state || (data?.city_choice?state:data?.location?.line) || '');
+   return [String(street ?? '').trim()+(u?' Apt '+u:''),city].filter(Boolean).join(', ')+(values?.zip?' '+values.zip:'');
+}
+/** validate-address's answer reduced to what the form decides on; null when Google could not be asked or found nothing.
+ * The parts are the verdict, never next_action alone (measured: "501 Reading Way" came back "501 Read Street", ROUTE, ACCEPT).
+ * ask: 'street' (Google's street differs from the caller's: "Did you mean …?"), 'street_unconfirmed' (the same street, but
+ * Google could not place it at a premise), 'place' (Google replaced the city or ZIP code), else ''. */
+export function addressVerdict(result,said) {
+   if(!result || result.status!=='ok' || !result.parts || typeof result.parts!=='object')return null;
+   const p=result.parts,text=k=>String(p[k]?.text || ''),g=String(result.granularity || '');
+   const number=p.street_number || null,route=p.route || null,street=[text('street_number'),text('route')].filter(Boolean).join(' ');
+   const fold=s=>String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+   const changed=[number,route].some(x=>x&&(x.corrected===true||x.replaced===true));
+   const coarse=!['PREMISE','SUB_PREMISE','PREMISE_PROXIMITY'].includes(g)||g==='PREMISE_PROXIMITY'&&number?.level!=='CONFIRMED';
+   const suspicious=[number,route].some(x=>x&&x.level==='UNCONFIRMED_AND_SUSPICIOUS');
+   const differs=!!street&&fold(street)!==fold(said);
+   const cityReplaced=p.locality?.replaced===true,zipReplaced=p.postal_code?.replaced===true;
+   const ask=!street?'':differs&&(changed||coarse||suspicious)?'street':coarse||suspicious?'street_unconfirmed':cityReplaced||zipReplaced?'place':'';
+   return {street,city:text('locality') || text('postal_town') || text('sublocality') || text('sublocality_level_1') || text('neighborhood'),
+      state:text('administrative_area_level_1'),zip:(/\d{5}/.exec(text('postal_code')) || [''])[0],formatted:String(result.formatted || '').replace(/,\s*USA$/,''),
+      granularity:g,verified:!!number&&!!route&&!coarse&&!suspicious,ask,city_replaced:cityReplaced,zip_replaced:zipReplaced,
+      units_needed:(result.missing || []).includes('subpremise'),unit_confirmed:p.subpremise?.level==='CONFIRMED',response_id:String(result.response_id || '')};
+}
+/** The validate-address verdict applied to the street answer (the street validator's last step). Returns the validator's
+ * answer: a proposal to confirm Google's version first, or the street accepted. `keys` are the yes/no words for each language. */
+export function streetCheck(state,values,verdict,value,reading,keys) {
+   const data=state.data,said=String(value),cur=Object.assign({},state.values,values);
+   const derived=state.accepted?.city?.origin==='derived',cityInput=data.city_known===true;
+   const setCity=v=>{if(!v.city)return;if(cityInput){state.values.city=v.city;cur.city=v.city;}else{state.values.city_state=v.city+(v.state?', '+v.state:'');cur.city_state=state.values.city_state;}};
+   const units=v=>{data.units_needed=!!(v&&v.units_needed);};
+   // the city Google names, when the form has none yet: one of the ZIP code's listed names (accents, case, punctuation folded), or any city when it lists none
+   const fold=x=>String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+   const cityFrom=v=>{if(!v||!v.city||!cityInput||cur.city)return '';const list=data.city_choices || [];if(!list.length)return v.city;const hit=list.find(c=>fold(c.key)===fold(v.city));return hit?String(hit.key):'';};
+   const take=(v,street)=>{
+      data.validation=Object.assign({},v,{input:{street,city:String(cur.city || data.street_city || cur.city_state || ''),zip:String(cur.zip || '')}});
+      data.street={street:v.street,said:data.check?data.check.said:said,verified:v.verified,city:v.city};
+   };
+   // the staged version checked again while it waits for the caller (the proposal's refresh): the same question
+   if(reading&&reading.proposalResume&&!reading.proposalApproval&&data.check)return {ok:true,value:said,proposal:data.check.proposal};
+   // YES to Google's version (the proposal's revalidation): its street, city and ZIP code
+   if(reading&&reading.proposalApproval&&data.check){
+      const v=data.check.verdict;
+      if(v.city_replaced||derived&&v.city&&cur.city!==v.city)setCity(v);
+      if(v.zip_replaced&&v.zip){state.values.zip=v.zip;cur.zip=v.zip;}
+      data.street_city=cityFrom(v);take(v,said);units(v);data.check=null;
+      return {ok:true,value:said};
+   }
+   data.check=null;data.street_city=cityFrom(verdict);data.check_street=verdict&&verdict.street?verdict.street:'';data.check_rid=verdict?verdict.response_id:'';
+   // Google could not be asked, found nothing or named no street: the form goes on as before
+   if(!verdict||!verdict.street){data.validation=null;units(null);return {ok:true,value:said};}
+   // a city the form derived from the ZIP code follows Google's, as it follows an exact street match
+   if(derived&&verdict.city&&cur.city!==verdict.city){state.values.city=verdict.city;cur.city=verdict.city;}
+   const ask=verdict.ask==='place'&&!verdict.zip_replaced&&derived?'':verdict.ask;
+   if(ask&&!data.check_declined){
+      const q=ask==='street'?['Did you mean '+verdict.street+'?','¿Quiso decir '+verdict.street+'?']
+         :ask==='street_unconfirmed'?['I could not confirm '+said+'. Is that right?','No pude confirmar '+said+'. ¿Es correcto?']
+         :verdict.zip_replaced?['The ZIP code for that address is '+verdict.zip+'. Is that right?','El código postal de esa dirección es '+verdict.zip+'. ¿Es correcto?']
+         :['That ZIP code is in '+verdict.city+'. Is that right?','Ese código postal está en '+verdict.city+'. ¿Es correcto?'];
+      const proposal={question:q[0]+' '+keys.en,question_es:q[1]+' '+keys.es,on_declined:'address-check-declined'};
+      data.check={kind:ask,said,verdict,proposal};
+      return {ok:true,value:ask==='street'?verdict.street:said,proposal};
+   }
+   // asked once and declined: the caller's words, not verified
+   if(ask){data.validation=null;data.street={street:said,said,verified:false,city:''};units(Object.assign({},verdict,{verified:false}));return {ok:true,value:said};}
+   take(verdict,said);units(verdict);
+   return {ok:true,value:said};
+}
+/** NO to Google's version. A street is asked again (once: the next answer is kept as given). A city or ZIP code: the
+ * caller's street is kept, not verified, and the city or ZIP code is asked again. */
+export function checkDeclined(cargo,form,accept,reset) {
+   const state=cargo.forms[form],data=state.data,c=data.check || {};
+   data.check_declined=true;data.check=null;
+   if(c.kind==='place'){
+      accept(cargo,[{form,name:'street',value:c.said,ok:true,origin:'answer'}]);
+      data.street={street:c.said,said:c.said,verified:false,city:''};data.validation=null;data.city_ask='yes';data.street_city='';
+      reset(cargo,form,[c.verdict&&c.verdict.zip_replaced?'zip':data.city_known===true?'city':'city_state']);
+   }
+   return true;
+}
+/** After the street is accepted: the city is asked when still missing, unless Google named one (a ZIP code with several
+ * place names asks none before the street). The read-back is the first place that city is said. */
+export function streetAccepted(state) {
+   const data=state.data;data.city_ask='yes';
+   const v=state.values.city;
+   if(data.city_known===true&&(v===undefined||v===null||v==='')&&data.street_city){state.values.city=data.street_city;state.accepted.city={origin:'derived',revision:state.revision || 0};}
+   return true;
+}
+/** The whole form's check: a card that left the unit blank on a building Google says has units comes back asking it,
+ * once (a NONE said to the question is an answer). */
+export function unitsGiven(state) {
+   const data=state.data,accepted=state.accepted&&state.accepted.unit;
+   if(data.units_needed&&state.values.unit===null&&accepted&&accepted.origin==='form_submission'&&!data.units_told){data.units_told=true;return {ok:false,invalid:[{name:'unit'}]};}
+   return {ok:true};
+}
+/** The unit question: the building's own wording once Google says it has units, else the form's ordinary one. */
+export function unitQuestion(data,building) {
+   if(data.unit_question_plain===undefined){data.unit_question_plain=data.unit_question;data.unit_question_plain_es=data.unit_question_es;}
+   data.unit_question=data.units_needed?building.en:data.unit_question_plain;data.unit_question_es=data.units_needed?building.es:data.unit_question_plain_es;
+   return true;
+}
+/** A unit answer, before Google is asked: a unit number or letter ("3036 E", "B", "F108", never a sentence or a word), and
+ * whether Google should check it (a "none" never reaches a validator). */
+export function unitPrecheck(data,value) {
+   const u=String(value).replace(/^(apartment|apartamento|departamento|apt\.?|unit|unidad|#)\s*/i,'').replace(/[.,#:]+/g,' ').replace(/\s+/g,' ').trim();
+   if(!(/^[A-Za-z]$/.test(u)||/\d/.test(u)&&/^[A-Za-z0-9-]{1,8}(?:\s[A-Za-z0-9-]{1,4})?$/.test(u)))
+      return {ok:false,message:"That doesn't look like an apartment number.",message_es:'Eso no parece un número de apartamento.'};
+   return data.check_street?{ok:true,value:String(value),check:true,unit:u}:{ok:true,value:String(value)};
+}
+/** Google's answer for the address with its unit: a unit it could not confirm is asked once more, then kept as given. */
+export function unitResult(data,pre,checked) {
+   if(!pre.check)return {ok:pre.ok,...(pre.value!==undefined?{value:pre.value}:{}),...(pre.quiet?{quiet:true}:{}),...(pre.message?{message:pre.message,message_es:pre.message_es}:{})};
+   const confirmed=!!(checked&&checked.status==='ok'&&checked.parts&&checked.parts.subpremise&&checked.parts.subpremise.level==='CONFIRMED');
+   if(checked&&checked.status==='ok'&&!confirmed&&!data.unit_retry){
+      data.unit_retry=true;
+      return {ok:false,message:'I could not confirm apartment '+pre.unit+' at that address.',message_es:'No pude confirmar el apartamento '+pre.unit+' en esa dirección.'};
+   }
+   data.unit_retry=false;
+   if(data.validation)data.validation.unit_confirmed=confirmed;
+   return {ok:true,value:pre.value};
+}
 export function resolvedAddress(values,data) {
    const unit=String(values.unit ?? '').replace(/^(apt\.?|unit|#)\s*/i,'');
-   const street=data.street?.street || values.street || '',city=values.city && data.location?.state ? values.city+', '+data.location.state : data.location?.line || values.city_state || '';
-   return {street,unit,city,zip:String(values.zip || ''),line:street+(unit?' Apt '+unit:'')+', '+city+' '+values.zip,verified:data.street?.verified===true,said:data.street?.said || values.street || ''};
+   // Google's address, when it validated the street, city and ZIP code the form holds now (a later correction falls back to the caller's words)
+   const v=data.validation,checked=!!(v&&v.input&&v.input.street===String(values.street || '')&&v.input.zip===String(values.zip || '')&&v.input.city===String(values.city || values.city_state || ''));
+   const street=checked&&v.street?v.street:data.street?.street || values.street || '',city=checked&&v.city?v.city+(v.state?', '+v.state:''):values.city && data.location?.state ? values.city+', '+data.location.state : data.location?.line || values.city_state || '';
+   const zip=checked&&v.zip?v.zip:String(values.zip || '');
+   return {street,unit,city,zip,line:street+(unit?' Apt '+unit:'')+', '+city+' '+zip,verified:checked?v.verified===true:data.street?.verified===true,said:data.street?.said || values.street || '',
+      address_verified:checked&&v.verified===true,unit_verified:checked&&!!unit&&v.unit_confirmed===true,formatted:checked?v.formatted:''};
 }

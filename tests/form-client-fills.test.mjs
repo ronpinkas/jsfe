@@ -80,7 +80,7 @@ const submit = async (values, declined) => {
   await begin('en');
   await say('90023');
   const city = field(projectForm(session), 'city');
-  check(city && city.control === 'combobox' && city.current && !city.filled && city.choices.map(c => c.label).join('|') === 'Commerce|East Los Angeles|Los Angeles|Vernon', `several names: offered as the combobox's options [${JSON.stringify(city)}]`);
+  check(city && city.control === 'combobox' && !city.current && field(projectForm(session), 'street')?.current && !city.filled && city.choices.map(c => c.label).join('|') === 'Commerce|East Los Angeles|Los Angeles|Vernon', `several names: offered as the combobox's options, the street asked first [${JSON.stringify(city)}]`);
   let r = await submit({city: 'Vernon', street: '10 Main Street', unit: ''}, ['unit']);
   check(/10 Main Street, Vernon, CA 90023\. Is that correct\? Type YES, or type NO\.$/.test(r), `an offered city is taken from the card [${r}]`);
 }
@@ -93,11 +93,13 @@ const submit = async (values, declined) => {
   check(/10 Main Street, Vernon, CA 90023\. Is that correct\? Type YES, or type NO\.$/.test(r), `the revised ZIP code and its city are both kept [${r}]`);
 }
 {
-  // Typed text that is no offered option is still a city.
+  // Typed text that is no offered option is refused: the card comes back with the list (owner 2026-12-05).
   await begin('en');
   await say('90023');
-  const r = await submit({city: 'Boyle Heights', street: '10 Main Street', unit: ''}, ['unit']);
-  check(/10 Main Street, Boyle Heights, CA 90023\./.test(r), `other text in the combobox is the city [${r}]`);
+  let r = await submit({city: 'Boyle Heights', street: '10 Main Street', unit: ''}, ['unit']);
+  check(/^Which city is it: Commerce, East Los Angeles, Los Angeles or Vernon\?/.test(r) && field(projectForm(session), 'city')?.current, `other text in the combobox is refused, the list asked again [${r}]`);
+  r = await submit({city: 'Los Ángeles', street: '10 Main Street', unit: ''}, ['unit']);
+  check(/10 Main Street, Los Angeles, CA 90023\./.test(r), `a listed name with an accent is that name [${r}]`);
 }
 
 // Buttons: the read-back's YES / NO, then the part menu, each tapped by sending its `say`.
