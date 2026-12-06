@@ -980,7 +980,7 @@ See the [retry/yield/recovery contract](docs/copilot-reference.md#retry-yield-an
 
 > Transfer departments (`transfer-to-line`): the host stamps `cargo.transferLines` and consumes `cargo.transferTo`, see [docs/transfer-lines.md](docs/transfer-lines.md).
 
-> Scheduling (`sched-*` workers): the host stamps `cargo.scheduling` and answers one tool, `iag:calendar` (busy, find, book, move, cancel); the host's Save attaches the fixed part of each tenant-authored booking form with `attachScheduling(form, {service, op})` and installs `schedulingChangeForms()`; the shapes are in the header of [src/forms/scheduling-flows.js](src/forms/scheduling-flows.js).
+> Scheduling (`sched-*` workers): the host answers one tool, `iag:calendar` (busy, find, book, move, cancel). As with Leads, the host's Save writes the tenant's settings into the tenant's own forms: it attaches the fixed part of each tenant-authored booking form with `attachScheduling(form, {service, op, settings})` and installs `schedulingChangeForms(settings)`; the shapes are in the header of [src/forms/scheduling-flows.js](src/forms/scheduling-flows.js).
 
 A flow can take actions in the outside world through `CALL-TOOL` — charge a card, send an SMS,
 create a ticket. For ordinary `CALL-TOOL` flows, **the session returned by `updateActivity` records

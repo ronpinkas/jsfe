@@ -1,7 +1,7 @@
 // Scheduling on the real engine (owner 2026-12-05): the three templates booked, moved and cancelled, on calls and in text,
 // in English and Spanish, with the iag:calendar double recording every call. Now is Wednesday 2026-12-09, 10 AM Pacific.
 import assert from 'node:assert/strict';
-import {harness,FORMS} from './scheduling-fixture.mjs';
+import {harness,FORMS,TENANTS,bookSettings} from './scheduling-fixture.mjs';
 import {attachScheduling} from '../dist/forms/index.js';
 let checks=0;const check=(ok,label)=>{assert.ok(ok,label);checks++;};
 const ops=h=>h.calls.map(c=>c.op).join(',');
@@ -113,11 +113,11 @@ r=await h.say('yes');check(/^I could not confirm whether that went through, so p
 await h.say('book');await h.say('yes');check(h.calls.filter(c=>c.op==='book').length===1,`no answer: never booked twice [${ops(h)}]`);
 h=harness('A',{reply:{busy:new Error('down')}}).begin('book-new-patient');await h.say('book');
 r=await h.say('1');check(r==='I am sorry, I cannot see our calendar right now. Please try again a little later.',`calendar down: said, nothing offered [${r}]`);
-h=harness('A').begin('book-new-patient',{cargo:{scheduling:{services:{}}}});
+h=harness('A',{settings:{...TENANTS.A,services:{}}}).begin('book-new-patient');
 r=await h.say('book');check(r==='Sorry, I cannot book that here. Is there anything else I can help you with?'&&!h.calls.length,`a service the tenant does not offer [${r}]`);
 
 // ---- the host's Save: attaching again changes nothing; the tenant's fields and description stay as written ----
-const again=attachScheduling(FORMS.B,{service:'ac-repair',op:'book'});
+const again=attachScheduling(FORMS.B,{service:'ac-repair',op:'book',settings:bookSettings('B')});
 assert.deepEqual(again,FORMS.B);checks++;
 check(FORMS.B.form.inputs.map(i=>i.name).join()==='sched_zip,sched_calendar,sched_when,sched_slot,name'&&FORMS.B.description==='Book an AC repair',`attach: fixed inputs first, then the tenant's [${FORMS.B.form.inputs.map(i=>i.name)}]`);
 check(attachScheduling(FORMS.B,{service:'ac-repair',op:'cancel'}).performs[0].confirm.exact===true,'attach: a cancellation is confirmed exactly');
@@ -132,4 +132,10 @@ assert.throws(()=>attachScheduling(FORMS.B,{op:'delete'}),/unknown op/);checks++
  check(contactError('',plain)==='Sorry, I do need the phone or email associated with your account to proceed.','default error: unchanged');
  check(contactPrompt(cargo,booking,false).includes('associated with your booking.')&&contactPrompt(cargo,booking,false,false,true).includes('asociado con su cita'),'booking: named');
  check(contactError('',booking,true).includes('asociado con su cita'),'booking error es: named');}
+// ---- the settings live in the tenant's own flows, as the Leads card writes them; nothing reads them from the session ----
+{const {FLOWS}=await import('../dist/forms/index.js');
+ check(!/cargo\.scheduling\b/.test(JSON.stringify(FLOWS))&&!/cargo\.scheduling\b/.test(JSON.stringify(FORMS)),'settings: no worker or form reads cargo.scheduling');
+ const call=f=>f.form.before.find(st=>st.value==='sched-start').parameters.settings;
+ check(Object.keys(call(FORMS.B).services).join()==='ac-repair'&&call(FORMS.B).calendars.length===2&&call(FORMS.B).hours.timezone==='America/Los_Angeles','settings: a booking form carries its own service, the calendars and the hours');
+ check(Object.keys(call(FORMS.move).services).join()==='new-patient'&&call(FORMS.cancel).hours.timezone==='America/Los_Angeles','settings: the change forms carry every service');}
 console.log(`Scheduling journeys + contact wording: all ${checks} checks passed`);

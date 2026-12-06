@@ -2,14 +2,16 @@
  * Scheduling (owner 2026-12-05): the shared workers behind the tenant's booking, reschedule and cancel forms.
  * Tenant-agnostic; built into the system set like transfer-to-line.
  *
- * The User Admin Scheduling card writes ordinary native Performers that call these workers; the tenant's calendars and
- * services are not in any flow. The host stamps them on every turn as cargo.scheduling:
+ * The User Admin Scheduling card writes ordinary native Performers that call these workers. Like the Leads card, it writes
+ * the tenant's settings into those flows when it saves: each form's sched-start call carries them as `settings`, and
+ * sched-start keeps them in the form's data (cargo.forms[form].data.settings) for the other workers:
  *   { hours: { timezone, hours },                      the business hours (the User Admin hours editor's shape)
  *     calendars: [{ key, name, name_es?, schedule?, zips?, skills? }],
  *     services: { <key>: { name, name_es?, length, buffer?, time: 'exact'|'window', step?, windows?, per?,
  *                 avail: 'check'|'accept', notice?, ahead?, skill?, who: 'pick'|'first'|'later', leads: 'us'|'customer',
- *                 cutoff? (minutes before the start after which it cannot be changed here) } },
- *     identified: true when the channel's own number identifies the customer (a call, a text) }
+ *                 cutoff? (minutes before the start after which it cannot be changed here) } } }
+ * A booking form's services hold the one it books; the reschedule and cancel forms hold every service. The channel's own
+ * number identifies the customer on a call or a text (cargo.channel, set by the host); on the web a one-time code does.
  *
  * One host tool, iag:calendar ({ op, request, container: the cargo }), does everything that needs a tenant's data or credentials:
  *   busy   { calendars, days }        → [{ calendar, start, end }]
@@ -45,11 +47,11 @@ const ANYTHING_ELSE_ES=" {{anythingElse('es')}}";
 
 // ---- pure pieces, inlined into the expressions (standard functions are in scope by name there) ----
 
-// The form's settings, from cargo.scheduling and the service the form names.
-function startData(cargo, form, service, op) {
-   const cfg = cargo.scheduling || {}, svc = (cfg.services || {})[service] || null, cals = Array.isArray(cfg.calendars) ? cfg.calendars : [];
+// The form's settings, as its own flow passes them, and the service the form names.
+function startData(cargo, form, service, op, settings) {
+   const cfg = settings && typeof settings === 'object' ? settings : {}, svc = (cfg.services || {})[service] || null, cals = Array.isArray(cfg.calendars) ? cfg.calendars : [];
    // every flag a form's conditions read is set, false when it does not apply: an unset one blocks the form
-   const data = Object.assign({}, cargo.forms[form].data || {}, {op: op, service: service, ok: op !== 'book' || !!svc, need_zip: false, pick: false, customer_leads: false});
+   const data = Object.assign({}, cargo.forms[form].data || {}, {settings: cfg, op: op, service: service, ok: op !== 'book' || !!svc, need_zip: false, pick: false, customer_leads: false});
    if (svc) {
       data.service_name = String(svc.name || service);
       data.service_name_es = String(svc.name_es || svc.name || service);
@@ -135,7 +137,7 @@ function bookingData(data, bookings, services, timezone, voice) {
 
 // The exact request for the confirmed action, and the read-back that confirms it.
 function prepareData(cargo, form) {
-   const f = cargo.forms[form], d = f.data || {}, v = f.values || {}, cfg = cargo.scheduling || {};
+   const f = cargo.forms[form], d = f.data || {}, v = f.values || {}, cfg = cargo.forms[form].data.settings || {};
    const svc = (cfg.services || {})[d.service] || {}, tz = (cfg.hours && cfg.hours.timezone) || 'UTC', today = todayIn(tz);
    const cal = (cfg.calendars || []).filter(function (c) { return d.slot && c.key === d.slot.calendar; })[0];
    const yn = {en: yesNoKeys('en', cargo), es: yesNoKeys('es', cargo)};
@@ -167,7 +169,7 @@ function prepareData(cargo, form) {
 
 // What the customer hears once the calendar answered.
 function presentLine(cargo, form, result, es) {
-   const d = cargo.forms[form].data || {}, cfg = cargo.scheduling || {}, svc = (cfg.services || {})[d.service] || {};
+   const d = cargo.forms[form].data || {}, cfg = cargo.forms[form].data.settings || {}, svc = (cfg.services || {})[d.service] || {};
    const today = todayIn((cfg.hours && cfg.hours.timezone) || 'UTC');
    const L = es ? 'es' : 'en', name = es ? (d.service_name_es || d.service_name || 'cita') : (d.service_name || 'appointment');
    const status = result && result.status;
@@ -189,26 +191,26 @@ function presentLine(cargo, form, result, es) {
 
 // ---- workers ----
 
-const start=C('sched-start','Load the service the form books from cargo.scheduling; a service the tenant does not offer ends the form.',[
-   S('sched_start','ok',E(startData,'cargo','form','service','op')),
+const start=C('sched-start','Keep the settings the form passes and load the service it books; a service the tenant does not offer ends the form.',[
+   S('sched_start','ok',E(startData,'cargo','form','service','op','settings')),
    ...STOP('sched_start_stop','!ok',"'Sorry, I cannot book that here.'","'Lo siento, no puedo reservar eso aquí.'","'unresolved'","'scheduling_not_offered'")
-],{parameters:[P('form'),P('service'),P('op')],variables:V({ok:false,...STOP_VARS}),contract:{result:{path:'cargo.forms[form].data',type:'object'}}});
+],{parameters:[P('form'),P('service'),P('op'),P('settings','object')],variables:V({ok:false,...STOP_VARS}),contract:{result:{path:'cargo.forms[form].data',type:'object'}}});
 
 const zip=C('sched-zip-validate','A zip code no calendar covers is outside the service area.',[
-   S('sched_zip_check','noop',"(function(cfg,svc,zip){var ok="+E(eligible,'cfg','svc','zip')+".length>0;cargo.inputCheck=ok?{ok:true,value:zip}:{ok:false,message:'Sorry, we do not serve zip code '+zip+'.',message_es:'Lo siento, no damos servicio en el código postal '+zip+'.'};return true;})(cargo.scheduling||{},((cargo.scheduling||{}).services||{})[cargo.forms[form].data.service],String(value))")
+   S('sched_zip_check','noop',"(function(cfg,svc,zip){var ok="+E(eligible,'cfg','svc','zip')+".length>0;cargo.inputCheck=ok?{ok:true,value:zip}:{ok:false,message:'Sorry, we do not serve zip code '+zip+'.',message_es:'Lo siento, no damos servicio en el código postal '+zip+'.'};return true;})((cargo.forms[form].data.settings||{}),((cargo.forms[form].data.settings||{}).services||{})[cargo.forms[form].data.service],String(value))")
 ],{parameters:[P('form'),P('value')],contract:{result:{path:'cargo.inputCheck',type:'object'}}});
 
 const calendarPrompt=C('sched-calendar-prompt','Offer the calendars that cover the customer\'s zip code, by name, and first available.',[
-   S('sched_calendar_prompt','noop',"(function(d,cfg,voice){var cals="+E(eligible,'cfg','(cfg.services||{})[d.service]',"String((cargo.forms[form].values||{}).sched_zip||'')")+",names=cals.map(function(c){return c.name;}),names_es=cals.map(function(c){return c.name_es||c.name;});d.calendar_choices=cals.map(function(c,i){return {key:c.key,keys:[String(i+1)],phrases:[c.name].concat(c.name_es?[c.name_es]:[]),label:c.name,label_es:c.name_es||c.name,neutral:true};}).concat([{key:'any',keys:[String(cals.length+1)],phrases:['first available','anyone','any','whoever is first','el primero disponible','cualquiera'],label:'First available',label_es:'El primero disponible',neutral:true}]);d.calendar_question='Who would you like: '+"+E(listed,'names',"'or'")+"+'? Or I can book whoever is first available.'+(voice?'':' Type 1 to '+(cals.length+1)+'.');d.calendar_question_es='¿Con quién desea: '+"+E(listed,'names_es',"'o'")+"+'? O puedo reservar con el primero disponible.'+(voice?'':' Escriba del 1 al '+(cals.length+1)+'.');return true;})(cargo.forms[form].data,cargo.scheduling||{},cargo.voice===true)")
+   S('sched_calendar_prompt','noop',"(function(d,cfg,voice){var cals="+E(eligible,'cfg','(cfg.services||{})[d.service]',"String((cargo.forms[form].values||{}).sched_zip||'')")+",names=cals.map(function(c){return c.name;}),names_es=cals.map(function(c){return c.name_es||c.name;});d.calendar_choices=cals.map(function(c,i){return {key:c.key,keys:[String(i+1)],phrases:[c.name].concat(c.name_es?[c.name_es]:[]),label:c.name,label_es:c.name_es||c.name,neutral:true};}).concat([{key:'any',keys:[String(cals.length+1)],phrases:['first available','anyone','any','whoever is first','el primero disponible','cualquiera'],label:'First available',label_es:'El primero disponible',neutral:true}]);d.calendar_question='Who would you like: '+"+E(listed,'names',"'or'")+"+'? Or I can book whoever is first available.'+(voice?'':' Type 1 to '+(cals.length+1)+'.');d.calendar_question_es='¿Con quién desea: '+"+E(listed,'names_es',"'o'")+"+'? O puedo reservar con el primero disponible.'+(voice?'':' Escriba del 1 al '+(cals.length+1)+'.');return true;})(cargo.forms[form].data,(cargo.forms[form].data.settings||{}),cargo.voice===true)")
 ],{parameters:[P('form'),P('input')],contract:{result:{path:'cargo.forms[form].data',type:'object'}}});
 
 const when=C('sched-when-validate','Read when the customer would like to come; a time with no day keeps the day already asked for; words with no day or time are asked again.',[
-   S('sched_when_read','pref',"readWhen(String(value),{timezone:((cargo.scheduling||{}).hours||{}).timezone||'UTC'})"),
+   S('sched_when_read','pref',"readWhen(String(value),{timezone:((cargo.forms[form].data.settings||{}).hours||{}).timezone||'UTC'})"),
    S('sched_when_check','noop',"(function(d){if(!pref){cargo.inputCheck={ok:false,message:'Sorry, I did not catch a day or time.',message_es:'Disculpe, no entendí un día o una hora.'};return true;}if(!pref.dates&&!pref.later&&!pref.any&&d.pref&&d.pref.dates){pref.dates=d.pref.dates;}d.not_before=pref.later&&d.slots&&d.slots.length?new Date(Date.parse(d.slots[d.slots.length-1].start)+60000).toISOString():null;d.pref=pref.any||pref.later?null:pref;cargo.inputCheck={ok:true,value:String(value)};return true;})(cargo.forms[form].data)")
 ],{parameters:[P('form'),P('value')],variables:V({pref:null}),contract:{result:{path:'cargo.inputCheck',type:'object'}}});
 
 const offer=C('sched-offer','Before each time question: read the busy times (unless the customer\'s time is accepted) and offer up to three open times.',[
-   S('sched_offer_cfg','cfg','cargo.scheduling || {}'),
+   S('sched_offer_cfg','cfg','(cargo.forms[form].data.settings||{})'),
    S('sched_offer_data','d','cargo.forms[form].data'),
    S('sched_offer_svc','svc',"(cfg.services || {})[d.service] || {}"),
    S('sched_offer_values','vals','cargo.forms[form].values || {}'),
@@ -226,14 +228,14 @@ const slot=C('sched-slot-validate','Take an offered time; LATER moves the offer 
 ],{parameters:[P('form'),P('value')],contract:{result:{path:'cargo.inputCheck',type:'object'}}});
 
 const find=C('sched-find','Before the booking question: prove who the customer is (a one-time code unless their own number identifies them), then list their upcoming bookings.',[
-   W('sched_find_verify',"!((cargo.scheduling || {}).identified === true) && cargo.otpVerified !== true",{id:'sched_find_auth',type:'FLOW',value:'authenticate-user',callType:'call',parameters:{parent_form:'{{form}}',on_file:'your booking',on_file_es:'su cita'}}),
-   W('sched_find_lookup',"(cargo.scheduling || {}).identified === true || cargo.otpVerified === true",CALENDAR('sched_find_tool','find',{},'found','null')),
-   S('sched_find_data','noop',E(bookingData,'cargo.forms[form].data','found && found.bookings',"(cargo.scheduling || {}).services || {}","((cargo.scheduling || {}).hours || {}).timezone || 'UTC'",'cargo.voice === true')),
+   W('sched_find_verify',"!(['voice','sms','whatsapp'].indexOf(cargo.channel) >= 0) && cargo.otpVerified !== true",{id:'sched_find_auth',type:'FLOW',value:'authenticate-user',callType:'call',parameters:{parent_form:'{{form}}',on_file:'your booking',on_file_es:'su cita'}}),
+   W('sched_find_lookup',"['voice','sms','whatsapp'].indexOf(cargo.channel) >= 0 || cargo.otpVerified === true",CALENDAR('sched_find_tool','find',{},'found','null')),
+   S('sched_find_data','noop',E(bookingData,'cargo.forms[form].data','found && found.bookings',"(cargo.forms[form].data.settings||{}).services || {}","((cargo.forms[form].data.settings||{}).hours || {}).timezone || 'UTC'",'cargo.voice === true')),
    ...STOP('sched_find_stop',"cargo.forms[form].data.no_bookings","!found ? 'I am sorry, I cannot look up appointments right now.' : (cargo.forms[form].data.locked_note || 'I do not see any upcoming appointments for you.')","!found ? 'Lo siento, no puedo consultar citas en este momento.' : (cargo.forms[form].data.locked_note_es || 'No veo citas próximas a su nombre.')","found ? 'resolved' : 'unresolved'","found ? (cargo.forms[form].data.locked_note ? 'booking_inside_cutoff' : 'no_bookings') : 'calendar_unavailable'")
 ],{parameters:[P('form'),P('input')],variables:V({found:null,...STOP_VARS}),contract:{tools:['iag:calendar'],result:{path:'cargo.forms[form].data',type:'object'}}});
 
 const booking=C('sched-booking-validate','Take one of the customer\'s bookings; a move offers times for the same service, on the same calendar.',[
-   S('sched_booking_check','noop',"(function(d){var b=(d.bookings||[]).filter(function(x){return String(x.id)===String(value);})[0];if(!b){cargo.inputCheck={ok:false,quiet:true};return true;}var svc=((cargo.scheduling||{}).services||{})[b.service]||{};d.booking=b;d.service=b.service;d.customer_leads=svc.leads==='customer';d.service_name=String(svc.name||b.service||'');d.service_name_es=String(svc.name_es||svc.name||b.service||'');cargo.inputCheck={ok:true,value:String(b.id)};return true;})(cargo.forms[form].data)")
+   S('sched_booking_check','noop',"(function(d){var b=(d.bookings||[]).filter(function(x){return String(x.id)===String(value);})[0];if(!b){cargo.inputCheck={ok:false,quiet:true};return true;}var svc=((cargo.forms[form].data.settings||{}).services||{})[b.service]||{};d.booking=b;d.service=b.service;d.customer_leads=svc.leads==='customer';d.service_name=String(svc.name||b.service||'');d.service_name_es=String(svc.name_es||svc.name||b.service||'');cargo.inputCheck={ok:true,value:String(b.id)};return true;})(cargo.forms[form].data)")
 ],{parameters:[P('form'),P('value')],contract:{result:{path:'cargo.inputCheck',type:'object'}}});
 
 const prepare=C('sched-prepare','The exact request for the confirmed booking, move or cancellation, and its read-back.',[
@@ -276,10 +278,10 @@ const clone=value=>JSON.parse(JSON.stringify(value));
 
 /**
  * The scheduling inputs, first step, read-back and action, attached to a form the tenant authored (its name, description
- * and own fields, as the Leads card writes them). `op` is book, move or cancel; `service` the cargo.scheduling.services
- * key a booking form books. Idempotent: a form saved again gets the current fixed part, its own fields untouched.
+ * and own fields, as the Leads card writes them). `op` is book, move or cancel; `service` the settings.services
+ * key a booking form books; `settings` the tenant's (header), written into the form's sched-start call. Idempotent: a form saved again gets the current fixed part, its own fields untouched.
  */
-export function attachScheduling(declaration, {service = '', op = 'book'} = {}) {
+export function attachScheduling(declaration, {service = '', op = 'book', settings = {}} = {}) {
    if (!ACTIONS[op]) throw new Error(`attachScheduling: unknown op ${op}`);
    const flow=clone(declaration), form=flow.form=flow.form || {};
    const own=(form.inputs || []).filter(input=>!String(input && input.name || '').startsWith('sched_'));
@@ -287,7 +289,7 @@ export function attachScheduling(declaration, {service = '', op = 'book'} = {}) 
       :op==='move'?[INPUTS.sched_booking,INPUTS.sched_when,{...INPUTS.sched_slot,depends_on:['sched_booking'],reset_on:['sched_when','sched_booking']}]
       :[INPUTS.sched_booking];
    form.inputs=[...clone(fixed),...own];
-   form.before=[{id:OWN_STEP,type:'FLOW',value:'sched-start',callType:'call',parameters:{form:'{{form_instance}}',service,op}},...(form.before || []).filter(step=>step && step.id!==OWN_STEP)];
+   form.before=[{id:OWN_STEP,type:'FLOW',value:'sched-start',callType:'call',parameters:{form:'{{form_instance}}',service,op,settings:clone(settings)}},...(form.before || []).filter(step=>step && step.id!==OWN_STEP)];
    form.confirm={question:'{{cargo.schedulingConfirm.question}}',question_es:'{{cargo.schedulingConfirm.question_es}}'};
    const a=ACTIONS[op];
    flow.performs=[{action:a.action,effect:a.effect,flow:'sched-execute',confirm:{exact:true},outcomes:{[a.ok]:'resolved',taken:'unresolved',failed:'unresolved',unknown:'unresolved'}}];
@@ -296,12 +298,13 @@ export function attachScheduling(declaration, {service = '', op = 'book'} = {}) 
    return flow;
 }
 
-/** The tenant's reschedule and cancel forms: no fields of their own, so nothing for the tenant to author. */
-export function schedulingChangeForms() {
+/** The tenant's reschedule and cancel forms: no fields of their own, so nothing for the tenant to author. `settings`
+ * holds every service (header). */
+export function schedulingChangeForms(settings = {}) {
    const base=(id,name,description)=>({declarationVersion:2,id,name,version:'1.0.0',primary:true,description,form:{inputs:[]}});
    return [
-      attachScheduling(base('reschedule-appointment','RescheduleAppointment','The customer wants to move an appointment they already have to another day or time.'),{op:'move'}),
-      attachScheduling(base('cancel-appointment','CancelAppointment','The customer wants to cancel an appointment they already have.'),{op:'cancel'}),
+      attachScheduling(base('reschedule-appointment','RescheduleAppointment','The customer wants to move an appointment they already have to another day or time.'),{op:'move',settings}),
+      attachScheduling(base('cancel-appointment','CancelAppointment','The customer wants to cancel an appointment they already have.'),{op:'cancel',settings}),
    ];
 }
 
