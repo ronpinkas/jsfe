@@ -11,7 +11,7 @@
  *                 cutoff? (minutes before the start after which it cannot be changed here) } },
  *     identified: true when the channel's own number identifies the customer (a call, a text) }
  *
- * One host tool, iag:calendar ({ op, request }), does everything that needs a tenant's data or credentials:
+ * One host tool, iag:calendar ({ op, request, container: the cargo }), does everything that needs a tenant's data or credentials:
  *   busy   { calendars, days }        → [{ calendar, start, end }]
  *   find   {}                         → { bookings: [{ id, service, calendar, start, end, date, from, to, window }] }
  *          the bookings of the verified customer: the caller's own number, or the contact a one-time code proved
@@ -33,7 +33,7 @@ const V=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,{type:Array.isAr
 const E=(fn,...args)=>`(${fn.toString()})(${args.join(',')})`;
 const P=(name,type='string')=>({name,type,description:name});
 const C=(id,summary,steps,extra={})=>defineWorker({id,name:id.split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(''),description:summary,...extra,contract:{role:'worker',summary,...extra.contract},steps});
-const CALENDAR=(id,op,request,variable,fallback)=>({id,type:'CALL-TOOL',tool:'iag:calendar',variable,args:{op,request},onFail:S(id+'_failed',variable,fallback)});
+const CALENDAR=(id,op,request,variable,fallback)=>({id,type:'CALL-TOOL',tool:'iag:calendar',variable,args:{op,request,container:'{{cargo}}'},onFail:S(id+'_failed',variable,fallback)});
 // Ends the form and every flow under it: a worker's own END would end only the worker, and the form would ask on.
 // Its wording is set in the worker's own stop_* variables first, so the new root flow receives plain values.
 const STOP=(id,condition,message,message_es,outcome,reason)=>[
