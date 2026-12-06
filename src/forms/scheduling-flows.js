@@ -1,0 +1,262 @@
+/**
+ * Scheduling (owner 2026-12-05): the shared workers behind the tenant's booking, reschedule and cancel forms.
+ * Tenant-agnostic; built into the system set like transfer-to-line.
+ *
+ * The User Admin Scheduling card writes ordinary native Performers that call these workers; the tenant's calendars and
+ * services are not in any flow. The host stamps them on every turn as cargo.scheduling:
+ *   { hours: { timezone, hours },                      the business hours (the User Admin hours editor's shape)
+ *     calendars: [{ key, name, name_es?, schedule?, zips?, skills? }],
+ *     services: { <key>: { name, name_es?, length, buffer?, time: 'exact'|'window', step?, windows?, per?,
+ *                 avail: 'check'|'accept', notice?, ahead?, skill?, who: 'pick'|'first'|'later', leads: 'us'|'customer',
+ *                 cutoff? (minutes before the start after which it cannot be changed here) } },
+ *     identified: true when the channel's own number identifies the customer (a call, a text) }
+ *
+ * One host tool, iag:calendar ({ op, request }), does everything that needs a tenant's data or credentials:
+ *   busy   { calendars, days }        → [{ calendar, start, end }]
+ *   find   {}                         → { bookings: [{ id, service, calendar, start, end, date, from, to, window }] }
+ *          the bookings of the verified customer: the caller's own number, or the contact a one-time code proved
+ *   book   { service, calendar, start, end, window, zip, customer } → { status: 'booked'|'taken'|'failed', id? }
+ *   move   { id, service, calendar, start, end, window }           → { status: 'moved'|'taken'|'failed' } (the old time
+ *          is kept until the new one is booked)
+ *   cancel { id }                                                   → { status: 'cancelled'|'failed' }
+ *
+ * A form names its service and operation once, in its first step:
+ *   { type:'FLOW', value:'sched-start', parameters:{ form:'{{form_instance}}', service:'ac-repair', op:'book' } }
+ * and declares, as applicable: zip (validator sched-zip-validate), calendar (refresh sched-calendar-prompt, choices_from
+ * calendar_choices), when (validator sched-when-validate), slot (refresh sched-offer, choices_from slot_choices,
+ * validator sched-slot-validate, rank_parameters reading when), booking (refresh sched-find, choices_from
+ * booking_choices, validator sched-booking-validate), with prepare sched-prepare, present sched-present and one action
+ * whose flow is sched-execute.
+ */
+import {defineWorker} from './contracts.js';
+
+const S=(id,variable,value)=>({id,type:'SET',variable,value});
+const W=(id,condition,step)=>({id,type:'CASE',branches:{['condition: '+condition]:step,default:S(id+'_skip','noop','true')}});
+const V=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,{type:Array.isArray(v)?'array':v===null||typeof v==='object'?'object':typeof v,value:v}]));
+const E=(fn,...args)=>`(${fn.toString()})(${args.join(',')})`;
+const P=(name,type='string')=>({name,type,description:name});
+const C=(id,summary,steps,extra={})=>defineWorker({id,name:id.split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(''),description:summary,...extra,contract:{role:'worker',summary,...extra.contract},steps});
+const CALENDAR=(id,op,request,variable,fallback)=>({id,type:'CALL-TOOL',tool:'iag:calendar',variable,args:{op,request},onFail:S(id+'_failed',variable,fallback)});
+// Ends the form and every flow under it: a worker's own END would end only the worker, and the form would ask on.
+// Its wording is set in the worker's own stop_* variables first, so the new root flow receives plain values.
+const STOP=(id,condition,message,message_es,outcome,reason)=>[
+   S(id+'_message','stop_message',message),S(id+'_message_es','stop_message_es',message_es),S(id+'_outcome','stop_outcome',outcome),S(id+'_reason','stop_reason',reason),
+   W(id,condition,{id:id+'_flow',type:'FLOW',value:'sched-stop',callType:'reboot',parameters:{message:'{{stop_message}}',message_es:'{{stop_message_es}}',outcome:'{{stop_outcome}}',reason:'{{stop_reason}}'}})];
+const STOP_VARS={stop_message:'',stop_message_es:'',stop_outcome:'',stop_reason:''};
+const ANYTHING_ELSE=" {{anythingElse('en')}}";
+const ANYTHING_ELSE_ES=" {{anythingElse('es')}}";
+
+// ---- pure pieces, inlined into the expressions (standard functions are in scope by name there) ----
+
+// The form's settings, from cargo.scheduling and the service the form names.
+function startData(cargo, form, service, op) {
+   const cfg = cargo.scheduling || {}, svc = (cfg.services || {})[service] || null, cals = Array.isArray(cfg.calendars) ? cfg.calendars : [];
+   // every flag a form's conditions read is set, false when it does not apply: an unset one blocks the form
+   const data = Object.assign({}, cargo.forms[form].data || {}, {op: op, service: service, ok: op !== 'book' || !!svc, need_zip: false, pick: false, customer_leads: false});
+   if (svc) {
+      data.service_name = String(svc.name || service);
+      data.service_name_es = String(svc.name_es || svc.name || service);
+      data.need_zip = cals.some(function (c) { return Array.isArray(c.zips) && c.zips.length > 0; });
+      data.pick = svc.who === 'pick' && cals.length > 1;
+      data.customer_leads = svc.leads === 'customer';
+   } else {
+      data.service_name = '';
+      data.service_name_es = '';
+   }
+   cargo.forms[form].data = data;
+   return data.ok;
+}
+
+// The calendars that can take the service at the customer's zip code.
+function eligible(cfg, svc, zip) {
+   const skill = String((svc && svc.skill) || '').toLowerCase();
+   return (Array.isArray(cfg.calendars) ? cfg.calendars : []).filter(function (c) {
+      return zipCovered(c.zips, zip) && (!skill || (Array.isArray(c.skills) && c.skills.some(function (s) { return String(s).toLowerCase() === skill; })));
+   });
+}
+
+// "a, b or c" / "a, b o c" (inlined functions see no module scope: offerData and bookingData carry their own copy).
+function listed(items, or) {
+   return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1];
+}
+
+// The offered times as choices, and the question that offers them.
+function offerData(data, slots, voice) {
+   const listed = function (items, or) { return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1]; };
+   const later = {key: 'later', phrases: ['later', 'something later', 'a later time', 'later times', 'más tarde', 'algo más tarde', 'otra hora más tarde'], label: 'A later time', label_es: 'Más tarde', neutral: true};
+   data.slots = slots;
+   // an exact time is also picked by its clock ("10 AM", "a las 10"), never by a bare number, which is a key
+   const clocks = function (s) {
+      if (s.window) return [];
+      const h = parseInt(s.from, 10), m = s.from.slice(3), h12 = h % 12 || 12, ap = h < 12 ? 'am' : 'pm', hm = m === '00' ? String(h12) : h12 + ':' + m;
+      return [hm + ' ' + ap, hm + ap, 'at ' + hm, 'a las ' + (m === '00' ? String(h) : h + ':' + m), 'a la ' + hm];
+   };
+   const clockCount = {};
+   slots.forEach(function (s) { clocks(s).forEach(function (c) { clockCount[c] = (clockCount[c] || 0) + 1; }); });
+   data.slot_choices = slots.map(function (s, i) {
+      const own = clocks(s).filter(function (c) { return clockCount[c] === 1; });
+      return {key: s.key, keys: [String(i + 1)], phrases: [s.label, s.label_es].concat(own, slots.length === 1 ? ['yes', 'sí', 'si', 'that works', 'ok', 'okay'] : []), label: s.label, label_es: s.label_es, neutral: true};
+   }).concat(slots.length ? [later] : []);
+   const en = slots.map(function (s) { return s.label; }), es = slots.map(function (s) { return s.label_es; });
+   const keysEn = voice ? '' : ' ' + (slots.length > 1 ? 'Type 1 to ' + slots.length + '.' : 'Type 1 or YES.');
+   const keysEs = voice ? '' : ' ' + (slots.length > 1 ? 'Escriba del 1 al ' + slots.length + '.' : 'Escriba 1 o SÍ.');
+   if (!slots.length) {
+      data.slot_question = data.pref ? 'I do not have an opening then. What other day or time would work for you?' : 'I do not see an opening in the coming days. What day or time would work for you?';
+      data.slot_question_es = data.pref ? 'No tengo un espacio disponible en ese momento. ¿Qué otro día u hora le funcionaría?' : 'No veo espacios disponibles en los próximos días. ¿Qué día u hora le funcionaría?';
+   } else if (slots.length === 1) {
+      data.slot_question = 'I have ' + en[0] + '. Does that work for you?' + keysEn;
+      data.slot_question_es = 'Tengo ' + es[0] + '. ¿Le funciona?' + keysEs;
+   } else {
+      data.slot_question = 'I have ' + listed(en, 'or') + '. Which works for you? You can also ask for another day or time.' + keysEn;
+      data.slot_question_es = 'Tengo ' + listed(es, 'o') + '. ¿Cuál le funciona? También puede pedir otro día u hora.' + keysEs;
+   }
+   return true;
+}
+
+// The customer's bookings as choices; one too close to change is named and not offered.
+function bookingData(data, bookings, services, timezone, voice) {
+   const listed = function (items, or) { return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1]; };
+   const today = todayIn(timezone);
+   const name = function (b, es) { const s = services[b.service] || {}; return String((es ? s.name_es : '') || s.name || b.service || (es ? 'cita' : 'appointment')); };
+   const word = function (b, es) { return name(b, es) + (es ? ' ' : ' ') + slotToWords(b, es ? 'es' : 'en', today); };
+   const open = [], locked = [];
+   (Array.isArray(bookings) ? bookings : []).forEach(function (b) {
+      const cutoff = Number((services[b.service] || {}).cutoff) || 0;
+      if (minutesUntil(b.start) < Math.max(0, cutoff)) { locked.push(b); } else { open.push(b); }
+   });
+   data.bookings = open;
+   data.booking_choices = open.map(function (b, i) { return {key: String(b.id), keys: [String(i + 1)], phrases: [word(b, false), word(b, true)].concat(open.length === 1 ? ['yes', 'sí', 'si', 'that one', 'esa'] : []), label: word(b, false), label_es: word(b, true), neutral: true}; });
+   data.locked_note = locked.length ? 'Your ' + word(locked[0], false) + ' is too close to change here; please call our office.' : '';
+   data.locked_note_es = locked.length ? 'Su cita de ' + word(locked[0], true) + ' está demasiado cerca para cambiarla aquí; por favor llame a nuestra oficina.' : '';
+   data.no_bookings = !open.length;
+   const keys = voice ? '' : (open.length > 1 ? ' Type 1 to ' + open.length + '.' : ' Type 1 or YES.');
+   const keysEs = voice ? '' : (open.length > 1 ? ' Escriba del 1 al ' + open.length + '.' : ' Escriba 1 o SÍ.');
+   data.booking_question = open.length === 1 ? 'I found your ' + word(open[0], false) + '. Is that the one?' + keys : 'Which appointment is it: ' + listed(open.map(function (b) { return word(b, false); }), 'or') + '?' + keys;
+   data.booking_question_es = open.length === 1 ? 'Encontré su cita de ' + word(open[0], true) + '. ¿Es esa?' + keysEs : '¿Qué cita es: ' + listed(open.map(function (b) { return word(b, true); }), 'o') + '?' + keysEs;
+   return true;
+}
+
+// The exact request for the confirmed action, and the read-back that confirms it.
+function prepareData(cargo, form) {
+   const f = cargo.forms[form], d = f.data || {}, v = f.values || {}, cfg = cargo.scheduling || {};
+   const svc = (cfg.services || {})[d.service] || {}, tz = (cfg.hours && cfg.hours.timezone) || 'UTC', today = todayIn(tz);
+   const cal = (cfg.calendars || []).filter(function (c) { return d.slot && c.key === d.slot.calendar; })[0];
+   const yn = {en: yesNoKeys('en', cargo), es: yesNoKeys('es', cargo)};
+   const name = {en: d.service_name || 'appointment', es: d.service_name_es || d.service_name || 'cita'};
+   const customer = {};
+   Object.keys(v).forEach(function (k) { if (['zip', 'calendar', 'when', 'slot', 'booking'].indexOf(k) < 0) customer[k] = v[k]; });
+   if (d.op === 'cancel') {
+      cargo.actionRequest = {op: 'cancel', id: String(d.booking.id)};
+      cargo.schedulingConfirm = {
+         question: 'Would you like me to cancel your ' + name.en + ' ' + slotToWords(d.booking, 'en', today) + '? If you would rather move it to another time, just say so. ' + yn.en,
+         question_es: '¿Desea que cancele su cita de ' + name.es + ' ' + slotToWords(d.booking, 'es', today) + '? Si prefiere cambiarla a otra hora, solo dígalo. ' + yn.es};
+      return true;
+   }
+   const who = svc.who === 'later' ? '' : String(d.slot.calendar || '');
+   const withWhom = d.pick && cal ? {en: ' with ' + cal.name, es: ' con ' + (cal.name_es || cal.name)} : {en: '', es: ''};
+   if (d.op === 'move') {
+      cargo.actionRequest = {op: 'move', id: String(d.booking.id), service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window};
+      cargo.schedulingConfirm = {
+         question: 'To confirm: I will move your ' + name.en + ' from ' + slotToWords(d.booking, 'en', today) + ' to ' + slotToWords(d.slot, 'en', today) + '. Is that right? ' + yn.en,
+         question_es: 'Para confirmar: cambiaré su cita de ' + name.es + ' de ' + slotToWords(d.booking, 'es', today) + ' a ' + slotToWords(d.slot, 'es', today) + '. ¿Es correcto? ' + yn.es};
+      return true;
+   }
+   cargo.actionRequest = {op: 'book', service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window, zip: String(v.zip || ''), customer: customer};
+   cargo.schedulingConfirm = {
+      question: 'To confirm: ' + name.en + ' ' + slotToWords(d.slot, 'en', today) + withWhom.en + '. Shall I book it? ' + yn.en,
+      question_es: 'Para confirmar: ' + name.es + ' ' + slotToWords(d.slot, 'es', today) + withWhom.es + '. ¿Reservo la cita? ' + yn.es};
+   return true;
+}
+
+// What the customer hears once the calendar answered.
+function presentLine(cargo, form, result, es) {
+   const d = cargo.forms[form].data || {}, cfg = cargo.scheduling || {}, svc = (cfg.services || {})[d.service] || {};
+   const today = todayIn((cfg.hours && cfg.hours.timezone) || 'UTC');
+   const L = es ? 'es' : 'en', name = es ? (d.service_name_es || d.service_name || 'cita') : (d.service_name || 'appointment');
+   const status = result && result.status;
+   if (status === 'booked') {
+      return es ? 'Listo, su cita de ' + name + ' quedó reservada para ' + slotToWords(d.slot, L, today) + '.' + (svc.who === 'later' ? ' Nuestra oficina le avisará quién irá.' : '')
+         : 'You are all set: ' + name + ' ' + slotToWords(d.slot, L, today) + '.' + (svc.who === 'later' ? ' Our office will let you know who is coming.' : '');
+   } else if (status === 'moved') {
+      return es ? 'Listo, su cita de ' + name + ' ahora es ' + slotToWords(d.slot, L, today) + '.' : 'Done. Your ' + name + ' is now ' + slotToWords(d.slot, L, today) + '.';
+   } else if (status === 'cancelled') {
+      return es ? 'Su cita de ' + name + ' ' + slotToWords(d.booking, L, today) + ' quedó cancelada.' : 'Your ' + name + ' ' + slotToWords(d.booking, L, today) + ' is cancelled.';
+   } else if (status === 'taken') {
+      return es ? 'Lo siento, ese horario se acaba de ocupar. Pídame otra hora cuando guste.' : 'I am sorry, that time was just taken. Ask me for another time whenever you like.';
+   } else if (status === 'failed') {
+      return es ? 'Lo siento, no pude hacer ese cambio en este momento.' : 'I am sorry, I could not make that change right now.';
+   } else {
+      return es ? 'No pude confirmar si el cambio se hizo, así que por favor consulte con nuestra oficina antes de intentarlo de nuevo.' : 'I could not confirm whether that went through, so please check with our office before trying again.';
+   }
+}
+
+// ---- workers ----
+
+const start=C('sched-start','Load the service the form books from cargo.scheduling; a service the tenant does not offer ends the form.',[
+   S('sched_start','ok',E(startData,'cargo','form','service','op')),
+   ...STOP('sched_start_stop','!ok',"'Sorry, I cannot book that here.'","'Lo siento, no puedo reservar eso aquí.'","'unresolved'","'scheduling_not_offered'")
+],{parameters:[P('form'),P('service'),P('op')],variables:V({ok:false,...STOP_VARS}),contract:{result:{path:'cargo.forms[form].data',type:'object'}}});
+
+const zip=C('sched-zip-validate','A zip code no calendar covers is outside the service area.',[
+   S('sched_zip_check','noop',"(function(cfg,svc,zip){var ok="+E(eligible,'cfg','svc','zip')+".length>0;cargo.inputCheck=ok?{ok:true,value:zip}:{ok:false,message:'Sorry, we do not serve zip code '+zip+'.',message_es:'Lo siento, no damos servicio en el código postal '+zip+'.'};return true;})(cargo.scheduling||{},((cargo.scheduling||{}).services||{})[cargo.forms[form].data.service],String(value))")
+],{parameters:[P('form'),P('value')],contract:{result:{path:'cargo.inputCheck',type:'object'}}});
+
+const calendarPrompt=C('sched-calendar-prompt','Offer the calendars that cover the customer\'s zip code, by name, and first available.',[
+   S('sched_calendar_prompt','noop',"(function(d,cfg,voice){var cals="+E(eligible,'cfg','(cfg.services||{})[d.service]',"String((cargo.forms[form].values||{}).zip||'')")+",names=cals.map(function(c){return c.name;}),names_es=cals.map(function(c){return c.name_es||c.name;});d.calendar_choices=cals.map(function(c,i){return {key:c.key,keys:[String(i+1)],phrases:[c.name].concat(c.name_es?[c.name_es]:[]),label:c.name,label_es:c.name_es||c.name,neutral:true};}).concat([{key:'any',keys:[String(cals.length+1)],phrases:['first available','anyone','any','whoever is first','el primero disponible','cualquiera'],label:'First available',label_es:'El primero disponible',neutral:true}]);d.calendar_question='Who would you like: '+"+E(listed,'names',"'or'")+"+'? Or I can book whoever is first available.'+(voice?'':' Type 1 to '+(cals.length+1)+'.');d.calendar_question_es='¿Con quién desea: '+"+E(listed,'names_es',"'o'")+"+'? O puedo reservar con el primero disponible.'+(voice?'':' Escriba del 1 al '+(cals.length+1)+'.');return true;})(cargo.forms[form].data,cargo.scheduling||{},cargo.voice===true)")
+],{parameters:[P('form'),P('input')],contract:{result:{path:'cargo.forms[form].data',type:'object'}}});
+
+const when=C('sched-when-validate','Read when the customer would like to come; a time with no day keeps the day already asked for; words with no day or time are asked again.',[
+   S('sched_when_read','pref',"readWhen(String(value),{timezone:((cargo.scheduling||{}).hours||{}).timezone||'UTC'})"),
+   S('sched_when_check','noop',"(function(d){if(!pref){cargo.inputCheck={ok:false,message:'Sorry, I did not catch a day or time.',message_es:'Disculpe, no entendí un día o una hora.'};return true;}if(!pref.dates&&!pref.later&&!pref.any&&d.pref&&d.pref.dates){pref.dates=d.pref.dates;}d.not_before=pref.later&&d.slots&&d.slots.length?new Date(Date.parse(d.slots[d.slots.length-1].start)+60000).toISOString():null;d.pref=pref.any||pref.later?null:pref;cargo.inputCheck={ok:true,value:String(value)};return true;})(cargo.forms[form].data)")
+],{parameters:[P('form'),P('value')],variables:V({pref:null}),contract:{result:{path:'cargo.inputCheck',type:'object'}}});
+
+const offer=C('sched-offer','Before each time question: read the busy times (unless the customer\'s time is accepted) and offer up to three open times.',[
+   S('sched_offer_cfg','cfg','cargo.scheduling || {}'),
+   S('sched_offer_data','d','cargo.forms[form].data'),
+   S('sched_offer_svc','svc',"(cfg.services || {})[d.service] || {}"),
+   S('sched_offer_values','vals','cargo.forms[form].values || {}'),
+   S('sched_offer_cals','cals',E(eligible,'cfg','svc',"String(vals.zip || '')")+".filter(function(c){return (!vals.calendar || vals.calendar === 'any' || c.key === vals.calendar) && (!d.booking || !d.booking.calendar || c.key === d.booking.calendar);})"),
+   S('sched_offer_keys','keys','cals.map(function(c){return c.key;})'),
+   S('sched_offer_days','days','Number(svc.ahead) || 30'),
+   W('sched_offer_busy',"svc.avail !== 'accept' && cals.length > 0",CALENDAR('sched_offer_busy_tool','busy',{calendars:'{{keys}}',days:'{{days}}'},'busy','null')),
+   S('sched_offer_slots','slots',"svc.avail !== 'accept' && !Array.isArray(busy) ? [] : openSlots({hours:cfg.hours,calendars:cals,service:svc,busy:Array.isArray(busy)?busy:[],preference:d.not_before?Object.assign({},d.pref||{},{notBefore:d.not_before}):d.pref,zip:String(vals.zip||''),count:3})"),
+   S('sched_offer_question','noop',E(offerData,'d','slots','cargo.voice === true')),
+   W('sched_offer_unreachable',"svc.avail !== 'accept' && cals.length > 0 && !Array.isArray(busy)",S('sched_offer_unreachable_q','noop',"(d.slot_question='I am sorry, I cannot see our calendar right now. Please try again a little later.',d.slot_question_es='Lo siento, no puedo ver nuestro calendario en este momento. Por favor intente un poco más tarde.',true)"))
+],{parameters:[P('form'),P('input')],variables:V({cfg:null,d:null,svc:null,vals:null,cals:[],keys:[],days:30,busy:null,slots:[]}),contract:{tools:['iag:calendar'],result:{path:'cargo.forms[form].data',type:'object'}}});
+
+const slot=C('sched-slot-validate','Take an offered time; LATER moves the offer past the last time offered.',[
+   S('sched_slot_check','noop',"(function(d){var key=String(value),s=(d.slots||[]).filter(function(x){return x.key===key;})[0];if(key==='later'){d.not_before=d.slots&&d.slots.length?new Date(Date.parse(d.slots[d.slots.length-1].start)+60000).toISOString():null;cargo.inputCheck={ok:false,quiet:true};return true;}if(!s){cargo.inputCheck={ok:false,quiet:true};return true;}d.slot=s;cargo.inputCheck={ok:true,value:key};return true;})(cargo.forms[form].data)")
+],{parameters:[P('form'),P('value')],contract:{result:{path:'cargo.inputCheck',type:'object'}}});
+
+const find=C('sched-find','Before the booking question: prove who the customer is (a one-time code unless their own number identifies them), then list their upcoming bookings.',[
+   W('sched_find_verify',"!((cargo.scheduling || {}).identified === true) && cargo.otpVerified !== true",{id:'sched_find_auth',type:'FLOW',value:'authenticate-user',callType:'call',parameters:{parent_form:'{{form}}'}}),
+   W('sched_find_lookup',"(cargo.scheduling || {}).identified === true || cargo.otpVerified === true",CALENDAR('sched_find_tool','find',{},'found','null')),
+   S('sched_find_data','noop',E(bookingData,'cargo.forms[form].data','found && found.bookings',"(cargo.scheduling || {}).services || {}","((cargo.scheduling || {}).hours || {}).timezone || 'UTC'",'cargo.voice === true')),
+   ...STOP('sched_find_stop',"cargo.forms[form].data.no_bookings","!found ? 'I am sorry, I cannot look up appointments right now.' : (cargo.forms[form].data.locked_note || 'I do not see any upcoming appointments for you.')","!found ? 'Lo siento, no puedo consultar citas en este momento.' : (cargo.forms[form].data.locked_note_es || 'No veo citas próximas a su nombre.')","found ? 'resolved' : 'unresolved'","found ? (cargo.forms[form].data.locked_note ? 'booking_inside_cutoff' : 'no_bookings') : 'calendar_unavailable'")
+],{parameters:[P('form'),P('input')],variables:V({found:null,...STOP_VARS}),contract:{tools:['iag:calendar'],result:{path:'cargo.forms[form].data',type:'object'}}});
+
+const booking=C('sched-booking-validate','Take one of the customer\'s bookings; a move offers times for the same service, on the same calendar.',[
+   S('sched_booking_check','noop',"(function(d){var b=(d.bookings||[]).filter(function(x){return String(x.id)===String(value);})[0];if(!b){cargo.inputCheck={ok:false,quiet:true};return true;}var svc=((cargo.scheduling||{}).services||{})[b.service]||{};d.booking=b;d.service=b.service;d.customer_leads=svc.leads==='customer';d.service_name=String(svc.name||b.service||'');d.service_name_es=String(svc.name_es||svc.name||b.service||'');cargo.inputCheck={ok:true,value:String(b.id)};return true;})(cargo.forms[form].data)")
+],{parameters:[P('form'),P('value')],contract:{result:{path:'cargo.inputCheck',type:'object'}}});
+
+const prepare=C('sched-prepare','The exact request for the confirmed booking, move or cancellation, and its read-back.',[
+   S('sched_prepare','noop',E(prepareData,'cargo','form'))
+],{parameters:[P('form')],contract:{result:{path:'cargo.actionRequest',type:'object'}}});
+
+const execute=C('sched-execute','Send the confirmed request to the tenant\'s calendar once; no answer is an unknown result, never a retry.',[
+   CALENDAR('sched_execute_tool','{{request.op}}','{{request}}','reply',"({status:'unknown'})"),
+   S('sched_execute_result','noop',"(cargo.actionOutcome = reply && typeof reply === 'object' && reply.status ? reply : {status:'unknown'}, true)")
+],{parameters:[P('request','object')],variables:V({reply:null}),contract:{tools:['iag:calendar'],result:{path:'cargo.actionOutcome',type:'object'}}});
+
+const present=C('sched-present','Tell the customer what the calendar did.',[
+   S('sched_present_en','line',E(presentLine,'cargo','form','result','false')),
+   S('sched_present_es','line_es',E(presentLine,'cargo','form','result','true')),
+   {id:'sched_present_say',type:'SAY',value:'{{line}}'+ANYTHING_ELSE,value_es:'{{line_es}}'+ANYTHING_ELSE_ES}
+],{parameters:[P('form'),P('request','object'),P('result','object')],variables:V({line:'',line_es:''})});
+
+const stop=C('sched-stop','Say why scheduling cannot go on here, and end.',[
+   {id:'sched_stop_say',type:'SAY',value:'{{message}}'+ANYTHING_ELSE,value_es:'{{message_es || message}}'+ANYTHING_ELSE_ES},
+   {id:'sched_stop_end',type:'END',outcome:'{{outcome}}',reason:'{{reason}}'}
+],{parameters:[P('message'),P('message_es'),P('outcome'),P('reason')]});
+
+export const FLOWS=[stop,start,zip,calendarPrompt,when,offer,slot,find,booking,prepare,execute,present];

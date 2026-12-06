@@ -1,7 +1,7 @@
 // jsfe/helpers schedule.js — schedules, service areas, reading a time preference, open times, a slot in words.
 //   node tests/helpers-schedule.test.mjs
 import assert from 'node:assert/strict';
-import { agentHoursText, hoursPhrase, scheduleOpenNow, zipCovered, readWhen, openSlots, slotToWords } from '../dist/helpers/schedule.js';
+import { agentHoursText, hoursPhrase, scheduleOpenNow, zipCovered, readWhen, openSlots, slotToWords, todayIn, minutesUntil } from '../dist/helpers/schedule.js';
 import { STANDARD_FUNCTIONS } from '../dist/helpers/index.js';
 
 let checks = 0;
@@ -129,8 +129,15 @@ eq(slotToWords({ date: '2026-12-09', from: '12:00', to: '16:00', window: true },
 eq(slotToWords({ date: '2026-12-15', from: '08:00', to: '12:00', window: true }), 'Tuesday, December 15, between 8 AM and 12 PM', 'a date, window');
 eq(slotToWords(null), '', 'nothing');
 
+// today in the business's zone, and minutes to a booking (the change cutoff)
+eq(todayIn('America/Los_Angeles', Date.parse('2026-12-10T07:30:00Z')), '2026-12-09', 'still the 9th in Los Angeles');
+eq(todayIn('America/Los_Angeles', Date.parse('2026-12-10T08:30:00Z')), '2026-12-10', 'the 10th past midnight Pacific');
+eq(todayIn('Not/AZone', Date.parse('2026-12-10T08:30:00Z')), '', 'an unknown zone');
+eq(minutesUntil('2026-12-10T18:00:00Z', Date.parse('2026-12-09T18:00:00Z')), 1440, 'a day ahead');
+eq(minutesUntil('2026-12-09T17:00:00Z', Date.parse('2026-12-09T18:00:00Z')), -60, 'passed');
+
 // the flow-callable ones are standard functions
-for (const name of ['hoursPhrase', 'scheduleOpenNow', 'zipCovered', 'readWhen', 'openSlots', 'slotToWords']) {
+for (const name of ['hoursPhrase', 'scheduleOpenNow', 'zipCovered', 'readWhen', 'openSlots', 'slotToWords', 'todayIn', 'minutesUntil']) {
    eq(typeof STANDARD_FUNCTIONS[name], 'function', `${name} is a standard function`);
 }
 console.log(`schedule: ${checks} checks passed`);

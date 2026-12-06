@@ -1,0 +1,111 @@
+// Scheduling on the real engine (owner 2026-12-05): the three templates booked, moved and cancelled, on calls and in text,
+// in English and Spanish, with the iag:calendar double recording every call. Now is Wednesday 2026-12-09, 10 AM Pacific.
+import assert from 'node:assert/strict';
+import {harness} from './scheduling-fixture.mjs';
+let checks=0;const check=(ok,label)=>{assert.ok(ok,label);checks++;};
+const ops=h=>h.calls.map(c=>c.op).join(',');
+const last=h=>h.calls[h.calls.length-1]?.request;
+const quiet=h=>{assert.deepEqual(h.warnings,[]);checks++;};
+const far={id:'BK9',service:'new-patient',calendar:'lee',start:'2026-12-15T17:00:00Z',end:'2026-12-15T18:00:00Z',date:'2026-12-15',from:'09:00',to:'10:00',window:false};
+const crewJob={id:'BK5',service:'ac-repair',calendar:'north',start:'2026-12-15T16:00:00Z',end:'2026-12-15T20:00:00Z',date:'2026-12-15',from:'08:00',to:'12:00',window:true};
+const estimate={id:'BK3',service:'estimate',calendar:'',start:'2026-12-14T18:00:00Z',end:'2026-12-14T19:30:00Z',date:'2026-12-14',from:'10:00',to:'11:30',window:false};
+
+// ---- A. professional services: the customer picks a doctor, we offer exact times ----
+let h=harness('A').begin('book-new-patient');let r;
+r=await h.say('I need an appointment');check(r==='Who would you like: Dr. Lee or Dr. Patel? Or I can book whoever is first available. Type 1 to 3.',`A: the doctors by name [${r}]`);
+r=await h.say('Dr. Patel');check(r==='I have today at 2 PM, today at 2:15 PM or today at 2:30 PM. Which works for you? You can also ask for another day or time. Type 1 to 3.',`A: three times after the 4-hour notice [${r}]`);
+check(ops(h)==='busy'&&last(h).calendars.join()==='patel',`A: busy times read for the picked doctor only [${JSON.stringify(h.calls)}]`);
+r=await h.say('2');check(r==='What is your name?',`A: a key picks the time [${r}]`);
+r=await h.say('Ana Ruiz');check(r==='To confirm: new patient visit today at 2:15 PM with Dr. Patel. Shall I book it? Type YES, or type NO.',`A: one read-back [${r}]`);
+check(ops(h)==='busy',`A: nothing is booked before YES [${ops(h)}]`);
+r=await h.say('yes');check(r==='You are all set: new patient visit today at 2:15 PM. Is there anything else I can help you with?',`A: booked [${r}]`);
+assert.deepEqual(last(h),{op:'book',service:'new-patient',calendar:'patel',start:'2026-12-09T22:15:00.000Z',end:'2026-12-09T23:15:00.000Z',window:false,zip:'',customer:{name:'Ana Ruiz'}});checks++;quiet(h);
+
+h=harness('A',{busy:[{calendar:'lee',start:'2026-12-09T22:00:00Z',end:'2026-12-09T23:00:00Z'}]}).begin('book-new-patient',{language:'es',voice:true});
+r=await h.say('quiero una cita');check(r==='¿Con quién desea: Dr. Lee o Dr. Patel? O puedo reservar con el primero disponible.',`A es voice: no keypad text on a call [${r}]`);
+r=await h.say('el primero disponible');check(r==='Tengo hoy a las 14:00, hoy a las 14:15 o hoy a las 14:30. ¿Cuál le funciona? También puede pedir otro día u hora.',`A es: first available, Dr. Patel free at 2 [${r}]`);
+r=await h.say('algo más tarde');check(r==='Tengo hoy a las 14:45, hoy a las 15:00 o hoy a las 15:15. ¿Cuál le funciona? También puede pedir otro día u hora.',`A es: LATER moves past the times offered [${r}]`);
+r=await h.say('el jueves por la tarde');check(r==='Tengo mañana a las 12:00, mañana a las 12:15 o mañana a las 12:30. ¿Cuál le funciona? También puede pedir otro día u hora.',`A es: another day, read from the sentence [${r}]`);
+r=await h.say('a las 12:15');check(r==='¿Cuál es su nombre?',`A es: a clock picks the time [${r}]`);
+await h.say('Ana Ruiz');r=await h.say('sí');check(/^Listo, su cita de consulta de paciente nuevo quedó reservada para mañana a las 12:15\./.test(r),`A es: booked [${r}]`);
+check(last(h).calendar==='lee'&&last(h).start==='2026-12-10T20:15:00.000Z',`A es: the first doctor with room [${JSON.stringify(last(h))}]`);quiet(h);
+
+// ---- B. on-site service: the zip code decides the crew, we offer arrival windows ----
+const full=['16:00','16:30','17:00'].map(t=>({calendar:'north',start:`2026-12-10T${t}:00Z`,end:`2026-12-10T${t.replace(':00',':59').replace(':30',':59')}:00Z`}));
+h=harness('B',{busy:full}).begin('book-ac-repair',{voice:true});
+r=await h.say('my AC is broken');check(r==='What is the zip code where you need us?',`B: the zip code first [${r}]`);
+r=await h.say('90210');check(/^Sorry, we do not serve zip code 90210\./.test(r),`B: outside every crew's area [${r}]`);
+r=await h.say('91325');check(r==='I have today between 12 PM and 4 PM, tomorrow between 12 PM and 4 PM or Friday, December 11, between 8 AM and 12 PM. Which works for you? You can also ask for another day or time.',`B: windows; tomorrow morning is full (3 jobs) [${r}]`);
+check(h.calls[0].request.calendars.join()==='north',`B: only the crew covering 91325 [${JSON.stringify(h.calls[0])}]`);
+r=await h.say('something later');check(/^I have Friday, December 11, between 12 PM and 4 PM, Monday, December 14, between 8 AM and 12 PM or Monday, December 14, between 12 PM and 4 PM\./.test(r),`B: later windows; Saturday's hours fit no window [${r}]`);
+await h.say('1');await h.say('Sam Lee');r=await h.say('yes');check(/^You are all set: AC repair Friday, December 11, between 12 PM and 4 PM\./.test(r),`B: booked [${r}]`);
+check(last(h).calendar==='north'&&last(h).window===true&&last(h).zip==='91325',`B: the crew, the window and the zip code [${JSON.stringify(last(h))}]`);quiet(h);
+
+// ---- C. estimate: the customer says when, the time is accepted, the office assigns later ----
+h=harness('C').begin('book-estimate');
+r=await h.say('I would like an estimate for a new kitchen');check(r==='What is the zip code where you need us?',`C: the zip code [${r}]`);
+r=await h.say('91325');check(r==='When would be a good time for us?',`C: the customer leads [${r}]`);
+r=await h.say('Saturday morning');check(/^I have Saturday, December 12 at 9 AM, Saturday, December 12 at 10 AM or Saturday, December 12 at 11 AM\./.test(r),`C: inside Saturday's hours [${r}]`);
+r=await h.say('10 am');check(r==='What is your name?',`C: the clock picks [${r}]`);
+await h.say('Kim');r=await h.say('yes');check(r==='You are all set: free in-home estimate Saturday, December 12 at 10 AM. Our office will let you know who is coming. Is there anything else I can help you with?',`C: booked, office assigns [${r}]`);
+check(ops(h)==='book'&&last(h).calendar===''&&last(h).zip==='91325',`C: no busy check, no calendar named [${JSON.stringify(h.calls)}]`);quiet(h);
+
+h=harness('C').begin('book-estimate',{language:'es',voice:true});
+await h.say('quiero un estimado');await h.say('91325');
+r=await h.say('mañana después de las 3 de la tarde');check(r==='Tengo mañana a las 15:00. ¿Le funciona?',`C es: after 3, past the 24-hour notice; 90 minutes fit once before 5 [${r}]`);
+r=await h.say('sí');await h.say('Kim');r=await h.say('sí');check(/^Listo, su cita de estimado gratis en casa quedó reservada para mañana a las 15:00\. Nuestra oficina le avisará quién irá\./.test(r),`C es: booked [${r}]`);quiet(h);
+
+h=harness('C').begin('book-estimate');await h.say('estimate please');
+r=await h.say('2 PM');check(r==='Please type your 5-digit ZIP code.'&&!h.calls.length,`C: a time is never taken as a zip code [${r}]`);
+
+// ---- reschedule: the old time stays until the move is confirmed ----
+h=harness('B',{bookings:[crewJob]}).begin('reschedule-appointment',{voice:true});
+r=await h.say('I need to move my appointment');check(r==='I found your AC repair Tuesday, December 15, between 8 AM and 12 PM. Is that the one?',`move: the caller's own booking, found by their number [${r}]`);
+r=await h.say('yes');check(/^I have today between 12 PM and 4 PM, tomorrow between 8 AM and 12 PM or tomorrow between 12 PM and 4 PM\./.test(r),`move: times for the same service [${r}]`);
+check(h.calls[1].request.calendars.join()==='north',`move: the same crew [${JSON.stringify(h.calls[1])}]`);
+r=await h.say('Friday afternoon');r=await h.say('1');check(r==='To confirm: I will move your AC repair from Tuesday, December 15, between 8 AM and 12 PM to Friday, December 11, between 12 PM and 4 PM. Is that right? Press 1 or say YES, or press 2 or say NO.',`move: read back [${r}]`);
+check(!h.calls.some(c=>c.op==='move'),'move: nothing moved before YES');
+r=await h.say('yes');check(/^Done\. Your AC repair is now Friday, December 11, between 12 PM and 4 PM\./.test(r),`move: moved [${r}]`);
+assert.deepEqual(last(h),{op:'move',id:'BK5',service:'ac-repair',calendar:'north',start:'2026-12-11T20:00:00.000Z',end:'2026-12-12T00:00:00.000Z',window:true});checks++;quiet(h);
+
+h=harness('C',{bookings:[estimate]}).begin('reschedule-appointment');
+await h.say('can I change my estimate');r=await h.say('yes');check(r==='When would be a good time for us?',`move C: the customer leads again [${r}]`);
+r=await h.say('next Tuesday at 1 pm');check(/^I have Tuesday, December 15 at 1 PM\. Does that work for you\? Type 1 or YES\.$/.test(r),`move C: the one time asked for [${r}]`);
+await h.say('yes');r=await h.say('yes');check(/^Done\. Your free in-home estimate is now Tuesday, December 15 at 1 PM\./.test(r)&&last(h).calendar==='',`move C: moved, still unassigned [${r}]`);quiet(h);
+
+// ---- cancel: exact confirmation, once ----
+h=harness('A',{bookings:[far]}).begin('cancel-appointment',{language:'es'});
+r=await h.say('quiero cancelar mi cita');check(r==='Encontré su cita de consulta de paciente nuevo el martes 15 de diciembre a las 9:00. ¿Es esa? Escriba 1 o SÍ.',`cancel es: found [${r}]`);
+r=await h.say('sí');check(/^¿Desea que cancele su cita de consulta de paciente nuevo el martes 15 de diciembre a las 9:00\? Si prefiere cambiarla a otra hora, solo dígalo\./.test(r),`cancel es: confirm, reschedule offered [${r}]`);
+r=await h.say('sí');check(/^Su cita de consulta de paciente nuevo el martes 15 de diciembre a las 9:00 quedó cancelada\./.test(r),`cancel es: cancelled [${r}]`);
+assert.deepEqual(last(h),{op:'cancel',id:'BK9'});checks++;quiet(h);
+
+h=harness('A',{bookings:[far,{...far,id:'BK7',start:'2026-12-16T17:00:00Z',end:'2026-12-16T18:00:00Z',date:'2026-12-16'}]}).begin('cancel-appointment',{voice:true});
+r=await h.say('cancel my appointment');check(r==='Which appointment is it: new patient visit Tuesday, December 15 at 9 AM or new patient visit Wednesday, December 16 at 9 AM?',`cancel: two bookings named [${r}]`);
+await h.say('2');r=await h.say('no');check(!h.calls.some(c=>c.op==='cancel'),`cancel: NO cancels nothing [${r}]`);
+
+h=harness('A',{bookings:[{...far,start:'2026-12-10T17:00:00Z',end:'2026-12-10T18:00:00Z',date:'2026-12-10'}]}).begin('cancel-appointment');
+r=await h.say('cancel my appointment');check(r==='Your new patient visit tomorrow at 9 AM is too close to change here; please call our office. Is there anything else I can help you with?',`cancel: inside the 24-hour cutoff [${r}]`);
+check(ops(h)==='find'&&h.session.lastFlowOutcome?.reason==='booking_inside_cutoff',`cancel: nothing changed, the form ended [${ops(h)} ${JSON.stringify(h.session.lastFlowOutcome)}]`);
+
+h=harness('A').begin('cancel-appointment');r=await h.say('cancel my appointment');check(r==='I do not see any upcoming appointments for you. Is there anything else I can help you with?',`cancel: none found [${r}]`);
+
+// ---- proving it is theirs: on the web a one-time code comes first ----
+h=harness('A',{bookings:[far]}).begin('cancel-appointment',{identified:false});
+r=await h.say('cancel my appointment');check(/phone or email/.test(r)&&!h.calls.length,`web: the one-time-code flow first, no lookup yet [${r}]`);
+h=harness('A',{bookings:[far]}).begin('cancel-appointment',{identified:false,cargo:{otpVerified:true}});
+r=await h.say('cancel my appointment');check(/^I found your new patient visit/.test(r)&&ops(h)==='find',`web: a verified code is enough [${r}]`);
+
+// ---- failures are said as they are; an unknown result is never repeated ----
+const toConfirm=async h=>{await h.say('book');await h.say('1');await h.say('1');return h.say('Ana');};
+h=harness('A',{reply:{book:{status:'taken'}}}).begin('book-new-patient');await toConfirm(h);
+r=await h.say('yes');check(/^I am sorry, that time was just taken\./.test(r),`taken [${r}]`);
+h=harness('A',{reply:{book:new Error('timeout')}}).begin('book-new-patient');await toConfirm(h);
+r=await h.say('yes');check(/^I could not confirm whether that went through, so please check with our office before trying again\./.test(r),`no answer: unknown, said honestly [${r}]`);
+await h.say('book');await h.say('yes');check(h.calls.filter(c=>c.op==='book').length===1,`no answer: never booked twice [${ops(h)}]`);
+h=harness('A',{reply:{busy:new Error('down')}}).begin('book-new-patient');await h.say('book');
+r=await h.say('1');check(r==='I am sorry, I cannot see our calendar right now. Please try again a little later.',`calendar down: said, nothing offered [${r}]`);
+h=harness('A').begin('book-new-patient',{cargo:{scheduling:{services:{}}}});
+r=await h.say('book');check(r==='Sorry, I cannot book that here. Is there anything else I can help you with?'&&!h.calls.length,`a service the tenant does not offer [${r}]`);
+
+console.log(`Scheduling journeys: all ${checks} checks passed`);

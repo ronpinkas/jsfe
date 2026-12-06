@@ -1,5 +1,5 @@
 /**
- * Schedules and appointment times (APPROVED_FUNCTIONS scheduleOpenNow, hoursPhrase, agentHoursText, readWhen,
+ * Schedules and appointment times (APPROVED_FUNCTIONS scheduleOpenNow, hoursPhrase, agentHoursText, readWhen, todayIn, minutesUntil,
  * openSlots, slotToWords, zipCovered). ONE place for what "open" means, so the live agent, a transfer department and a
  * booking can never disagree.
  *
@@ -542,4 +542,18 @@ export function slotToWords(slot, lang = 'en', today = '') {
          return L === 'es' ? `${day} a ${art(slot.from)}` : `${day} at ${art(slot.from)}`;
       }
    }
+}
+
+/** Today's date in `timezone` ('YYYY-MM-DD'), the `today` slotToWords takes; '' for an unknown zone. */
+export function todayIn(timezone = 'UTC', now = Date.now()) {
+   try {
+      return wallClock(toEpoch(now), timezone || 'UTC').date;
+   } catch (error) {
+      return '';
+   }
+}
+
+/** Whole minutes from `now` until `time` (ISO or epoch), negative once it has passed: a change cutoff. */
+export function minutesUntil(time, now = Date.now()) {
+   return Math.floor((toEpoch(time) - toEpoch(now)) / MINUTE);
 }

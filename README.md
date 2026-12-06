@@ -548,7 +548,8 @@ const engine = new WorkflowEngine(logger, aiCallback, flows, tools,
   Pacific time"), `zipCovered(zips, zip)` ('913xx', '91301-91311', '91325'), `readWhen(text, {now, timezone})` (what a
   customer said about when, in English or Spanish, as `{dates, from, to, at, later, any}`, or null), `openSlots({hours,
   calendars, service, busy, preference, now, zip, calendar, count})` (up to `count` open times, earliest first, with
-  `label` / `label_es`; no business hours = nothing to book) and `slotToWords(slot, lang, today)`.
+  `label` / `label_es`; no business hours = nothing to book), `slotToWords(slot, lang, today)`, `todayIn(timezone)` and
+  `minutesUntil(time)`.
 - Checks: `validateDigits(input, min, max)` (digits only, length in range), `validatePhone(phone, acceptInternational)`
   (10 digits, or 11 with a leading 1; with `acceptInternational`, any 11 to 15), `validateEmail` (`x@y.z`, no spaces),
   `validateCardNumber` (12 to 19 digits passing Luhn), `validateExpiration(MM, YY)` (a real month, not expired, at most
@@ -978,6 +979,8 @@ See the [retry/yield/recovery contract](docs/copilot-reference.md#retry-yield-an
 ### Host Responsibilities: Tool Calls, Cancellation and Concurrency
 
 > Transfer departments (`transfer-to-line`): the host stamps `cargo.transferLines` and consumes `cargo.transferTo`, see [docs/transfer-lines.md](docs/transfer-lines.md).
+
+> Scheduling (`sched-*` workers): the host stamps `cargo.scheduling` and answers one tool, `iag:calendar` (busy, find, book, move, cancel); the shape of both and of the forms that use them is in the header of [src/forms/scheduling-flows.js](src/forms/scheduling-flows.js).
 
 A flow can take actions in the outside world through `CALL-TOOL` — charge a card, send an SMS,
 create a ticket. For ordinary `CALL-TOOL` flows, **the session returned by `updateActivity` records
