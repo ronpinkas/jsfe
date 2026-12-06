@@ -39,7 +39,7 @@ export function harness(tenant,{busy=[],bookings=[],reply={}}={}){
     if(op in reply){if(reply[op] instanceof Error)throw reply[op];return reply[op];}if(op==='busy')return busy;if(op==='find')return {bookings};return {status:{book:'booked',move:'moved',cancel:'cancelled'}[op],id:'BK1'};}},{},false,'en');
  engine.disableCommands();engine.actionPersistence='session-only';
  let session;
- const h={calls,warnings,get session(){return session;},
+ const h={calls,warnings,engine,get session(){return session;},
   begin(flow,{language='en',voice=false,cargo={},identified=true}={}){session=engine.initSession('test',crypto.randomUUID(),language);Object.assign(session.cargo,{voice,verb:voice?'say':'type',verb_es:voice?'diga':'escriba',scheduling:{...JSON.parse(JSON.stringify(TENANTS[tenant])),identified},...cargo});h.flow=flow;h.started=false;return h;},
   async say(content){const first=!h.started;h.started=true;session=JSON.parse(JSON.stringify(await engine.updateActivity({role:'user',content,...(first?{start:{flow:h.flow}}:{})},JSON.parse(JSON.stringify(session)))));return String(session.response||'').replace(/\s+/g,' ').trim();},
  };

@@ -11,6 +11,13 @@ const far={id:'BK9',service:'new-patient',calendar:'lee',start:'2026-12-15T17:00
 const crewJob={id:'BK5',service:'ac-repair',calendar:'north',start:'2026-12-15T16:00:00Z',end:'2026-12-15T20:00:00Z',date:'2026-12-15',from:'08:00',to:'12:00',window:true};
 const estimate={id:'BK3',service:'estimate',calendar:'',start:'2026-12-14T18:00:00Z',end:'2026-12-14T19:30:00Z',date:'2026-12-14',from:'10:00',to:'11:30',window:false};
 
+// ---- the Save's check (hy-rag-lambdas checkFlowSet): every flow passes the engine's strict schema check. A closed choice
+// computed at run time (choices_from) is no activation parameter: its empty authored list once failed as an empty enum.
+{const {engine}=harness('A');
+ const errors=engine.flowsMenu.flatMap(flow=>engine.validateFlow(flow.name??flow.id,{deep:false,validateTools:true,strictSchema:true,checkVariables:false}).errors);
+ assert.deepEqual(errors,[]);checks++;
+ for(const id of ['book-new-patient','reschedule-appointment','cancel-appointment']){const flow=engine.flowsMenu.find(f=>f.id===id);check(flow&&!(flow.parameters||[]).some(p=>['sched_calendar','sched_slot','sched_booking'].includes(p.name)),id+': runtime choices are no activation parameter');}}
+
 // ---- A. professional services: the customer picks a doctor, we offer exact times ----
 let h=harness('A').begin('book-new-patient');let r;
 r=await h.say('I need an appointment');check(r==='Who would you like: Dr. Lee or Dr. Patel? Or I can book whoever is first available. Type 1 to 3.',`A: the doctors by name [${r}]`);

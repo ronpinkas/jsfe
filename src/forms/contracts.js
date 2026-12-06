@@ -44,7 +44,7 @@ export function linkFormSchemas(flows,{externalFlows=[]}={}) {
    };
    const leafSchema=input=>{
       if(input.schema)return objectSchema(input.schema.inputs);
-      if(input.profile?.kind==='choice'&&!input.profile.accept_other)return {type:'string',enum:(input.profile.choices||[]).map(c=>c.key),description:input.response?.description || input.description || input.label || input.name};
+      if(input.profile?.kind==='choice'&&!input.profile.accept_other&&!input.choices_from)return {type:'string',enum:(input.profile.choices||[]).map(c=>c.key),description:input.response?.description || input.description || input.label || input.name};
       return {type:'string',description:input.response?.description || input.description || input.label || input.name};
    };
    const objectSchema=inputs=>{
@@ -56,6 +56,8 @@ export function linkFormSchemas(flows,{externalFlows=[]}={}) {
       const parameters=[...(flow.parameters || [])];
       if(flow.primary)for(const input of inputs.flatMap(input=>input.any_of || [input])){
          if(parameters.some(p=>p.name===input.name)||!input.profile&&!input.schema)continue;
+         // A closed choice whose options the form computes while it runs (choices_from) has none to name before it is asked.
+         if(input.choices_from&&input.profile?.kind==='choice'&&!input.profile.accept_other)continue;
          parameters.push(input.schema?{name:input.name,type:'object',jsonSchema:objectSchema(input.schema.inputs),description:input.response?.description || input.description || input.label || input.name}
             :{name:input.name,type:'string',...(input.profile.kind==='choice'&&!input.profile.accept_other?{enum:input.profile.choices.map(c=>c.key)}:{}),description:input.response?.description || input.description || input.label || input.name});
       }
