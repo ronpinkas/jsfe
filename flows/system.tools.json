@@ -552,6 +552,45 @@
     }
   },
   {
+    "id": "iag:calendar",
+    "name": "Tenant calendar",
+    "description": "Busy times, the verified customer's own bookings, and booking, moving or cancelling one, on the tenant's native calendars (the Scheduling card). The tenant and the customer are resolved by the host from the session, never from arguments.",
+    "parameters": {
+      "op": {
+        "type": "string",
+        "description": "busy, find, book, move or cancel"
+      },
+      "request": {
+        "type": "object",
+        "description": "The operation request, e.g. {calendars, days} for busy or {service, calendar, start, zip, customer} for book"
+      },
+      "container": {
+        "type": "object",
+        "description": "The session cargo, from which the host reads the tenant and the proven customer"
+      }
+    },
+    "required": [
+      "op",
+      "request",
+      "container"
+    ],
+    "additionalProperties": false,
+    "implementation": {
+      "type": "local",
+      "function": "schedulingCalendar",
+      "timeout": 20000
+    },
+    "security": {
+      "requiresAuth": false,
+      "auditLevel": "high",
+      "dataClassification": "personal",
+      "rateLimit": {
+        "requests": 30,
+        "window": 60000
+      }
+    }
+  },
+  {
     "id": "get-whatsapp-link",
     "name": "Get WhatsApp Link",
     "description": "The tenant's WhatsApp chat link (https://wa.me/<digits>). By default (an invitation) only when all three hold: a WhatsApp channel, its admin switch 'Invite callers to switch to WhatsApp' (inviteCallers), and Meta's APPROVED invite template. With notTemplateInvite (a message we write ourselves, not the invite template): whenever the tenant has a WhatsApp channel with a number. '' otherwise.",

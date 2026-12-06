@@ -17,6 +17,8 @@
   - `account_shape`: Tenant keypad identifier shapes
   - `intro`: English introduction
   - `intro_es`: Spanish introduction
+  - `on_file`: What the contact is on file with, e.g. your booking (default: your account)
+  - `on_file_es`: The same in Spanish, e.g. su cita
   - `caller_on_file`: yes, no or unknown caller-ID eligibility
   - `retry_call_type`: Retry destination invocation policy
   - `validate_flow`: Contact existence validator

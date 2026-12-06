@@ -334,6 +334,16 @@
         "description": "failed flow"
       },
       {
+        "name": "on_file",
+        "type": "string",
+        "description": "on file"
+      },
+      {
+        "name": "on_file_es",
+        "type": "string",
+        "description": "on file es"
+      },
+      {
         "name": "caller_on_file",
         "type": "string",
         "description": "Caller-ID eligibility inherited from the invoking service"
@@ -410,6 +420,14 @@
         "value": ""
       },
       "failed_flow": {
+        "type": "string",
+        "value": ""
+      },
+      "on_file": {
+        "type": "string",
+        "value": ""
+      },
+      "on_file_es": {
         "type": "string",
         "value": ""
       },
@@ -713,7 +731,9 @@
           "cell_number": "{{cell_number}}",
           "email": "{{email}}",
           "parent_form": "{{parent_form}}",
-          "caller_on_file": "{{caller_on_file}}"
+          "caller_on_file": "{{caller_on_file}}",
+          "on_file": "{{on_file}}",
+          "on_file_es": "{{on_file_es}}"
         }
       },
       {
@@ -1060,6 +1080,16 @@
         "description": "Spanish introduction"
       },
       {
+        "name": "on_file",
+        "type": "string",
+        "description": "What the contact is on file with, e.g. your booking (default: your account)"
+      },
+      {
+        "name": "on_file_es",
+        "type": "string",
+        "description": "The same in Spanish, e.g. su cita"
+      },
+      {
         "name": "caller_on_file",
         "type": "string",
         "description": "yes, no or unknown caller-ID eligibility"
@@ -1162,6 +1192,14 @@
         "value": ""
       },
       "intro_es": {
+        "type": "string",
+        "value": ""
+      },
+      "on_file": {
+        "type": "string",
+        "value": ""
+      },
+      "on_file_es": {
         "type": "string",
         "value": ""
       },
@@ -1444,7 +1482,7 @@
         "id": "identity_contact_options",
         "type": "SET",
         "variable": "contact_options",
-        "value": "contact_options || (retrying && cargo.contactOptions ? Object.assign({},cargo.contactOptions,{fromMenu:true,intro:'',intro_es:''}) : {retry_flow:retry_flow || 'authenticate-user',cancel_flow:cancel_flow || 'contact-support',account_pattern:account_pattern,account_name:account_name,account_name_es:account_name_es,account_shape:account_shape,intro:intro,intro_es:intro_es,caller_on_file:caller_on_file,retry_call_type:retry_call_type || 'reboot',validate_flow:validate_flow,merge_partials:merge_partials === true || merge_partials === 'true',parent_form:parent_form})"
+        "value": "contact_options || (retrying && cargo.contactOptions ? Object.assign({},cargo.contactOptions,{fromMenu:true,intro:'',intro_es:''}) : {retry_flow:retry_flow || 'authenticate-user',cancel_flow:cancel_flow || 'contact-support',account_pattern:account_pattern,account_name:account_name,account_name_es:account_name_es,account_shape:account_shape,intro:intro,intro_es:intro_es,on_file:on_file,on_file_es:on_file_es,caller_on_file:caller_on_file,retry_call_type:retry_call_type || 'reboot',validate_flow:validate_flow,merge_partials:merge_partials === true || merge_partials === 'true',parent_form:parent_form})"
       },
       {
         "id": "identity_contact_live_parent",
@@ -1558,13 +1596,13 @@
         "id": "identity_contact_question",
         "type": "SET",
         "variable": "contact_question",
-        "value": "(function contactPrompt(cargo,options,callerAllowed,partial=false,es=false) {\n   if(partial)return es?'Continúe.':'Go on.';\n   const verb=es?cargo.verb_es:cargo.verb;const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   const alternative=account?(es?', o ':', or ')+account:'';\n   const lead=cargo.contactIntroSkip || options.fromMenu?'':(es?options.intro_es || options.intro:options.intro)||'';\n   const key=cargo.voice?(es?callerAllowed?' seguido de la tecla numeral':' seguido de la tecla numeral si se ingresó usando el teclado de marcación':callerAllowed?' followed by the pound key':' followed by the pound key if entered using the dial pad'):'';\n   const question=callerAllowed?(es?`Para usar su identificador de llamadas, por favor ${verb} sí. De lo contrario, por favor ${verb}${cargo.voice?' o ingrese':''} el teléfono o correo electrónico asociado con su cuenta${alternative}${key}.`:`To use your caller id, please ${verb} yes. Otherwise, please ${verb}${cargo.voice?' or enter':''} the phone or email associated with your account${alternative}${key}.`):(es?`Por favor ${verb}${cargo.voice?' o ingrese':''} el teléfono o correo electrónico asociado con su cuenta${alternative}${key}.`:`Please ${verb}${cargo.voice?' or enter':''} the phone or email associated with your account${alternative}${key}.`);\n   return (lead?lead+' ':'')+question+(es?` Para salir en cualquier momento, puede ${cargo.voice?'presionar la tecla de asterisco o decir':'escribir'} SALIR.`:` To exit anytime you can ${cargo.voice?'press the asterisk key or ':''}${verb} EXIT.`);\n})(cargo,contact_options,contact_allowed,contact_partial)"
+        "value": "(function contactPrompt(cargo,options,callerAllowed,partial=false,es=false) {\n   // What the contact is on file with: \"your account\" unless the flow asking names it (on_file, e.g. \"your booking\"). Inlined into flows.\n   const onFile=(o,spanish)=>(spanish?o.on_file_es:o.on_file) || (spanish?'su cuenta':'your account');\n   if(partial)return es?'Continúe.':'Go on.';\n   const verb=es?cargo.verb_es:cargo.verb;const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   const alternative=account?(es?', o ':', or ')+account:'';\n   const lead=cargo.contactIntroSkip || options.fromMenu?'':(es?options.intro_es || options.intro:options.intro)||'';\n   const key=cargo.voice?(es?callerAllowed?' seguido de la tecla numeral':' seguido de la tecla numeral si se ingresó usando el teclado de marcación':callerAllowed?' followed by the pound key':' followed by the pound key if entered using the dial pad'):'';\n   const question=callerAllowed?(es?`Para usar su identificador de llamadas, por favor ${verb} sí. De lo contrario, por favor ${verb}${cargo.voice?' o ingrese':''} el teléfono o correo electrónico asociado con ${onFile(options,true)}${alternative}${key}.`:`To use your caller id, please ${verb} yes. Otherwise, please ${verb}${cargo.voice?' or enter':''} the phone or email associated with ${onFile(options,false)}${alternative}${key}.`):(es?`Por favor ${verb}${cargo.voice?' o ingrese':''} el teléfono o correo electrónico asociado con ${onFile(options,true)}${alternative}${key}.`:`Please ${verb}${cargo.voice?' or enter':''} the phone or email associated with ${onFile(options,false)}${alternative}${key}.`);\n   return (lead?lead+' ':'')+question+(es?` Para salir en cualquier momento, puede ${cargo.voice?'presionar la tecla de asterisco o decir':'escribir'} SALIR.`:` To exit anytime you can ${cargo.voice?'press the asterisk key or ':''}${verb} EXIT.`);\n})(cargo,contact_options,contact_allowed,contact_partial)"
       },
       {
         "id": "identity_contact_question_es",
         "type": "SET",
         "variable": "contact_question_es",
-        "value": "(function contactPrompt(cargo,options,callerAllowed,partial=false,es=false) {\n   if(partial)return es?'Continúe.':'Go on.';\n   const verb=es?cargo.verb_es:cargo.verb;const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   const alternative=account?(es?', o ':', or ')+account:'';\n   const lead=cargo.contactIntroSkip || options.fromMenu?'':(es?options.intro_es || options.intro:options.intro)||'';\n   const key=cargo.voice?(es?callerAllowed?' seguido de la tecla numeral':' seguido de la tecla numeral si se ingresó usando el teclado de marcación':callerAllowed?' followed by the pound key':' followed by the pound key if entered using the dial pad'):'';\n   const question=callerAllowed?(es?`Para usar su identificador de llamadas, por favor ${verb} sí. De lo contrario, por favor ${verb}${cargo.voice?' o ingrese':''} el teléfono o correo electrónico asociado con su cuenta${alternative}${key}.`:`To use your caller id, please ${verb} yes. Otherwise, please ${verb}${cargo.voice?' or enter':''} the phone or email associated with your account${alternative}${key}.`):(es?`Por favor ${verb}${cargo.voice?' o ingrese':''} el teléfono o correo electrónico asociado con su cuenta${alternative}${key}.`:`Please ${verb}${cargo.voice?' or enter':''} the phone or email associated with your account${alternative}${key}.`);\n   return (lead?lead+' ':'')+question+(es?` Para salir en cualquier momento, puede ${cargo.voice?'presionar la tecla de asterisco o decir':'escribir'} SALIR.`:` To exit anytime you can ${cargo.voice?'press the asterisk key or ':''}${verb} EXIT.`);\n})(cargo,contact_options,contact_allowed,contact_partial,true)"
+        "value": "(function contactPrompt(cargo,options,callerAllowed,partial=false,es=false) {\n   // What the contact is on file with: \"your account\" unless the flow asking names it (on_file, e.g. \"your booking\"). Inlined into flows.\n   const onFile=(o,spanish)=>(spanish?o.on_file_es:o.on_file) || (spanish?'su cuenta':'your account');\n   if(partial)return es?'Continúe.':'Go on.';\n   const verb=es?cargo.verb_es:cargo.verb;const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   const alternative=account?(es?', o ':', or ')+account:'';\n   const lead=cargo.contactIntroSkip || options.fromMenu?'':(es?options.intro_es || options.intro:options.intro)||'';\n   const key=cargo.voice?(es?callerAllowed?' seguido de la tecla numeral':' seguido de la tecla numeral si se ingresó usando el teclado de marcación':callerAllowed?' followed by the pound key':' followed by the pound key if entered using the dial pad'):'';\n   const question=callerAllowed?(es?`Para usar su identificador de llamadas, por favor ${verb} sí. De lo contrario, por favor ${verb}${cargo.voice?' o ingrese':''} el teléfono o correo electrónico asociado con ${onFile(options,true)}${alternative}${key}.`:`To use your caller id, please ${verb} yes. Otherwise, please ${verb}${cargo.voice?' or enter':''} the phone or email associated with ${onFile(options,false)}${alternative}${key}.`):(es?`Por favor ${verb}${cargo.voice?' o ingrese':''} el teléfono o correo electrónico asociado con ${onFile(options,true)}${alternative}${key}.`:`Please ${verb}${cargo.voice?' or enter':''} the phone or email associated with ${onFile(options,false)}${alternative}${key}.`);\n   return (lead?lead+' ':'')+question+(es?` Para salir en cualquier momento, puede ${cargo.voice?'presionar la tecla de asterisco o decir':'escribir'} SALIR.`:` To exit anytime you can ${cargo.voice?'press the asterisk key or ':''}${verb} EXIT.`);\n})(cargo,contact_options,contact_allowed,contact_partial,true)"
       },
       {
         "id": "identity_contact_collect",
@@ -1719,13 +1757,13 @@
         "id": "identity_contact_error",
         "type": "SET",
         "variable": "contact_error",
-        "value": "(function contactError(kind,options,es=false) {\n   const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   if(kind==='international')return es?\"Un número fuera de EE. UU. y Canadá no se puede usar aquí. Por favor indique el correo de su cuenta\"+(account?', o '+account:'')+\", o un celular de EE. UU. o Canadá.\":\"A number outside the US and Canada can't be used here. Please give the email on your account\"+(account?', or '+account:'')+\", or a US or Canadian mobile number.\";\n   if(kind==='invalid_email')return es?'Lo siento, no entendí el correo electrónico completo, por ejemplo: nombre arroba gmail punto com.':\"Sorry, I didn't get the whole email address, for example: name at gmail dot com.\";\n   // A number said alone that is no identifier (owner 2026-11-25). Named an account number: the tenant's account shape, said.\n   if(kind==='invalid_account'){\n      const shapes=options.account_shape || [],first=[...new Set(shapes.flatMap(shape=>String(shape.first || '').split('')))],lengths=[...new Set(shapes.flatMap(shape=>shape.lengths || []))].sort((a,b)=>a-b);\n      const list=(items,or)=>items.length>1?items.slice(0,-1).join(', ')+' '+or(items[items.length-1])+' '+items[items.length-1]:String(items[0]);\n      return es?'Ese no es un número de cuenta válido. Los números de cuenta empiezan con '+list(first,()=>'o')+' y tienen '+list(lengths,n=>/^(8|11)/.test(String(n))?'u':'o')+' dígitos.':\"That isn't a valid account number. Account numbers start with \"+list(first,()=>'or')+' and are '+list(lengths,()=>'or')+' digits long.';\n   }\n   if(kind==='invalid_number')return options.account_pattern?(es?'Esto no parece ser un número de teléfono o de cuenta válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone or account number. Please check it and try again.\"):(es?'Esto no parece ser un número de teléfono válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone number. Please check it and try again.\");\n   return es?'Lo siento, necesito el teléfono o correo electrónico asociado con su cuenta'+(account?', o '+account:'')+' para continuar.':'Sorry, I do need the phone or email associated with your account'+(account?', or '+account:'')+' to proceed.';\n})(contact_kind,contact_options)"
+        "value": "(function contactError(kind,options,es=false) {\n   // What the contact is on file with: \"your account\" unless the flow asking names it (on_file, e.g. \"your booking\"). Inlined into flows.\n   const onFile=(o,spanish)=>(spanish?o.on_file_es:o.on_file) || (spanish?'su cuenta':'your account');\n   const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   if(kind==='international')return es?\"Un número fuera de EE. UU. y Canadá no se puede usar aquí. Por favor indique el correo de su cuenta\"+(account?', o '+account:'')+\", o un celular de EE. UU. o Canadá.\":\"A number outside the US and Canada can't be used here. Please give the email on your account\"+(account?', or '+account:'')+\", or a US or Canadian mobile number.\";\n   if(kind==='invalid_email')return es?'Lo siento, no entendí el correo electrónico completo, por ejemplo: nombre arroba gmail punto com.':\"Sorry, I didn't get the whole email address, for example: name at gmail dot com.\";\n   // A number said alone that is no identifier (owner 2026-11-25). Named an account number: the tenant's account shape, said.\n   if(kind==='invalid_account'){\n      const shapes=options.account_shape || [],first=[...new Set(shapes.flatMap(shape=>String(shape.first || '').split('')))],lengths=[...new Set(shapes.flatMap(shape=>shape.lengths || []))].sort((a,b)=>a-b);\n      const list=(items,or)=>items.length>1?items.slice(0,-1).join(', ')+' '+or(items[items.length-1])+' '+items[items.length-1]:String(items[0]);\n      return es?'Ese no es un número de cuenta válido. Los números de cuenta empiezan con '+list(first,()=>'o')+' y tienen '+list(lengths,n=>/^(8|11)/.test(String(n))?'u':'o')+' dígitos.':\"That isn't a valid account number. Account numbers start with \"+list(first,()=>'or')+' and are '+list(lengths,()=>'or')+' digits long.';\n   }\n   if(kind==='invalid_number')return options.account_pattern?(es?'Esto no parece ser un número de teléfono o de cuenta válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone or account number. Please check it and try again.\"):(es?'Esto no parece ser un número de teléfono válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone number. Please check it and try again.\");\n   return es?'Lo siento, necesito el teléfono o correo electrónico asociado con '+onFile(options,true)+(account?', o '+account:'')+' para continuar.':'Sorry, I do need the phone or email associated with '+onFile(options,false)+(account?', or '+account:'')+' to proceed.';\n})(contact_kind,contact_options)"
       },
       {
         "id": "identity_contact_error_es",
         "type": "SET",
         "variable": "contact_error_es",
-        "value": "(function contactError(kind,options,es=false) {\n   const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   if(kind==='international')return es?\"Un número fuera de EE. UU. y Canadá no se puede usar aquí. Por favor indique el correo de su cuenta\"+(account?', o '+account:'')+\", o un celular de EE. UU. o Canadá.\":\"A number outside the US and Canada can't be used here. Please give the email on your account\"+(account?', or '+account:'')+\", or a US or Canadian mobile number.\";\n   if(kind==='invalid_email')return es?'Lo siento, no entendí el correo electrónico completo, por ejemplo: nombre arroba gmail punto com.':\"Sorry, I didn't get the whole email address, for example: name at gmail dot com.\";\n   // A number said alone that is no identifier (owner 2026-11-25). Named an account number: the tenant's account shape, said.\n   if(kind==='invalid_account'){\n      const shapes=options.account_shape || [],first=[...new Set(shapes.flatMap(shape=>String(shape.first || '').split('')))],lengths=[...new Set(shapes.flatMap(shape=>shape.lengths || []))].sort((a,b)=>a-b);\n      const list=(items,or)=>items.length>1?items.slice(0,-1).join(', ')+' '+or(items[items.length-1])+' '+items[items.length-1]:String(items[0]);\n      return es?'Ese no es un número de cuenta válido. Los números de cuenta empiezan con '+list(first,()=>'o')+' y tienen '+list(lengths,n=>/^(8|11)/.test(String(n))?'u':'o')+' dígitos.':\"That isn't a valid account number. Account numbers start with \"+list(first,()=>'or')+' and are '+list(lengths,()=>'or')+' digits long.';\n   }\n   if(kind==='invalid_number')return options.account_pattern?(es?'Esto no parece ser un número de teléfono o de cuenta válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone or account number. Please check it and try again.\"):(es?'Esto no parece ser un número de teléfono válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone number. Please check it and try again.\");\n   return es?'Lo siento, necesito el teléfono o correo electrónico asociado con su cuenta'+(account?', o '+account:'')+' para continuar.':'Sorry, I do need the phone or email associated with your account'+(account?', or '+account:'')+' to proceed.';\n})(contact_kind,contact_options,true)"
+        "value": "(function contactError(kind,options,es=false) {\n   // What the contact is on file with: \"your account\" unless the flow asking names it (on_file, e.g. \"your booking\"). Inlined into flows.\n   const onFile=(o,spanish)=>(spanish?o.on_file_es:o.on_file) || (spanish?'su cuenta':'your account');\n   const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   if(kind==='international')return es?\"Un número fuera de EE. UU. y Canadá no se puede usar aquí. Por favor indique el correo de su cuenta\"+(account?', o '+account:'')+\", o un celular de EE. UU. o Canadá.\":\"A number outside the US and Canada can't be used here. Please give the email on your account\"+(account?', or '+account:'')+\", or a US or Canadian mobile number.\";\n   if(kind==='invalid_email')return es?'Lo siento, no entendí el correo electrónico completo, por ejemplo: nombre arroba gmail punto com.':\"Sorry, I didn't get the whole email address, for example: name at gmail dot com.\";\n   // A number said alone that is no identifier (owner 2026-11-25). Named an account number: the tenant's account shape, said.\n   if(kind==='invalid_account'){\n      const shapes=options.account_shape || [],first=[...new Set(shapes.flatMap(shape=>String(shape.first || '').split('')))],lengths=[...new Set(shapes.flatMap(shape=>shape.lengths || []))].sort((a,b)=>a-b);\n      const list=(items,or)=>items.length>1?items.slice(0,-1).join(', ')+' '+or(items[items.length-1])+' '+items[items.length-1]:String(items[0]);\n      return es?'Ese no es un número de cuenta válido. Los números de cuenta empiezan con '+list(first,()=>'o')+' y tienen '+list(lengths,n=>/^(8|11)/.test(String(n))?'u':'o')+' dígitos.':\"That isn't a valid account number. Account numbers start with \"+list(first,()=>'or')+' and are '+list(lengths,()=>'or')+' digits long.';\n   }\n   if(kind==='invalid_number')return options.account_pattern?(es?'Esto no parece ser un número de teléfono o de cuenta válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone or account number. Please check it and try again.\"):(es?'Esto no parece ser un número de teléfono válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone number. Please check it and try again.\");\n   return es?'Lo siento, necesito el teléfono o correo electrónico asociado con '+onFile(options,true)+(account?', o '+account:'')+' para continuar.':'Sorry, I do need the phone or email associated with '+onFile(options,false)+(account?', or '+account:'')+' to proceed.';\n})(contact_kind,contact_options,true)"
       },
       {
         "id": "identity_contact_rank_asked",
@@ -1908,13 +1946,13 @@
         "id": "identity_contact_given_line",
         "type": "SET",
         "variable": "contact_error",
-        "value": "contact_rank_kind === 'gives_contact' && !contact_given ? (function contactError(kind,options,es=false) {\n   const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   if(kind==='international')return es?\"Un número fuera de EE. UU. y Canadá no se puede usar aquí. Por favor indique el correo de su cuenta\"+(account?', o '+account:'')+\", o un celular de EE. UU. o Canadá.\":\"A number outside the US and Canada can't be used here. Please give the email on your account\"+(account?', or '+account:'')+\", or a US or Canadian mobile number.\";\n   if(kind==='invalid_email')return es?'Lo siento, no entendí el correo electrónico completo, por ejemplo: nombre arroba gmail punto com.':\"Sorry, I didn't get the whole email address, for example: name at gmail dot com.\";\n   // A number said alone that is no identifier (owner 2026-11-25). Named an account number: the tenant's account shape, said.\n   if(kind==='invalid_account'){\n      const shapes=options.account_shape || [],first=[...new Set(shapes.flatMap(shape=>String(shape.first || '').split('')))],lengths=[...new Set(shapes.flatMap(shape=>shape.lengths || []))].sort((a,b)=>a-b);\n      const list=(items,or)=>items.length>1?items.slice(0,-1).join(', ')+' '+or(items[items.length-1])+' '+items[items.length-1]:String(items[0]);\n      return es?'Ese no es un número de cuenta válido. Los números de cuenta empiezan con '+list(first,()=>'o')+' y tienen '+list(lengths,n=>/^(8|11)/.test(String(n))?'u':'o')+' dígitos.':\"That isn't a valid account number. Account numbers start with \"+list(first,()=>'or')+' and are '+list(lengths,()=>'or')+' digits long.';\n   }\n   if(kind==='invalid_number')return options.account_pattern?(es?'Esto no parece ser un número de teléfono o de cuenta válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone or account number. Please check it and try again.\"):(es?'Esto no parece ser un número de teléfono válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone number. Please check it and try again.\");\n   return es?'Lo siento, necesito el teléfono o correo electrónico asociado con su cuenta'+(account?', o '+account:'')+' para continuar.':'Sorry, I do need the phone or email associated with your account'+(account?', or '+account:'')+' to proceed.';\n})('invalid_number',contact_options) : contact_error"
+        "value": "contact_rank_kind === 'gives_contact' && !contact_given ? (function contactError(kind,options,es=false) {\n   // What the contact is on file with: \"your account\" unless the flow asking names it (on_file, e.g. \"your booking\"). Inlined into flows.\n   const onFile=(o,spanish)=>(spanish?o.on_file_es:o.on_file) || (spanish?'su cuenta':'your account');\n   const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   if(kind==='international')return es?\"Un número fuera de EE. UU. y Canadá no se puede usar aquí. Por favor indique el correo de su cuenta\"+(account?', o '+account:'')+\", o un celular de EE. UU. o Canadá.\":\"A number outside the US and Canada can't be used here. Please give the email on your account\"+(account?', or '+account:'')+\", or a US or Canadian mobile number.\";\n   if(kind==='invalid_email')return es?'Lo siento, no entendí el correo electrónico completo, por ejemplo: nombre arroba gmail punto com.':\"Sorry, I didn't get the whole email address, for example: name at gmail dot com.\";\n   // A number said alone that is no identifier (owner 2026-11-25). Named an account number: the tenant's account shape, said.\n   if(kind==='invalid_account'){\n      const shapes=options.account_shape || [],first=[...new Set(shapes.flatMap(shape=>String(shape.first || '').split('')))],lengths=[...new Set(shapes.flatMap(shape=>shape.lengths || []))].sort((a,b)=>a-b);\n      const list=(items,or)=>items.length>1?items.slice(0,-1).join(', ')+' '+or(items[items.length-1])+' '+items[items.length-1]:String(items[0]);\n      return es?'Ese no es un número de cuenta válido. Los números de cuenta empiezan con '+list(first,()=>'o')+' y tienen '+list(lengths,n=>/^(8|11)/.test(String(n))?'u':'o')+' dígitos.':\"That isn't a valid account number. Account numbers start with \"+list(first,()=>'or')+' and are '+list(lengths,()=>'or')+' digits long.';\n   }\n   if(kind==='invalid_number')return options.account_pattern?(es?'Esto no parece ser un número de teléfono o de cuenta válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone or account number. Please check it and try again.\"):(es?'Esto no parece ser un número de teléfono válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone number. Please check it and try again.\");\n   return es?'Lo siento, necesito el teléfono o correo electrónico asociado con '+onFile(options,true)+(account?', o '+account:'')+' para continuar.':'Sorry, I do need the phone or email associated with '+onFile(options,false)+(account?', or '+account:'')+' to proceed.';\n})('invalid_number',contact_options) : contact_error"
       },
       {
         "id": "identity_contact_given_line_es",
         "type": "SET",
         "variable": "contact_error_es",
-        "value": "contact_rank_kind === 'gives_contact' && !contact_given ? (function contactError(kind,options,es=false) {\n   const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   if(kind==='international')return es?\"Un número fuera de EE. UU. y Canadá no se puede usar aquí. Por favor indique el correo de su cuenta\"+(account?', o '+account:'')+\", o un celular de EE. UU. o Canadá.\":\"A number outside the US and Canada can't be used here. Please give the email on your account\"+(account?', or '+account:'')+\", or a US or Canadian mobile number.\";\n   if(kind==='invalid_email')return es?'Lo siento, no entendí el correo electrónico completo, por ejemplo: nombre arroba gmail punto com.':\"Sorry, I didn't get the whole email address, for example: name at gmail dot com.\";\n   // A number said alone that is no identifier (owner 2026-11-25). Named an account number: the tenant's account shape, said.\n   if(kind==='invalid_account'){\n      const shapes=options.account_shape || [],first=[...new Set(shapes.flatMap(shape=>String(shape.first || '').split('')))],lengths=[...new Set(shapes.flatMap(shape=>shape.lengths || []))].sort((a,b)=>a-b);\n      const list=(items,or)=>items.length>1?items.slice(0,-1).join(', ')+' '+or(items[items.length-1])+' '+items[items.length-1]:String(items[0]);\n      return es?'Ese no es un número de cuenta válido. Los números de cuenta empiezan con '+list(first,()=>'o')+' y tienen '+list(lengths,n=>/^(8|11)/.test(String(n))?'u':'o')+' dígitos.':\"That isn't a valid account number. Account numbers start with \"+list(first,()=>'or')+' and are '+list(lengths,()=>'or')+' digits long.';\n   }\n   if(kind==='invalid_number')return options.account_pattern?(es?'Esto no parece ser un número de teléfono o de cuenta válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone or account number. Please check it and try again.\"):(es?'Esto no parece ser un número de teléfono válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone number. Please check it and try again.\");\n   return es?'Lo siento, necesito el teléfono o correo electrónico asociado con su cuenta'+(account?', o '+account:'')+' para continuar.':'Sorry, I do need the phone or email associated with your account'+(account?', or '+account:'')+' to proceed.';\n})('invalid_number',contact_options,true) : contact_error_es"
+        "value": "contact_rank_kind === 'gives_contact' && !contact_given ? (function contactError(kind,options,es=false) {\n   // What the contact is on file with: \"your account\" unless the flow asking names it (on_file, e.g. \"your booking\"). Inlined into flows.\n   const onFile=(o,spanish)=>(spanish?o.on_file_es:o.on_file) || (spanish?'su cuenta':'your account');\n   const account=options.account_pattern?(es?options.account_name_es || options.account_name:options.account_name):'';\n   if(kind==='international')return es?\"Un número fuera de EE. UU. y Canadá no se puede usar aquí. Por favor indique el correo de su cuenta\"+(account?', o '+account:'')+\", o un celular de EE. UU. o Canadá.\":\"A number outside the US and Canada can't be used here. Please give the email on your account\"+(account?', or '+account:'')+\", or a US or Canadian mobile number.\";\n   if(kind==='invalid_email')return es?'Lo siento, no entendí el correo electrónico completo, por ejemplo: nombre arroba gmail punto com.':\"Sorry, I didn't get the whole email address, for example: name at gmail dot com.\";\n   // A number said alone that is no identifier (owner 2026-11-25). Named an account number: the tenant's account shape, said.\n   if(kind==='invalid_account'){\n      const shapes=options.account_shape || [],first=[...new Set(shapes.flatMap(shape=>String(shape.first || '').split('')))],lengths=[...new Set(shapes.flatMap(shape=>shape.lengths || []))].sort((a,b)=>a-b);\n      const list=(items,or)=>items.length>1?items.slice(0,-1).join(', ')+' '+or(items[items.length-1])+' '+items[items.length-1]:String(items[0]);\n      return es?'Ese no es un número de cuenta válido. Los números de cuenta empiezan con '+list(first,()=>'o')+' y tienen '+list(lengths,n=>/^(8|11)/.test(String(n))?'u':'o')+' dígitos.':\"That isn't a valid account number. Account numbers start with \"+list(first,()=>'or')+' and are '+list(lengths,()=>'or')+' digits long.';\n   }\n   if(kind==='invalid_number')return options.account_pattern?(es?'Esto no parece ser un número de teléfono o de cuenta válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone or account number. Please check it and try again.\"):(es?'Esto no parece ser un número de teléfono válido. Por favor revíselo e intente de nuevo.':\"This doesn't seem to be a valid phone number. Please check it and try again.\");\n   return es?'Lo siento, necesito el teléfono o correo electrónico asociado con '+onFile(options,true)+(account?', o '+account:'')+' para continuar.':'Sorry, I do need the phone or email associated with '+onFile(options,false)+(account?', or '+account:'')+' to proceed.';\n})('invalid_number',contact_options,true) : contact_error_es"
       },
       {
         "id": "identity_contact_unmapped_retry",
@@ -22054,6 +22092,1097 @@
         }
       }
     },
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "sched-stop",
+    "name": "SchedStop",
+    "description": "Say why scheduling cannot go on here, and end.",
+    "parameters": [
+      {
+        "name": "message",
+        "type": "string",
+        "description": "message"
+      },
+      {
+        "name": "message_es",
+        "type": "string",
+        "description": "message_es"
+      },
+      {
+        "name": "outcome",
+        "type": "string",
+        "description": "outcome"
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "description": "reason"
+      }
+    ],
+    "steps": [
+      {
+        "id": "sched-stop_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_stop_say",
+        "type": "SAY",
+        "value": "{{message}} {{anythingElse('en')}}",
+        "value_es": "{{message_es || message}} {{anythingElse('es')}}"
+      },
+      {
+        "id": "sched_stop_end",
+        "type": "END",
+        "outcome": "{{outcome}}",
+        "reason": "{{reason}}"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Say why scheduling cannot go on here, and end.",
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "sched-start",
+    "name": "SchedStart",
+    "description": "Keep the settings the form passes and load the service it books; a service the tenant does not offer ends the form.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "service",
+        "type": "string",
+        "description": "service"
+      },
+      {
+        "name": "op",
+        "type": "string",
+        "description": "op"
+      },
+      {
+        "name": "settings",
+        "type": "object",
+        "description": "settings"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "ok": {
+        "type": "boolean",
+        "value": false
+      },
+      "stop_message": {
+        "type": "string",
+        "value": ""
+      },
+      "stop_message_es": {
+        "type": "string",
+        "value": ""
+      },
+      "stop_outcome": {
+        "type": "string",
+        "value": ""
+      },
+      "stop_reason": {
+        "type": "string",
+        "value": ""
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Keep the settings the form passes and load the service it books; a service the tenant does not offer ends the form.",
+          "result": {
+            "path": "cargo.forms[form].data",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "sched-start_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_start",
+        "type": "SET",
+        "variable": "ok",
+        "value": "(function startData(cargo, form, service, op, settings) {\n   const cfg = settings && typeof settings === 'object' ? settings : {}, svc = (cfg.services || {})[service] || null, cals = Array.isArray(cfg.calendars) ? cfg.calendars : [];\n   // every flag a form's conditions read is set, false when it does not apply: an unset one blocks the form\n   const data = Object.assign({}, cargo.forms[form].data || {}, {settings: cfg, op: op, service: service, ok: op !== 'book' || !!svc, need_zip: false, pick: false, customer_leads: false});\n   if (svc) {\n      data.service_name = String(svc.name || service);\n      data.service_name_es = String(svc.name_es || svc.name || service);\n      data.need_zip = cals.some(function (c) { return Array.isArray(c.zips) && c.zips.length > 0; });\n      data.pick = svc.who === 'pick' && cals.length > 1;\n      data.customer_leads = svc.leads === 'customer';\n   } else {\n      data.service_name = '';\n      data.service_name_es = '';\n   }\n   cargo.forms[form].data = data;\n   return data.ok;\n})(cargo,form,service,op,settings)"
+      },
+      {
+        "id": "sched_start_stop_message",
+        "type": "SET",
+        "variable": "stop_message",
+        "value": "'Sorry, I cannot book that here.'"
+      },
+      {
+        "id": "sched_start_stop_message_es",
+        "type": "SET",
+        "variable": "stop_message_es",
+        "value": "'Lo siento, no puedo reservar eso aquí.'"
+      },
+      {
+        "id": "sched_start_stop_outcome",
+        "type": "SET",
+        "variable": "stop_outcome",
+        "value": "'unresolved'"
+      },
+      {
+        "id": "sched_start_stop_reason",
+        "type": "SET",
+        "variable": "stop_reason",
+        "value": "'scheduling_not_offered'"
+      },
+      {
+        "id": "sched_start_stop",
+        "type": "CASE",
+        "branches": {
+          "condition: !ok": {
+            "id": "sched_start_stop_flow",
+            "type": "FLOW",
+            "value": "sched-stop",
+            "callType": "reboot",
+            "parameters": {
+              "message": "{{stop_message}}",
+              "message_es": "{{stop_message_es}}",
+              "outcome": "{{stop_outcome}}",
+              "reason": "{{stop_reason}}"
+            }
+          },
+          "default": {
+            "id": "sched_start_stop_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      }
+    ],
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "sched-zip-validate",
+    "name": "SchedZipValidate",
+    "description": "A zip code no calendar covers is outside the service area.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "description": "value"
+      }
+    ],
+    "steps": [
+      {
+        "id": "sched-zip-validate_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_zip_check",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function(cfg,svc,zip){var ok=(function eligible(cfg, svc, zip) {\n   const skill = String((svc && svc.skill) || '').toLowerCase();\n   return (Array.isArray(cfg.calendars) ? cfg.calendars : []).filter(function (c) {\n      return zipCovered(c.zips, zip) && (!skill || (Array.isArray(c.skills) && c.skills.some(function (s) { return String(s).toLowerCase() === skill; })));\n   });\n})(cfg,svc,zip).length>0;cargo.inputCheck=ok?{ok:true,value:zip}:{ok:false,message:'Sorry, we do not serve zip code '+zip+'.',message_es:'Lo siento, no damos servicio en el código postal '+zip+'.'};return true;})((cargo.forms[form].data.settings||{}),((cargo.forms[form].data.settings||{}).services||{})[cargo.forms[form].data.service],String(value))"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "A zip code no calendar covers is outside the service area.",
+          "result": {
+            "path": "cargo.inputCheck",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "sched-calendar-prompt",
+    "name": "SchedCalendarPrompt",
+    "description": "Offer the calendars that cover the customer's zip code, by name, and first available.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "input",
+        "type": "string",
+        "description": "input"
+      }
+    ],
+    "steps": [
+      {
+        "id": "sched-calendar-prompt_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_calendar_prompt",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function(d,cfg,voice){var cals=(function eligible(cfg, svc, zip) {\n   const skill = String((svc && svc.skill) || '').toLowerCase();\n   return (Array.isArray(cfg.calendars) ? cfg.calendars : []).filter(function (c) {\n      return zipCovered(c.zips, zip) && (!skill || (Array.isArray(c.skills) && c.skills.some(function (s) { return String(s).toLowerCase() === skill; })));\n   });\n})(cfg,(cfg.services||{})[d.service],String((cargo.forms[form].values||{}).sched_zip||'')),names=cals.map(function(c){return c.name;}),names_es=cals.map(function(c){return c.name_es||c.name;});d.calendar_choices=cals.map(function(c,i){return {key:c.key,keys:[String(i+1)],phrases:[c.name].concat(c.name_es?[c.name_es]:[]),label:c.name,label_es:c.name_es||c.name,neutral:true};}).concat([{key:'any',keys:[String(cals.length+1)],phrases:['first available','anyone','any','whoever is first','el primero disponible','cualquiera'],label:'First available',label_es:'El primero disponible',neutral:true}]);d.calendar_question='Who would you like: '+(function listed(items, or) {\n   return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1];\n})(names,'or')+'? Or I can book whoever is first available.'+(voice?'':' Type 1 to '+(cals.length+1)+'.');d.calendar_question_es='¿Con quién desea: '+(function listed(items, or) {\n   return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1];\n})(names_es,'o')+'? O puedo reservar con el primero disponible.'+(voice?'':' Escriba del 1 al '+(cals.length+1)+'.');return true;})(cargo.forms[form].data,(cargo.forms[form].data.settings||{}),cargo.voice===true)"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Offer the calendars that cover the customer's zip code, by name, and first available.",
+          "result": {
+            "path": "cargo.forms[form].data",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "sched-when-validate",
+    "name": "SchedWhenValidate",
+    "description": "Read when the customer would like to come; a time with no day keeps the day already asked for; words with no day or time are asked again.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "description": "value"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "pref": {
+        "type": "object",
+        "value": null
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Read when the customer would like to come; a time with no day keeps the day already asked for; words with no day or time are asked again.",
+          "result": {
+            "path": "cargo.inputCheck",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "sched-when-validate_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_when_read",
+        "type": "SET",
+        "variable": "pref",
+        "value": "readWhen(String(value),{timezone:((cargo.forms[form].data.settings||{}).hours||{}).timezone||'UTC'})"
+      },
+      {
+        "id": "sched_when_check",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function(d){if(!pref){cargo.inputCheck={ok:false,message:'Sorry, I did not catch a day or time.',message_es:'Disculpe, no entendí un día o una hora.'};return true;}if(!pref.dates&&!pref.later&&!pref.any&&d.pref&&d.pref.dates){pref.dates=d.pref.dates;}d.not_before=pref.later&&d.slots&&d.slots.length?new Date(Date.parse(d.slots[d.slots.length-1].start)+60000).toISOString():null;d.pref=pref.any||pref.later?null:pref;cargo.inputCheck={ok:true,value:String(value)};return true;})(cargo.forms[form].data)"
+      }
+    ],
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "sched-offer",
+    "name": "SchedOffer",
+    "description": "Before each time question: read the busy times (unless the customer's time is accepted) and offer up to three open times.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "input",
+        "type": "string",
+        "description": "input"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "cfg": {
+        "type": "object",
+        "value": null
+      },
+      "d": {
+        "type": "object",
+        "value": null
+      },
+      "svc": {
+        "type": "object",
+        "value": null
+      },
+      "vals": {
+        "type": "object",
+        "value": null
+      },
+      "cals": {
+        "type": "array",
+        "value": []
+      },
+      "keys": {
+        "type": "array",
+        "value": []
+      },
+      "days": {
+        "type": "number",
+        "value": 30
+      },
+      "busy": {
+        "type": "object",
+        "value": null
+      },
+      "slots": {
+        "type": "array",
+        "value": []
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Before each time question: read the busy times (unless the customer's time is accepted) and offer up to three open times.",
+          "tools": [
+            "iag:calendar"
+          ],
+          "result": {
+            "path": "cargo.forms[form].data",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "sched-offer_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_offer_cfg",
+        "type": "SET",
+        "variable": "cfg",
+        "value": "(cargo.forms[form].data.settings||{})"
+      },
+      {
+        "id": "sched_offer_data",
+        "type": "SET",
+        "variable": "d",
+        "value": "cargo.forms[form].data"
+      },
+      {
+        "id": "sched_offer_svc",
+        "type": "SET",
+        "variable": "svc",
+        "value": "(cfg.services || {})[d.service] || {}"
+      },
+      {
+        "id": "sched_offer_values",
+        "type": "SET",
+        "variable": "vals",
+        "value": "cargo.forms[form].values || {}"
+      },
+      {
+        "id": "sched_offer_cals",
+        "type": "SET",
+        "variable": "cals",
+        "value": "(function eligible(cfg, svc, zip) {\n   const skill = String((svc && svc.skill) || '').toLowerCase();\n   return (Array.isArray(cfg.calendars) ? cfg.calendars : []).filter(function (c) {\n      return zipCovered(c.zips, zip) && (!skill || (Array.isArray(c.skills) && c.skills.some(function (s) { return String(s).toLowerCase() === skill; })));\n   });\n})(cfg,svc,String(vals.sched_zip || '')).filter(function(c){return (!vals.sched_calendar || vals.sched_calendar === 'any' || c.key === vals.sched_calendar) && (!d.booking || !d.booking.calendar || c.key === d.booking.calendar);})"
+      },
+      {
+        "id": "sched_offer_keys",
+        "type": "SET",
+        "variable": "keys",
+        "value": "cals.map(function(c){return c.key;})"
+      },
+      {
+        "id": "sched_offer_days",
+        "type": "SET",
+        "variable": "days",
+        "value": "Number(svc.ahead) || 30"
+      },
+      {
+        "id": "sched_offer_busy",
+        "type": "CASE",
+        "branches": {
+          "condition: svc.avail !== 'accept' && cals.length > 0": {
+            "id": "sched_offer_busy_tool",
+            "type": "CALL-TOOL",
+            "tool": "iag:calendar",
+            "variable": "busy",
+            "args": {
+              "op": "busy",
+              "request": {
+                "calendars": "{{keys}}",
+                "days": "{{days}}"
+              },
+              "container": "{{cargo}}"
+            },
+            "onFail": {
+              "id": "sched_offer_busy_tool_failed",
+              "type": "SET",
+              "variable": "busy",
+              "value": "null"
+            }
+          },
+          "default": {
+            "id": "sched_offer_busy_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sched_offer_slots",
+        "type": "SET",
+        "variable": "slots",
+        "value": "svc.avail !== 'accept' && !Array.isArray(busy) ? [] : openSlots({hours:cfg.hours,calendars:cals,service:svc,busy:Array.isArray(busy)?busy:[],preference:d.not_before?Object.assign({},d.pref||{},{notBefore:d.not_before}):d.pref,zip:String(vals.sched_zip||''),count:3})"
+      },
+      {
+        "id": "sched_offer_question",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function offerData(data, slots, voice) {\n   const listed = function (items, or) { return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1]; };\n   const later = {key: 'later', phrases: ['later', 'something later', 'a later time', 'later times', 'más tarde', 'algo más tarde', 'otra hora más tarde'], label: 'A later time', label_es: 'Más tarde', neutral: true};\n   data.slots = slots;\n   // an exact time is also picked by its clock (\"10 AM\", \"a las 10\"), never by a bare number, which is a key\n   const clocks = function (s) {\n      if (s.window) return [];\n      const h = parseInt(s.from, 10), m = s.from.slice(3), h12 = h % 12 || 12, ap = h < 12 ? 'am' : 'pm', hm = m === '00' ? String(h12) : h12 + ':' + m;\n      return [hm + ' ' + ap, hm + ap, 'at ' + hm, 'a las ' + (m === '00' ? String(h) : h + ':' + m), 'a la ' + hm];\n   };\n   const clockCount = {};\n   slots.forEach(function (s) { clocks(s).forEach(function (c) { clockCount[c] = (clockCount[c] || 0) + 1; }); });\n   data.slot_choices = slots.map(function (s, i) {\n      const own = clocks(s).filter(function (c) { return clockCount[c] === 1; });\n      return {key: s.key, keys: [String(i + 1)], phrases: [s.label, s.label_es].concat(own, slots.length === 1 ? ['yes', 'sí', 'si', 'that works', 'ok', 'okay'] : []), label: s.label, label_es: s.label_es, neutral: true};\n   }).concat(slots.length ? [later] : []);\n   const en = slots.map(function (s) { return s.label; }), es = slots.map(function (s) { return s.label_es; });\n   const keysEn = voice ? '' : ' ' + (slots.length > 1 ? 'Type 1 to ' + slots.length + '.' : 'Type 1 or YES.');\n   const keysEs = voice ? '' : ' ' + (slots.length > 1 ? 'Escriba del 1 al ' + slots.length + '.' : 'Escriba 1 o SÍ.');\n   if (!slots.length) {\n      data.slot_question = data.pref ? 'I do not have an opening then. What other day or time would work for you?' : 'I do not see an opening in the coming days. What day or time would work for you?';\n      data.slot_question_es = data.pref ? 'No tengo un espacio disponible en ese momento. ¿Qué otro día u hora le funcionaría?' : 'No veo espacios disponibles en los próximos días. ¿Qué día u hora le funcionaría?';\n   } else if (slots.length === 1) {\n      data.slot_question = 'I have ' + en[0] + '. Does that work for you?' + keysEn;\n      data.slot_question_es = 'Tengo ' + es[0] + '. ¿Le funciona?' + keysEs;\n   } else {\n      data.slot_question = 'I have ' + listed(en, 'or') + '. Which works for you? You can also ask for another day or time.' + keysEn;\n      data.slot_question_es = 'Tengo ' + listed(es, 'o') + '. ¿Cuál le funciona? También puede pedir otro día u hora.' + keysEs;\n   }\n   return true;\n})(d,slots,cargo.voice === true)"
+      },
+      {
+        "id": "sched_offer_unreachable",
+        "type": "CASE",
+        "branches": {
+          "condition: svc.avail !== 'accept' && cals.length > 0 && !Array.isArray(busy)": {
+            "id": "sched_offer_unreachable_q",
+            "type": "SET",
+            "variable": "noop",
+            "value": "(d.slot_question='I am sorry, I cannot see our calendar right now. Please try again a little later.',d.slot_question_es='Lo siento, no puedo ver nuestro calendario en este momento. Por favor intente un poco más tarde.',true)"
+          },
+          "default": {
+            "id": "sched_offer_unreachable_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      }
+    ],
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "sched-slot-validate",
+    "name": "SchedSlotValidate",
+    "description": "Take an offered time; LATER moves the offer past the last time offered.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "description": "value"
+      }
+    ],
+    "steps": [
+      {
+        "id": "sched-slot-validate_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_slot_check",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function(d){var key=String(value),s=(d.slots||[]).filter(function(x){return x.key===key;})[0];if(key==='later'){d.not_before=d.slots&&d.slots.length?new Date(Date.parse(d.slots[d.slots.length-1].start)+60000).toISOString():null;cargo.inputCheck={ok:false,quiet:true};return true;}if(!s){cargo.inputCheck={ok:false,quiet:true};return true;}d.slot=s;cargo.inputCheck={ok:true,value:key};return true;})(cargo.forms[form].data)"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Take an offered time; LATER moves the offer past the last time offered.",
+          "result": {
+            "path": "cargo.inputCheck",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "sched-find",
+    "name": "SchedFind",
+    "description": "Before the booking question: prove who the customer is (a one-time code unless their own number identifies them), then list their upcoming bookings.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "input",
+        "type": "string",
+        "description": "input"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "found": {
+        "type": "object",
+        "value": null
+      },
+      "stop_message": {
+        "type": "string",
+        "value": ""
+      },
+      "stop_message_es": {
+        "type": "string",
+        "value": ""
+      },
+      "stop_outcome": {
+        "type": "string",
+        "value": ""
+      },
+      "stop_reason": {
+        "type": "string",
+        "value": ""
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Before the booking question: prove who the customer is (a one-time code unless their own number identifies them), then list their upcoming bookings.",
+          "tools": [
+            "iag:calendar"
+          ],
+          "result": {
+            "path": "cargo.forms[form].data",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "sched-find_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_find_verify",
+        "type": "CASE",
+        "branches": {
+          "condition: !(['voice','sms','whatsapp'].indexOf(cargo.channel) >= 0) && cargo.otpVerified !== true": {
+            "id": "sched_find_auth",
+            "type": "FLOW",
+            "value": "authenticate-user",
+            "callType": "call",
+            "parameters": {
+              "parent_form": "{{form}}",
+              "on_file": "your booking",
+              "on_file_es": "su cita"
+            }
+          },
+          "default": {
+            "id": "sched_find_verify_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sched_find_lookup",
+        "type": "CASE",
+        "branches": {
+          "condition: ['voice','sms','whatsapp'].indexOf(cargo.channel) >= 0 || cargo.otpVerified === true": {
+            "id": "sched_find_tool",
+            "type": "CALL-TOOL",
+            "tool": "iag:calendar",
+            "variable": "found",
+            "args": {
+              "op": "find",
+              "request": {},
+              "container": "{{cargo}}"
+            },
+            "onFail": {
+              "id": "sched_find_tool_failed",
+              "type": "SET",
+              "variable": "found",
+              "value": "null"
+            }
+          },
+          "default": {
+            "id": "sched_find_lookup_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sched_find_data",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function bookingData(data, bookings, services, timezone, voice) {\n   const listed = function (items, or) { return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1]; };\n   const today = todayIn(timezone);\n   const name = function (b, es) { const s = services[b.service] || {}; return String((es ? s.name_es : '') || s.name || b.service || (es ? 'cita' : 'appointment')); };\n   const word = function (b, es) { return name(b, es) + (es ? ' ' : ' ') + slotToWords(b, es ? 'es' : 'en', today); };\n   const open = [], locked = [];\n   (Array.isArray(bookings) ? bookings : []).forEach(function (b) {\n      const cutoff = Number((services[b.service] || {}).cutoff) || 0;\n      if (minutesUntil(b.start) < Math.max(0, cutoff)) { locked.push(b); } else { open.push(b); }\n   });\n   data.bookings = open;\n   data.booking_choices = open.map(function (b, i) { return {key: String(b.id), keys: [String(i + 1)], phrases: [word(b, false), word(b, true)].concat(open.length === 1 ? ['yes', 'sí', 'si', 'that one', 'esa'] : []), label: word(b, false), label_es: word(b, true), neutral: true}; });\n   data.locked_note = locked.length ? 'Your ' + word(locked[0], false) + ' is too close to change here; please call our office.' : '';\n   data.locked_note_es = locked.length ? 'Su cita de ' + word(locked[0], true) + ' está demasiado cerca para cambiarla aquí; por favor llame a nuestra oficina.' : '';\n   data.no_bookings = !open.length;\n   const keys = voice ? '' : (open.length > 1 ? ' Type 1 to ' + open.length + '.' : ' Type 1 or YES.');\n   const keysEs = voice ? '' : (open.length > 1 ? ' Escriba del 1 al ' + open.length + '.' : ' Escriba 1 o SÍ.');\n   data.booking_question = open.length === 1 ? 'I found your ' + word(open[0], false) + '. Is that the one?' + keys : 'Which appointment is it: ' + listed(open.map(function (b) { return word(b, false); }), 'or') + '?' + keys;\n   data.booking_question_es = open.length === 1 ? 'Encontré su cita de ' + word(open[0], true) + '. ¿Es esa?' + keysEs : '¿Qué cita es: ' + listed(open.map(function (b) { return word(b, true); }), 'o') + '?' + keysEs;\n   return true;\n})(cargo.forms[form].data,found && found.bookings,(cargo.forms[form].data.settings||{}).services || {},((cargo.forms[form].data.settings||{}).hours || {}).timezone || 'UTC',cargo.voice === true)"
+      },
+      {
+        "id": "sched_find_stop_message",
+        "type": "SET",
+        "variable": "stop_message",
+        "value": "!found ? 'I am sorry, I cannot look up appointments right now.' : (cargo.forms[form].data.locked_note || 'I do not see any upcoming appointments for you.')"
+      },
+      {
+        "id": "sched_find_stop_message_es",
+        "type": "SET",
+        "variable": "stop_message_es",
+        "value": "!found ? 'Lo siento, no puedo consultar citas en este momento.' : (cargo.forms[form].data.locked_note_es || 'No veo citas próximas a su nombre.')"
+      },
+      {
+        "id": "sched_find_stop_outcome",
+        "type": "SET",
+        "variable": "stop_outcome",
+        "value": "found ? 'resolved' : 'unresolved'"
+      },
+      {
+        "id": "sched_find_stop_reason",
+        "type": "SET",
+        "variable": "stop_reason",
+        "value": "found ? (cargo.forms[form].data.locked_note ? 'booking_inside_cutoff' : 'no_bookings') : 'calendar_unavailable'"
+      },
+      {
+        "id": "sched_find_stop",
+        "type": "CASE",
+        "branches": {
+          "condition: cargo.forms[form].data.no_bookings": {
+            "id": "sched_find_stop_flow",
+            "type": "FLOW",
+            "value": "sched-stop",
+            "callType": "reboot",
+            "parameters": {
+              "message": "{{stop_message}}",
+              "message_es": "{{stop_message_es}}",
+              "outcome": "{{stop_outcome}}",
+              "reason": "{{stop_reason}}"
+            }
+          },
+          "default": {
+            "id": "sched_find_stop_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      }
+    ],
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "sched-booking-validate",
+    "name": "SchedBookingValidate",
+    "description": "Take one of the customer's bookings; a move offers times for the same service, on the same calendar.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "description": "value"
+      }
+    ],
+    "steps": [
+      {
+        "id": "sched-booking-validate_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_booking_check",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function(d){var b=(d.bookings||[]).filter(function(x){return String(x.id)===String(value);})[0];if(!b){cargo.inputCheck={ok:false,quiet:true};return true;}var svc=((cargo.forms[form].data.settings||{}).services||{})[b.service]||{};d.booking=b;d.service=b.service;d.customer_leads=svc.leads==='customer';d.service_name=String(svc.name||b.service||'');d.service_name_es=String(svc.name_es||svc.name||b.service||'');cargo.inputCheck={ok:true,value:String(b.id)};return true;})(cargo.forms[form].data)"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Take one of the customer's bookings; a move offers times for the same service, on the same calendar.",
+          "result": {
+            "path": "cargo.inputCheck",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "sched-prepare",
+    "name": "SchedPrepare",
+    "description": "The exact request for the confirmed booking, move or cancellation, and its read-back.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      }
+    ],
+    "steps": [
+      {
+        "id": "sched-prepare_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_prepare",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function prepareData(cargo, form) {\n   const f = cargo.forms[form], d = f.data || {}, v = f.values || {}, cfg = cargo.forms[form].data.settings || {};\n   const svc = (cfg.services || {})[d.service] || {}, tz = (cfg.hours && cfg.hours.timezone) || 'UTC', today = todayIn(tz);\n   const cal = (cfg.calendars || []).filter(function (c) { return d.slot && c.key === d.slot.calendar; })[0];\n   const yn = {en: yesNoKeys('en', cargo), es: yesNoKeys('es', cargo)};\n   const name = {en: d.service_name || 'appointment', es: d.service_name_es || d.service_name || 'cita'};\n   const customer = {};\n   Object.keys(v).forEach(function (k) { if (k.indexOf('sched_') !== 0) customer[k] = v[k]; });\n   if (d.op === 'cancel') {\n      cargo.actionRequest = {op: 'cancel', id: String(d.booking.id)};\n      cargo.schedulingConfirm = {\n         question: 'Would you like me to cancel your ' + name.en + ' ' + slotToWords(d.booking, 'en', today) + '? If you would rather move it to another time, just say so. ' + yn.en,\n         question_es: '¿Desea que cancele su cita de ' + name.es + ' ' + slotToWords(d.booking, 'es', today) + '? Si prefiere cambiarla a otra hora, solo dígalo. ' + yn.es};\n      return true;\n   }\n   const who = svc.who === 'later' ? '' : String(d.slot.calendar || '');\n   const withWhom = d.pick && cal ? {en: ' with ' + cal.name, es: ' con ' + (cal.name_es || cal.name)} : {en: '', es: ''};\n   if (d.op === 'move') {\n      cargo.actionRequest = {op: 'move', id: String(d.booking.id), service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window};\n      cargo.schedulingConfirm = {\n         question: 'To confirm: I will move your ' + name.en + ' from ' + slotToWords(d.booking, 'en', today) + ' to ' + slotToWords(d.slot, 'en', today) + '. Is that right? ' + yn.en,\n         question_es: 'Para confirmar: cambiaré su cita de ' + name.es + ' de ' + slotToWords(d.booking, 'es', today) + ' a ' + slotToWords(d.slot, 'es', today) + '. ¿Es correcto? ' + yn.es};\n      return true;\n   }\n   cargo.actionRequest = {op: 'book', service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window, zip: String(v.sched_zip || ''), customer: customer};\n   cargo.schedulingConfirm = {\n      question: 'To confirm: ' + name.en + ' ' + slotToWords(d.slot, 'en', today) + withWhom.en + '. Shall I book it? ' + yn.en,\n      question_es: 'Para confirmar: ' + name.es + ' ' + slotToWords(d.slot, 'es', today) + withWhom.es + '. ¿Reservo la cita? ' + yn.es};\n   return true;\n})(cargo,form)"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "The exact request for the confirmed booking, move or cancellation, and its read-back.",
+          "result": {
+            "path": "cargo.actionRequest",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "sched-execute",
+    "name": "SchedExecute",
+    "description": "Send the confirmed request to the tenant's calendar once; no answer is an unknown result, never a retry.",
+    "parameters": [
+      {
+        "name": "request",
+        "type": "object",
+        "description": "request"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "reply": {
+        "type": "object",
+        "value": null
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Send the confirmed request to the tenant's calendar once; no answer is an unknown result, never a retry.",
+          "tools": [
+            "iag:calendar"
+          ],
+          "result": {
+            "path": "cargo.actionOutcome",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "sched-execute_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_execute_tool",
+        "type": "CALL-TOOL",
+        "tool": "iag:calendar",
+        "variable": "reply",
+        "args": {
+          "op": "{{request.op}}",
+          "request": "{{request}}",
+          "container": "{{cargo}}"
+        },
+        "onFail": {
+          "id": "sched_execute_tool_failed",
+          "type": "SET",
+          "variable": "reply",
+          "value": "({status:'unknown'})"
+        }
+      },
+      {
+        "id": "sched_execute_result",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(cargo.actionOutcome = reply && typeof reply === 'object' && reply.status ? reply : {status:'unknown'}, true)"
+      }
+    ],
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "sched-present",
+    "name": "SchedPresent",
+    "description": "Tell the customer what the calendar did.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "request",
+        "type": "object",
+        "description": "request"
+      },
+      {
+        "name": "result",
+        "type": "object",
+        "description": "result"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "line": {
+        "type": "string",
+        "value": ""
+      },
+      "line_es": {
+        "type": "string",
+        "value": ""
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Tell the customer what the calendar did.",
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "sched-present_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_present_en",
+        "type": "SET",
+        "variable": "line",
+        "value": "(function presentLine(cargo, form, result, es) {\n   const d = cargo.forms[form].data || {}, cfg = cargo.forms[form].data.settings || {}, svc = (cfg.services || {})[d.service] || {};\n   const today = todayIn((cfg.hours && cfg.hours.timezone) || 'UTC');\n   const L = es ? 'es' : 'en', name = es ? (d.service_name_es || d.service_name || 'cita') : (d.service_name || 'appointment');\n   const status = result && result.status;\n   if (status === 'booked') {\n      return es ? 'Listo, su cita de ' + name + ' quedó reservada para ' + slotToWords(d.slot, L, today) + '.' + (svc.who === 'later' ? ' Nuestra oficina le avisará quién irá.' : '')\n         : 'You are all set: ' + name + ' ' + slotToWords(d.slot, L, today) + '.' + (svc.who === 'later' ? ' Our office will let you know who is coming.' : '');\n   } else if (status === 'moved') {\n      return es ? 'Listo, su cita de ' + name + ' ahora es ' + slotToWords(d.slot, L, today) + '.' : 'Done. Your ' + name + ' is now ' + slotToWords(d.slot, L, today) + '.';\n   } else if (status === 'cancelled') {\n      return es ? 'Su cita de ' + name + ' ' + slotToWords(d.booking, L, today) + ' quedó cancelada.' : 'Your ' + name + ' ' + slotToWords(d.booking, L, today) + ' is cancelled.';\n   } else if (status === 'taken') {\n      return es ? 'Lo siento, ese horario se acaba de ocupar. Pídame otra hora cuando guste.' : 'I am sorry, that time was just taken. Ask me for another time whenever you like.';\n   } else if (status === 'failed') {\n      return es ? 'Lo siento, no pude hacer ese cambio en este momento.' : 'I am sorry, I could not make that change right now.';\n   } else {\n      return es ? 'No pude confirmar si el cambio se hizo, así que por favor consulte con nuestra oficina antes de intentarlo de nuevo.' : 'I could not confirm whether that went through, so please check with our office before trying again.';\n   }\n})(cargo,form,result,false)"
+      },
+      {
+        "id": "sched_present_es",
+        "type": "SET",
+        "variable": "line_es",
+        "value": "(function presentLine(cargo, form, result, es) {\n   const d = cargo.forms[form].data || {}, cfg = cargo.forms[form].data.settings || {}, svc = (cfg.services || {})[d.service] || {};\n   const today = todayIn((cfg.hours && cfg.hours.timezone) || 'UTC');\n   const L = es ? 'es' : 'en', name = es ? (d.service_name_es || d.service_name || 'cita') : (d.service_name || 'appointment');\n   const status = result && result.status;\n   if (status === 'booked') {\n      return es ? 'Listo, su cita de ' + name + ' quedó reservada para ' + slotToWords(d.slot, L, today) + '.' + (svc.who === 'later' ? ' Nuestra oficina le avisará quién irá.' : '')\n         : 'You are all set: ' + name + ' ' + slotToWords(d.slot, L, today) + '.' + (svc.who === 'later' ? ' Our office will let you know who is coming.' : '');\n   } else if (status === 'moved') {\n      return es ? 'Listo, su cita de ' + name + ' ahora es ' + slotToWords(d.slot, L, today) + '.' : 'Done. Your ' + name + ' is now ' + slotToWords(d.slot, L, today) + '.';\n   } else if (status === 'cancelled') {\n      return es ? 'Su cita de ' + name + ' ' + slotToWords(d.booking, L, today) + ' quedó cancelada.' : 'Your ' + name + ' ' + slotToWords(d.booking, L, today) + ' is cancelled.';\n   } else if (status === 'taken') {\n      return es ? 'Lo siento, ese horario se acaba de ocupar. Pídame otra hora cuando guste.' : 'I am sorry, that time was just taken. Ask me for another time whenever you like.';\n   } else if (status === 'failed') {\n      return es ? 'Lo siento, no pude hacer ese cambio en este momento.' : 'I am sorry, I could not make that change right now.';\n   } else {\n      return es ? 'No pude confirmar si el cambio se hizo, así que por favor consulte con nuestra oficina antes de intentarlo de nuevo.' : 'I could not confirm whether that went through, so please check with our office before trying again.';\n   }\n})(cargo,form,result,true)"
+      },
+      {
+        "id": "sched_present_say",
+        "type": "SAY",
+        "value": "{{line}} {{anythingElse('en')}}",
+        "value_es": "{{line_es}} {{anythingElse('es')}}"
+      }
+    ],
     "safetyRevision": "dispatch-intake-2026-10-22"
   }
 ]

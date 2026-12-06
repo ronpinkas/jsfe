@@ -1,7 +1,7 @@
 # System flows
 
 <!-- generated:start -->
-84 flows (3 entry points), 14 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
+96 flows (3 entry points), 15 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
 
 ```mermaid
 flowchart LR
@@ -111,6 +111,18 @@ flowchart LR
 | [address-unit-validate](address-unit-validate.md) | steps | Refuse a unit answer that is not a unit; check the address with its unit when Google checked the street. |
 | [address-form-validate](address-form-validate.md) | steps | The whole address: a card that left the unit blank on a building with units is asked it once. |
 | [address-check-declined](address-check-declined.md) | steps | NO to Google's version of the address: ask that part again once; the next answer is kept as given. |
+| [sched-stop](sched-stop.md) | steps | Say why scheduling cannot go on here, and end. |
+| [sched-start](sched-start.md) | steps | Keep the settings the form passes and load the service it books; a service the tenant does not offer ends the form. |
+| [sched-zip-validate](sched-zip-validate.md) | steps | A zip code no calendar covers is outside the service area. |
+| [sched-calendar-prompt](sched-calendar-prompt.md) | steps | Offer the calendars that cover the customer's zip code, by name, and first available. |
+| [sched-when-validate](sched-when-validate.md) | steps | Read when the customer would like to come; a time with no day keeps the day already asked for; words with no day or time are asked again. |
+| [sched-offer](sched-offer.md) | steps | Before each time question: read the busy times (unless the customer's time is accepted) and offer up to three open times. |
+| [sched-slot-validate](sched-slot-validate.md) | steps | Take an offered time; LATER moves the offer past the last time offered. |
+| [sched-find](sched-find.md) | steps | Before the booking question: prove who the customer is (a one-time code unless their own number identifies them), then list their upcoming … |
+| [sched-booking-validate](sched-booking-validate.md) | steps | Take one of the customer's bookings; a move offers times for the same service, on the same calendar. |
+| [sched-prepare](sched-prepare.md) | steps | The exact request for the confirmed booking, move or cancellation, and its read-back. |
+| [sched-execute](sched-execute.md) | steps | Send the confirmed request to the tenant's calendar once; no answer is an unknown result, never a retry. |
+| [sched-present](sched-present.md) | steps | Tell the customer what the calendar did. |
 <!-- generated:end -->
 
 ## How to read these docs
