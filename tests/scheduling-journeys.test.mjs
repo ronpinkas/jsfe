@@ -52,7 +52,7 @@ check(last(h).calendar==='north'&&last(h).window===true&&last(h).zip==='91325',`
 // ---- C. estimate: the customer says when, the time is accepted, the office assigns later ----
 h=harness('C').begin('book-estimate');
 r=await h.say('I would like an estimate for a new kitchen');check(r==='What is the zip code where you need us?',`C: the zip code [${r}]`);
-r=await h.say('91325');check(r==='When would be a good time for us?',`C: the customer leads [${r}]`);
+r=await h.say('91325');check(r==='When would be a good time for you?',`C: the customer leads [${r}]`);
 r=await h.say('Saturday morning');check(/^I have Saturday, December 12 at 9 AM, Saturday, December 12 at 10 AM or Saturday, December 12 at 11 AM\./.test(r),`C: inside Saturday's hours [${r}]`);
 r=await h.say('10 am');check(r==='What is your name?',`C: the clock picks [${r}]`);
 await h.say('Kim');r=await h.say('yes');check(r==='You are all set: free in-home estimate Saturday, December 12 at 10 AM. Our office will let you know who is coming. Is there anything else I can help you with?',`C: booked, office assigns [${r}]`);
@@ -77,7 +77,7 @@ r=await h.say('yes');check(/^Done\. Your AC repair is now Friday, December 11, b
 assert.deepEqual(last(h),{op:'move',id:'BK5',service:'ac-repair',calendar:'north',start:'2026-12-11T20:00:00.000Z',end:'2026-12-12T00:00:00.000Z',window:true});checks++;quiet(h);
 
 h=harness('C',{bookings:[estimate]}).begin('reschedule-appointment');
-await h.say('can I change my estimate');r=await h.say('yes');check(r==='When would be a good time for us?',`move C: the customer leads again [${r}]`);
+await h.say('can I change my estimate');r=await h.say('yes');check(r==='When would be a good time for you?',`move C: the customer leads again [${r}]`);
 r=await h.say('next Tuesday at 1 pm');check(/^I have Tuesday, December 15 at 1 PM\. Does that work for you\? Type 1 or YES\.$/.test(r),`move C: the one time asked for [${r}]`);
 await h.say('yes');r=await h.say('yes');check(/^Done\. Your free in-home estimate is now Tuesday, December 15 at 1 PM\./.test(r)&&last(h).calendar==='',`move C: moved, still unassigned [${r}]`);quiet(h);
 
@@ -100,7 +100,7 @@ h=harness('A').begin('cancel-appointment');r=await h.say('cancel my appointment'
 
 // ---- proving it is theirs: on the web a one-time code comes first ----
 h=harness('A',{bookings:[far]}).begin('cancel-appointment',{identified:false});
-r=await h.say('cancel my appointment');check(/phone or email/.test(r)&&!h.calls.length,`web: the one-time-code flow first, no lookup yet [${r}]`);
+r=await h.say('cancel my appointment');check(/the phone or email associated with your booking\./.test(r)&&!/account/.test(r)&&!h.calls.length,`web: the one-time-code flow first, about the booking, no lookup yet [${r}]`);
 h=harness('A',{bookings:[far]}).begin('cancel-appointment',{identified:false,cargo:{otpVerified:true}});
 r=await h.say('cancel my appointment');check(/^I found your new patient visit/.test(r)&&ops(h)==='find',`web: a verified code is enough [${r}]`);
 
@@ -123,4 +123,13 @@ check(FORMS.B.form.inputs.map(i=>i.name).join()==='sched_zip,sched_calendar,sche
 check(attachScheduling(FORMS.B,{service:'ac-repair',op:'cancel'}).performs[0].confirm.exact===true,'attach: a cancellation is confirmed exactly');
 assert.throws(()=>attachScheduling(FORMS.B,{op:'delete'}),/unknown op/);checks++;
 
-console.log(`Scheduling journeys: all ${checks} checks passed`);
+
+// ---- the contact question names what the contact is on file with: the account by default, the booking here ----
+{const {contactPrompt,contactError}=await import('../dist/forms/identity-flows.js');
+ const cargo={verb:'type',verb_es:'escriba'},plain={},booking={on_file:'your booking',on_file_es:'su cita'};
+ check(contactPrompt(cargo,plain,false)==='Please type the phone or email associated with your account. To exit anytime you can type EXIT.','default: unchanged');
+ check(contactPrompt(cargo,plain,false,false,true).includes('asociado con su cuenta'),'default es: unchanged');
+ check(contactError('',plain)==='Sorry, I do need the phone or email associated with your account to proceed.','default error: unchanged');
+ check(contactPrompt(cargo,booking,false).includes('associated with your booking.')&&contactPrompt(cargo,booking,false,false,true).includes('asociado con su cita'),'booking: named');
+ check(contactError('',booking,true).includes('asociado con su cita'),'booking error es: named');}
+console.log(`Scheduling journeys + contact wording: all ${checks} checks passed`);
