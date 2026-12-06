@@ -70,7 +70,19 @@ export function addressVerdict(result,said) {
 }
 /** The validate-address verdict applied to the street answer (the street validator's last step). Returns the validator's
  * answer: a proposal to confirm Google's version first, or the street accepted. `keys` are the yes/no words for each language. */
-export function streetCheck(state,values,verdict,value,reading,keys) {
+/** The unit that goes into the street's one check: the form's, else the unit the street answer itself carries ("# 2",
+ * "Apt 2", "apartamento 2"), read with the unit input's own pattern. '' when none, or when it is not unit-shaped. */
+export function streetUnit(state,values,reading) {
+   const norm=x=>String(x ?? '').replace(/^(apartment|apartamento|departamento|apt\.?|unit|unidad|#)\s*/i,'').replace(/[.,#:]+/g,' ').replace(/\s+/g,' ').trim();
+   const shaped=u=>/^[A-Za-z]$/.test(u)||/\d/.test(u)&&/^[A-Za-z0-9-]{1,8}(?:\s[A-Za-z0-9-]{1,4})?$/.test(u)?u:'';
+   const given=Object.assign({},state.values,values).unit;
+   if(given)return shaped(norm(given));
+   const spec=(state.specs || []).find(x=>x.name==='unit'),profile=spec&&spec.profile,raw=String(reading&&reading.raw || '');
+   if(!raw||!profile||!profile.regex)return '';
+   const m=new RegExp(profile.regex,'i').exec(raw);
+   return m?shaped(norm(m[profile.group || 0])):'';
+}
+export function streetCheck(state,values,verdict,value,reading,keys,unit) {
    const data=state.data,said=String(value),cur=Object.assign({},state.values,values);
    const derived=state.accepted?.city?.origin==='derived',cityInput=data.city_known===true;
    const setCity=v=>{if(!v.city)return;if(cityInput){state.values.city=v.city;cur.city=v.city;}else{state.values.city_state=v.city+(v.state?', '+v.state:'');cur.city_state=state.values.city_state;}};
@@ -92,6 +104,8 @@ export function streetCheck(state,values,verdict,value,reading,keys) {
       data.street_city=cityFrom(v);take(v,said);units(v);data.check=null;
       return {ok:true,value:said};
    }
+   // the unit checked with the street, and whether Google confirmed it: the unit's own check and the form's check read it
+   data.check_unit=unit&&verdict&&verdict.street?{unit:String(unit),confirmed:verdict.unit_confirmed===true}:null;
    data.check=null;data.street_city=cityFrom(verdict);data.check_street=verdict&&verdict.street?verdict.street:'';data.check_rid=verdict?verdict.response_id:'';
    // Google could not be asked, found nothing or named no street: the form goes on as before
    if(!verdict||!verdict.street){data.validation=null;units(null);return {ok:true,value:said};}
@@ -137,6 +151,12 @@ export function streetAccepted(state) {
 export function unitsGiven(state) {
    const data=state.data,accepted=state.accepted&&state.accepted.unit;
    if(data.units_needed&&state.values.unit===null&&accepted&&accepted.origin==='form_submission'&&!data.units_told){data.units_told=true;return {ok:false,invalid:[{name:'unit'}]};}
+   // the unit Google checked with the street (given with it or before it) and could not confirm: asked once more, then kept as given
+   const c=data.check_unit,given=String(state.values.unit ?? '').replace(/^(apartment|apartamento|departamento|apt\.?|unit|unidad|#)\s*/i,'').replace(/[.,#:]+/g,' ').replace(/\s+/g,' ').trim();
+   if(c&&c.confirmed===false&&given===c.unit&&!data.unit_retry){
+      data.unit_retry=true;
+      return {ok:false,invalid:[{name:'unit'}],message:'I could not confirm apartment '+c.unit+' at that address.',message_es:'No pude confirmar el apartamento '+c.unit+' en esa dirección.'};
+   }
    return {ok:true};
 }
 /** The unit question: the building's own wording once Google says it has units, else the form's ordinary one. */
@@ -151,15 +171,19 @@ export function unitPrecheck(data,value) {
    const u=String(value).replace(/^(apartment|apartamento|departamento|apt\.?|unit|unidad|#)\s*/i,'').replace(/[.,#:]+/g,' ').replace(/\s+/g,' ').trim();
    if(!(/^[A-Za-z]$/.test(u)||/\d/.test(u)&&/^[A-Za-z0-9-]{1,8}(?:\s[A-Za-z0-9-]{1,4})?$/.test(u)))
       return {ok:false,message:"That doesn't look like an apartment number.",message_es:'Eso no parece un número de apartamento.'};
+   if(data.check_unit&&data.check_unit.unit===u)return {ok:true,value:String(value),check:true,known:true,confirmed:data.check_unit.confirmed,unit:u};
    return data.check_street?{ok:true,value:String(value),check:true,unit:u}:{ok:true,value:String(value)};
 }
 /** Google's answer for the address with its unit: a unit it could not confirm is asked once more, then kept as given. */
 export function unitResult(data,pre,checked) {
    if(!pre.check)return {ok:pre.ok,...(pre.value!==undefined?{value:pre.value}:{}),...(pre.quiet?{quiet:true}:{}),...(pre.message?{message:pre.message,message_es:pre.message_es}:{})};
+   // a unit the street's check already carried: taken without a second call; the form's check asks it once more when unconfirmed
+   const unconfirmed=()=>({ok:false,message:'I could not confirm apartment '+pre.unit+' at that address.',message_es:'No pude confirmar el apartamento '+pre.unit+' en esa dirección.'});
+   if(pre.known){if(data.validation)data.validation.unit_confirmed=pre.confirmed;return {ok:true,value:pre.value};}
    const confirmed=!!(checked&&checked.status==='ok'&&checked.parts&&checked.parts.subpremise&&checked.parts.subpremise.level==='CONFIRMED');
    if(checked&&checked.status==='ok'&&!confirmed&&!data.unit_retry){
       data.unit_retry=true;
-      return {ok:false,message:'I could not confirm apartment '+pre.unit+' at that address.',message_es:'No pude confirmar el apartamento '+pre.unit+' en esa dirección.'};
+      return unconfirmed();
    }
    data.unit_retry=false;
    if(data.validation)data.validation.unit_confirmed=confirmed;

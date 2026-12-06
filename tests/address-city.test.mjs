@@ -15,7 +15,7 @@ const begin=async(language,voice)=>{session=engine.initSession('test',crypto.ran
 const check=(ok,label)=>{assert.ok(ok,label);checks++;};
 // Google could not be asked here (not_found): the street comes first, then the list (owner 2026-12-05).
 await begin('es',true);
-let r=await say('90023');check(r==='Entendido. ¿Cuál es la dirección?',`a ZIP code with several names: the street first, no city named [${r}]`);
+let r=await say('90023');check(r==='¿Cuál es la dirección?',`a ZIP code with several names: the street first, no city named [${r}]`);
 r=await say('100 Main Street');check(r==='¿Qué ciudad es: Commerce, East Los Angeles, Los Angeles o Vernon? Presione 1 para Commerce, 2 para East Los Angeles, 3 para Los Angeles, 4 para Vernon.',`then the list (voice, es) [${r}]`);
 for(const said of ['15','1 5','9','#']){await begin('es',true);await say('90023');await say('100 Main Street');r=await say(said);check(/¿Qué ciudad es: Commerce/.test(r),`a number that is no offered choice is not a city (${said}) [${r}]`);check(!JSON.stringify(session.cargo.forms).includes(`"city":"${said}"`),`and fills nothing (${said})`);}
 await begin('es',true);await say('90023');await say('100 Main Street');

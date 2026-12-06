@@ -71,7 +71,7 @@ const READBACK = /Is that correct\? (?:Type|Press 1 or say) YES/;
 // 1. A ZIP code with several names: the street comes first and Google names the city; the read-back first says it.
 await begin();
 r = await say('90023');
-check(r === 'Got it. What is the street address?', `no city asked or named before the street [${r}]`);
+check(r === 'What is the street address?', `no city asked or named before the street, no bare acknowledgement [${r}]`);
 r = await say('400 Elm Street');
 check(/^Is there an apartment or unit number\?/.test(r) && values().city === 'East Los Angeles', `Google's city, one of the ZIP code's names, fills it [${r}] ${JSON.stringify(values())}`);
 r = await say('none');
@@ -109,6 +109,45 @@ r = await say('none');
 check(READBACK.test(r) && /100 Main Street, Los Angeles, CA 91352\./.test(r), `NONE completes it [${r}]`);
 await say('yes');
 check(session.cargo.address?.verified === true && session.cargo.address?.address_verified === true, `stored as verified by Google [${JSON.stringify(session.cargo.address)}]`);
+
+// 2b. A unit said with the street ("# 2", "Apt 2", "#2", "apartamento 2") is taken: the street's one check carries it
+// (prod 1.104.0: "2928 E Roeser Rd # 2 Phoenix Az 85040" was asked "This building has apartments").
+for (const [language, said] of [['en', '200 Oak Street # 12'], ['en', '200 Oak Street Apt 12'], ['en', '200 Oak Street #12'], ['es', '200 Oak Street apartamento 12']]) {
+  await begin(language);
+  await say('91352');
+  r = await say(said);
+  check(values().unit === '12' && /200 Oak Street Apt 12, Los Angeles, CA 91352\./.test(r) && !r.includes(BUILDING) && !r.includes(BUILDING_ES), `${language} "${said}": the unit is taken, read back [${r}] ${JSON.stringify(values())}`);
+  check(lines.length === 1 && lines[0] === '200 Oak Street Apt 12, Los Angeles, CA 91352', `${language} "${said}": one check, with the unit [${JSON.stringify(lines)}]`);
+  // the read-back says the unit, so it is not acknowledged first (unit field silent: true; owner 2026-12-05)
+  check(!/your apartment or unit|su apartamento o unidad/.test(r), `${language} "${said}": no acknowledgement before the read-back [${r}]`);
+}
+await say('sí');
+check(session.cargo.address?.unit_verified === true, `its unit verified [${JSON.stringify(session.cargo.address)}]`);
+// a unit given before the street goes into the street's check too
+await begin();
+await say('91352'); await say('apartment 12');
+r = await say('200 Oak Street');
+check(/200 Oak Street Apt 12, Los Angeles, CA 91352\./.test(r) && JSON.stringify(lines) === JSON.stringify(['200 Oak Street Apt 12, Los Angeles, CA 91352']), `a unit before the street: one check with it [${r}] ${JSON.stringify(lines)}`);
+// Google cannot confirm the unit said with the street: asked once more, then kept as given
+await begin();
+await say('91352');
+r = await say('200 Oak Street Apt 7');
+check(/I could not confirm apartment 7 at that address\. Is there an apartment or unit number\?/.test(r), `an unconfirmed unit with the street is asked once more [${r}]`);
+r = await say('7');
+check(READBACK.test(r) && /200 Oak Street Apt 7, /.test(r) && lines.length === 1, `then kept as given, no second check [${r}] ${JSON.stringify(lines)}`);
+// the street asked again with no city to name: no bare acknowledgement
+await begin();
+await say('90023');
+r = await say('Fine');
+check(r === 'Please give the street number and street name. What is the street address?', `the street re-ask names no city and says no bare "Got it." [${r}]`);
+await begin('es');
+await say('90023');
+r = await say('Fine');
+check(r === 'Indique el número y nombre de la calle. ¿Cuál es la dirección?', `es: the same [${r}]`);
+await begin();
+await say('91352');
+r = await say('Fine');
+check(/^Please give the street number and street name\. Got it, Los Angeles, CA\. What is the street address\?$/.test(r), `a city to name keeps "Got it, City, ST." [${r}]`);
 
 // 3. A building without a unit asks it; NONE to that question still declines.
 for (const [language, question, none] of [['en', BUILDING, 'none'], ['es', BUILDING_ES, 'ninguno']]) {
