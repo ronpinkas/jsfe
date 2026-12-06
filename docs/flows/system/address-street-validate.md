@@ -47,7 +47,7 @@ flowchart TD
    c9{"case"}
    b8 --> c9
    c7 -- "else" --> c9
-   n10["set line"]
+   n10["set unit, line"]
    c9 -- "!held" --> n10
    c9 -- "else" --> n10
    c11{"case"}

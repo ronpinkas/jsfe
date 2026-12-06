@@ -24,7 +24,7 @@ flowchart TD
    n0 --> c1
    b2[/"tool: validate-address"/]
    class b2 toolstep
-   c1 -- "pre.check === true" --> b2
+   c1 -- "pre.check === true && !pre.known" --> b2
    b2f["set checked"]
    b2 -- "fails" --> b2f
    n3["set noop"]

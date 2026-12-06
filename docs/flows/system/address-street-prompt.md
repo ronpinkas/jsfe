@@ -3,7 +3,7 @@
 <!-- generated:start -->
 **AddressStreetPrompt** · `address-street-prompt` · version 1.0.0 · worker (called by other flows) · steps · isolated scope
 
-> Include the ZIP-derived location when asking for the street.
+> Include the ZIP-derived location when asking for the street; no acknowledgement when no city is named yet.
 
 - **Parameters:** 
   - `form`: form

@@ -14415,11 +14415,9 @@
           {
             "name": "unit",
             "declinable": true,
+            "silent": true,
             "validator": "address-unit-validate",
             "argument_description": "apartment or unit number alone, such as 4 or 12B",
-            "depends_on": [
-              "street"
-            ],
             "reset_on": [
               "street"
             ],
@@ -15277,6 +15275,10 @@
         "type": "boolean",
         "value": false
       },
+      "unit": {
+        "type": "string",
+        "value": ""
+      },
       "line": {
         "type": "string",
         "value": ""
@@ -15435,10 +15437,16 @@
         }
       },
       {
+        "id": "address_street_unit",
+        "type": "SET",
+        "variable": "unit",
+        "value": "(function streetUnit(state,values,reading) {\n   const norm=x=>String(x ?? '').replace(/^(apartment|apartamento|departamento|apt\\.?|unit|unidad|#)\\s*/i,'').replace(/[.,#:]+/g,' ').replace(/\\s+/g,' ').trim();\n   const shaped=u=>/^[A-Za-z]$/.test(u)||/\\d/.test(u)&&/^[A-Za-z0-9-]{1,8}(?:\\s[A-Za-z0-9-]{1,4})?$/.test(u)?u:'';\n   const given=Object.assign({},state.values,values).unit;\n   if(given)return shaped(norm(given));\n   const spec=(state.specs || []).find(x=>x.name==='unit'),profile=spec&&spec.profile,raw=String(reading&&reading.raw || '');\n   if(!raw||!profile||!profile.regex)return '';\n   const m=new RegExp(profile.regex,'i').exec(raw);\n   return m?shaped(norm(m[profile.group || 0])):'';\n})(cargo.forms[form],values,reading)"
+      },
+      {
         "id": "address_street_line",
         "type": "SET",
         "variable": "line",
-        "value": "(function addressLine(street,unit,values,data) {\n   const u=String(unit ?? '').replace(/^(apt\\.?|unit|#)\\s*/i,'').trim(),state=data?.location?.state || '';\n   // a ZIP code with several place names and no city yet: the state alone, so Google names the city (never one of the list guessed)\n   const city=values?.city?values.city+(state?', '+state:''):String(values?.city_state || (data?.city_choice?state:data?.location?.line) || '');\n   return [String(street ?? '').trim()+(u?' Apt '+u:''),city].filter(Boolean).join(', ')+(values?.zip?' '+values.zip:'');\n})(value,'',Object.assign({},cargo.forms[form].values,values),cargo.forms[form].data)"
+        "value": "(function addressLine(street,unit,values,data) {\n   const u=String(unit ?? '').replace(/^(apt\\.?|unit|#)\\s*/i,'').trim(),state=data?.location?.state || '';\n   // a ZIP code with several place names and no city yet: the state alone, so Google names the city (never one of the list guessed)\n   const city=values?.city?values.city+(state?', '+state:''):String(values?.city_state || (data?.city_choice?state:data?.location?.line) || '');\n   return [String(street ?? '').trim()+(u?' Apt '+u:''),city].filter(Boolean).join(', ')+(values?.zip?' '+values.zip:'');\n})(value,unit,Object.assign({},cargo.forms[form].values,values),cargo.forms[form].data)"
       },
       {
         "id": "address_street_check",
@@ -15478,7 +15486,7 @@
         "id": "address_street_checked",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.inputCheck=(function streetCheck(state,values,verdict,value,reading,keys) {\n   const data=state.data,said=String(value),cur=Object.assign({},state.values,values);\n   const derived=state.accepted?.city?.origin==='derived',cityInput=data.city_known===true;\n   const setCity=v=>{if(!v.city)return;if(cityInput){state.values.city=v.city;cur.city=v.city;}else{state.values.city_state=v.city+(v.state?', '+v.state:'');cur.city_state=state.values.city_state;}};\n   const units=v=>{data.units_needed=!!(v&&v.units_needed);};\n   // the city Google names, when the form has none yet: one of the ZIP code's listed names (accents, case, punctuation folded), or any city when it lists none\n   const fold=x=>String(x ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\n   const cityFrom=v=>{if(!v||!v.city||!cityInput||cur.city)return '';const list=data.city_choices || [];if(!list.length)return v.city;const hit=list.find(c=>fold(c.key)===fold(v.city));return hit?String(hit.key):'';};\n   const take=(v,street)=>{\n      data.validation=Object.assign({},v,{input:{street,city:String(cur.city || data.street_city || cur.city_state || ''),zip:String(cur.zip || '')}});\n      data.street={street:v.street,said:data.check?data.check.said:said,verified:v.verified,city:v.city};\n   };\n   // the staged version checked again while it waits for the caller (the proposal's refresh): the same question\n   if(reading&&reading.proposalResume&&!reading.proposalApproval&&data.check)return {ok:true,value:said,proposal:data.check.proposal};\n   // YES to Google's version (the proposal's revalidation): its street, city and ZIP code\n   if(reading&&reading.proposalApproval&&data.check){\n      const v=data.check.verdict;\n      if(v.city_replaced||derived&&v.city&&cur.city!==v.city)setCity(v);\n      if(v.zip_replaced&&v.zip){state.values.zip=v.zip;cur.zip=v.zip;}\n      data.street_city=cityFrom(v);take(v,said);units(v);data.check=null;\n      return {ok:true,value:said};\n   }\n   data.check=null;data.street_city=cityFrom(verdict);data.check_street=verdict&&verdict.street?verdict.street:'';data.check_rid=verdict?verdict.response_id:'';\n   // Google could not be asked, found nothing or named no street: the form goes on as before\n   if(!verdict||!verdict.street){data.validation=null;units(null);return {ok:true,value:said};}\n   // a city the form derived from the ZIP code follows Google's, as it follows an exact street match\n   if(derived&&verdict.city&&cur.city!==verdict.city){state.values.city=verdict.city;cur.city=verdict.city;}\n   const ask=verdict.ask==='place'&&!verdict.zip_replaced&&derived?'':verdict.ask;\n   if(ask&&!data.check_declined){\n      const q=ask==='street'?['Did you mean '+verdict.street+'?','¿Quiso decir '+verdict.street+'?']\n         :ask==='street_unconfirmed'?['I could not confirm '+said+'. Is that right?','No pude confirmar '+said+'. ¿Es correcto?']\n         :verdict.zip_replaced?['The ZIP code for that address is '+verdict.zip+'. Is that right?','El código postal de esa dirección es '+verdict.zip+'. ¿Es correcto?']\n         :['That ZIP code is in '+verdict.city+'. Is that right?','Ese código postal está en '+verdict.city+'. ¿Es correcto?'];\n      const proposal={question:q[0]+' '+keys.en,question_es:q[1]+' '+keys.es,on_declined:'address-check-declined'};\n      data.check={kind:ask,said,verdict,proposal};\n      return {ok:true,value:ask==='street'?verdict.street:said,proposal};\n   }\n   // asked once and declined: the caller's words, not verified\n   if(ask){data.validation=null;data.street={street:said,said,verified:false,city:''};units(Object.assign({},verdict,{verified:false}));return {ok:true,value:said};}\n   take(verdict,said);units(verdict);\n   return {ok:true,value:said};\n})(cargo.forms[form],values,verdict,value,reading,({en:yesNoKeys('en',cargo),es:yesNoKeys('es',cargo)})), true)"
+        "value": "(cargo.inputCheck=(function streetCheck(state,values,verdict,value,reading,keys,unit) {\n   const data=state.data,said=String(value),cur=Object.assign({},state.values,values);\n   const derived=state.accepted?.city?.origin==='derived',cityInput=data.city_known===true;\n   const setCity=v=>{if(!v.city)return;if(cityInput){state.values.city=v.city;cur.city=v.city;}else{state.values.city_state=v.city+(v.state?', '+v.state:'');cur.city_state=state.values.city_state;}};\n   const units=v=>{data.units_needed=!!(v&&v.units_needed);};\n   // the city Google names, when the form has none yet: one of the ZIP code's listed names (accents, case, punctuation folded), or any city when it lists none\n   const fold=x=>String(x ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\n   const cityFrom=v=>{if(!v||!v.city||!cityInput||cur.city)return '';const list=data.city_choices || [];if(!list.length)return v.city;const hit=list.find(c=>fold(c.key)===fold(v.city));return hit?String(hit.key):'';};\n   const take=(v,street)=>{\n      data.validation=Object.assign({},v,{input:{street,city:String(cur.city || data.street_city || cur.city_state || ''),zip:String(cur.zip || '')}});\n      data.street={street:v.street,said:data.check?data.check.said:said,verified:v.verified,city:v.city};\n   };\n   // the staged version checked again while it waits for the caller (the proposal's refresh): the same question\n   if(reading&&reading.proposalResume&&!reading.proposalApproval&&data.check)return {ok:true,value:said,proposal:data.check.proposal};\n   // YES to Google's version (the proposal's revalidation): its street, city and ZIP code\n   if(reading&&reading.proposalApproval&&data.check){\n      const v=data.check.verdict;\n      if(v.city_replaced||derived&&v.city&&cur.city!==v.city)setCity(v);\n      if(v.zip_replaced&&v.zip){state.values.zip=v.zip;cur.zip=v.zip;}\n      data.street_city=cityFrom(v);take(v,said);units(v);data.check=null;\n      return {ok:true,value:said};\n   }\n   // the unit checked with the street, and whether Google confirmed it: the unit's own check and the form's check read it\n   data.check_unit=unit&&verdict&&verdict.street?{unit:String(unit),confirmed:verdict.unit_confirmed===true}:null;\n   data.check=null;data.street_city=cityFrom(verdict);data.check_street=verdict&&verdict.street?verdict.street:'';data.check_rid=verdict?verdict.response_id:'';\n   // Google could not be asked, found nothing or named no street: the form goes on as before\n   if(!verdict||!verdict.street){data.validation=null;units(null);return {ok:true,value:said};}\n   // a city the form derived from the ZIP code follows Google's, as it follows an exact street match\n   if(derived&&verdict.city&&cur.city!==verdict.city){state.values.city=verdict.city;cur.city=verdict.city;}\n   const ask=verdict.ask==='place'&&!verdict.zip_replaced&&derived?'':verdict.ask;\n   if(ask&&!data.check_declined){\n      const q=ask==='street'?['Did you mean '+verdict.street+'?','¿Quiso decir '+verdict.street+'?']\n         :ask==='street_unconfirmed'?['I could not confirm '+said+'. Is that right?','No pude confirmar '+said+'. ¿Es correcto?']\n         :verdict.zip_replaced?['The ZIP code for that address is '+verdict.zip+'. Is that right?','El código postal de esa dirección es '+verdict.zip+'. ¿Es correcto?']\n         :['That ZIP code is in '+verdict.city+'. Is that right?','Ese código postal está en '+verdict.city+'. ¿Es correcto?'];\n      const proposal={question:q[0]+' '+keys.en,question_es:q[1]+' '+keys.es,on_declined:'address-check-declined'};\n      data.check={kind:ask,said,verdict,proposal};\n      return {ok:true,value:ask==='street'?verdict.street:said,proposal};\n   }\n   // asked once and declined: the caller's words, not verified\n   if(ask){data.validation=null;data.street={street:said,said,verified:false,city:''};units(Object.assign({},verdict,{verified:false}));return {ok:true,value:said};}\n   take(verdict,said);units(verdict);\n   return {ok:true,value:said};\n})(cargo.forms[form],values,verdict,value,reading,({en:yesNoKeys('en',cargo),es:yesNoKeys('es',cargo)}),unit), true)"
       },
       {
         "id": "address_street_unit_question",
@@ -15547,7 +15555,7 @@
     "version": "1.0.0",
     "id": "address-street-prompt",
     "name": "AddressStreetPrompt",
-    "description": "Include the ZIP-derived location when asking for the street.",
+    "description": "Include the ZIP-derived location when asking for the street; no acknowledgement when no city is named yet.",
     "parameters": [
       {
         "name": "form",
@@ -15567,7 +15575,7 @@
         "id": "address_street_prompt",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.forms[form].data.street_question=(cargo.forms[form].data.city_choice&&!cargo.forms[form].values.city?'Got it. ':cargo.forms[form].data.location?'Got it, '+(cargo.forms[form].values.city?cargo.forms[form].values.city+', '+cargo.forms[form].data.location.state:cargo.forms[form].data.location.line)+'. ':'')+(cargo.forms[form].data.labelled?'What is the street of your '+cargo.forms[form].data.label+'?':'What is the street address?'),cargo.forms[form].data.street_question_es=(cargo.forms[form].data.city_choice&&!cargo.forms[form].values.city?'Entendido. ':cargo.forms[form].data.location?'Entendido, '+(cargo.forms[form].values.city?cargo.forms[form].values.city+', '+cargo.forms[form].data.location.state:cargo.forms[form].data.location.line)+'. ':'')+(cargo.forms[form].data.labelled?'¿Cuál es la calle de su '+cargo.forms[form].data.label_es+'?':'¿Cuál es la dirección?'),true)"
+        "value": "(cargo.forms[form].data.street_question=(cargo.forms[form].data.city_choice&&!cargo.forms[form].values.city?'':cargo.forms[form].data.location?'Got it, '+(cargo.forms[form].values.city?cargo.forms[form].values.city+', '+cargo.forms[form].data.location.state:cargo.forms[form].data.location.line)+'. ':'')+(cargo.forms[form].data.labelled?'What is the street of your '+cargo.forms[form].data.label+'?':'What is the street address?'),cargo.forms[form].data.street_question_es=(cargo.forms[form].data.city_choice&&!cargo.forms[form].values.city?'':cargo.forms[form].data.location?'Entendido, '+(cargo.forms[form].values.city?cargo.forms[form].values.city+', '+cargo.forms[form].data.location.state:cargo.forms[form].data.location.line)+'. ':'')+(cargo.forms[form].data.labelled?'¿Cuál es la calle de su '+cargo.forms[form].data.label_es+'?':'¿Cuál es la dirección?'),true)"
       }
     ],
     "variables": {
@@ -15581,7 +15589,7 @@
         "value": {
           "version": 1,
           "role": "worker",
-          "summary": "Include the ZIP-derived location when asking for the street.",
+          "summary": "Include the ZIP-derived location when asking for the street; no acknowledgement when no city is named yet.",
           "result": {
             "path": "cargo.forms[form].data",
             "type": "object"
@@ -21875,7 +21883,7 @@
         "id": "address_unit_pre",
         "type": "SET",
         "variable": "pre",
-        "value": "(function unitPrecheck(data,value) {\n   const u=String(value).replace(/^(apartment|apartamento|departamento|apt\\.?|unit|unidad|#)\\s*/i,'').replace(/[.,#:]+/g,' ').replace(/\\s+/g,' ').trim();\n   if(!(/^[A-Za-z]$/.test(u)||/\\d/.test(u)&&/^[A-Za-z0-9-]{1,8}(?:\\s[A-Za-z0-9-]{1,4})?$/.test(u)))\n      return {ok:false,message:\"That doesn't look like an apartment number.\",message_es:'Eso no parece un número de apartamento.'};\n   return data.check_street?{ok:true,value:String(value),check:true,unit:u}:{ok:true,value:String(value)};\n})(cargo.forms[form].data,value)"
+        "value": "(function unitPrecheck(data,value) {\n   const u=String(value).replace(/^(apartment|apartamento|departamento|apt\\.?|unit|unidad|#)\\s*/i,'').replace(/[.,#:]+/g,' ').replace(/\\s+/g,' ').trim();\n   if(!(/^[A-Za-z]$/.test(u)||/\\d/.test(u)&&/^[A-Za-z0-9-]{1,8}(?:\\s[A-Za-z0-9-]{1,4})?$/.test(u)))\n      return {ok:false,message:\"That doesn't look like an apartment number.\",message_es:'Eso no parece un número de apartamento.'};\n   if(data.check_unit&&data.check_unit.unit===u)return {ok:true,value:String(value),check:true,known:true,confirmed:data.check_unit.confirmed,unit:u};\n   return data.check_street?{ok:true,value:String(value),check:true,unit:u}:{ok:true,value:String(value)};\n})(cargo.forms[form].data,value)"
       },
       {
         "id": "address_unit_line",
@@ -21893,7 +21901,7 @@
         "id": "address_unit_check",
         "type": "CASE",
         "branches": {
-          "condition: pre.check === true": {
+          "condition: pre.check === true && !pre.known": {
             "id": "address_unit_validate",
             "type": "CALL-TOOL",
             "tool": "validate-address",
@@ -21921,7 +21929,7 @@
         "id": "address_unit_result",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.inputCheck=(function unitResult(data,pre,checked) {\n   if(!pre.check)return {ok:pre.ok,...(pre.value!==undefined?{value:pre.value}:{}),...(pre.quiet?{quiet:true}:{}),...(pre.message?{message:pre.message,message_es:pre.message_es}:{})};\n   const confirmed=!!(checked&&checked.status==='ok'&&checked.parts&&checked.parts.subpremise&&checked.parts.subpremise.level==='CONFIRMED');\n   if(checked&&checked.status==='ok'&&!confirmed&&!data.unit_retry){\n      data.unit_retry=true;\n      return {ok:false,message:'I could not confirm apartment '+pre.unit+' at that address.',message_es:'No pude confirmar el apartamento '+pre.unit+' en esa dirección.'};\n   }\n   data.unit_retry=false;\n   if(data.validation)data.validation.unit_confirmed=confirmed;\n   return {ok:true,value:pre.value};\n})(cargo.forms[form].data,pre,checked), true)"
+        "value": "(cargo.inputCheck=(function unitResult(data,pre,checked) {\n   if(!pre.check)return {ok:pre.ok,...(pre.value!==undefined?{value:pre.value}:{}),...(pre.quiet?{quiet:true}:{}),...(pre.message?{message:pre.message,message_es:pre.message_es}:{})};\n   // a unit the street's check already carried: taken without a second call; the form's check asks it once more when unconfirmed\n   const unconfirmed=()=>({ok:false,message:'I could not confirm apartment '+pre.unit+' at that address.',message_es:'No pude confirmar el apartamento '+pre.unit+' en esa dirección.'});\n   if(pre.known){if(data.validation)data.validation.unit_confirmed=pre.confirmed;return {ok:true,value:pre.value};}\n   const confirmed=!!(checked&&checked.status==='ok'&&checked.parts&&checked.parts.subpremise&&checked.parts.subpremise.level==='CONFIRMED');\n   if(checked&&checked.status==='ok'&&!confirmed&&!data.unit_retry){\n      data.unit_retry=true;\n      return unconfirmed();\n   }\n   data.unit_retry=false;\n   if(data.validation)data.validation.unit_confirmed=confirmed;\n   return {ok:true,value:pre.value};\n})(cargo.forms[form].data,pre,checked), true)"
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"
@@ -21956,7 +21964,7 @@
         "id": "address_form_check",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.formCheck=(function unitsGiven(state) {\n   const data=state.data,accepted=state.accepted&&state.accepted.unit;\n   if(data.units_needed&&state.values.unit===null&&accepted&&accepted.origin==='form_submission'&&!data.units_told){data.units_told=true;return {ok:false,invalid:[{name:'unit'}]};}\n   return {ok:true};\n})(cargo.forms[form]), true)"
+        "value": "(cargo.formCheck=(function unitsGiven(state) {\n   const data=state.data,accepted=state.accepted&&state.accepted.unit;\n   if(data.units_needed&&state.values.unit===null&&accepted&&accepted.origin==='form_submission'&&!data.units_told){data.units_told=true;return {ok:false,invalid:[{name:'unit'}]};}\n   // the unit Google checked with the street (given with it or before it) and could not confirm: asked once more, then kept as given\n   const c=data.check_unit,given=String(state.values.unit ?? '').replace(/^(apartment|apartamento|departamento|apt\\.?|unit|unidad|#)\\s*/i,'').replace(/[.,#:]+/g,' ').replace(/\\s+/g,' ').trim();\n   if(c&&c.confirmed===false&&given===c.unit&&!data.unit_retry){\n      data.unit_retry=true;\n      return {ok:false,invalid:[{name:'unit'}],message:'I could not confirm apartment '+c.unit+' at that address.',message_es:'No pude confirmar el apartamento '+c.unit+' en esa dirección.'};\n   }\n   return {ok:true};\n})(cargo.forms[form]), true)"
       }
     ],
     "variables": {
