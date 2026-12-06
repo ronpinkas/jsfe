@@ -7,6 +7,7 @@ import {FLOWS as IDENTITY} from './identity-flows.js';
 import {FLOWS as SEND_COPY} from './send-copy-flow.js';
 import {FLOWS as TRANSFER_LINE} from './transfer-line-flow.js';
 import {FLOWS as SCHEDULING} from './scheduling-flows.js';
+export {attachScheduling,schedulingChangeForms} from './scheduling-flows.js';
 export const FLOWS=[...FORM_FLOWS,...ADDRESS_FLOWS,...CHOICE_FLOWS,...IDENTITY,...SEND_COPY,...TRANSFER_LINE,...SCHEDULING].map(flow=>withSafetyRevision(flow,'dispatch-intake-2026-10-22'));
 export { FIELD_PRESETS, formFlow, declinedFlow, textValue, confirmationFirmness } from './flows.js';
 export {FLOWS as IDENTITY_FLOWS} from './identity-flows.js';

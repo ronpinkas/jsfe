@@ -1,7 +1,8 @@
 // Scheduling on the real engine (owner 2026-12-05): the three templates booked, moved and cancelled, on calls and in text,
 // in English and Spanish, with the iag:calendar double recording every call. Now is Wednesday 2026-12-09, 10 AM Pacific.
 import assert from 'node:assert/strict';
-import {harness} from './scheduling-fixture.mjs';
+import {harness,FORMS} from './scheduling-fixture.mjs';
+import {attachScheduling} from '../dist/forms/index.js';
 let checks=0;const check=(ok,label)=>{assert.ok(ok,label);checks++;};
 const ops=h=>h.calls.map(c=>c.op).join(',');
 const last=h=>h.calls[h.calls.length-1]?.request;
@@ -107,5 +108,12 @@ h=harness('A',{reply:{busy:new Error('down')}}).begin('book-new-patient');await 
 r=await h.say('1');check(r==='I am sorry, I cannot see our calendar right now. Please try again a little later.',`calendar down: said, nothing offered [${r}]`);
 h=harness('A').begin('book-new-patient',{cargo:{scheduling:{services:{}}}});
 r=await h.say('book');check(r==='Sorry, I cannot book that here. Is there anything else I can help you with?'&&!h.calls.length,`a service the tenant does not offer [${r}]`);
+
+// ---- the host's Save: attaching again changes nothing; the tenant's fields and description stay as written ----
+const again=attachScheduling(FORMS.B,{service:'ac-repair',op:'book'});
+assert.deepEqual(again,FORMS.B);checks++;
+check(FORMS.B.form.inputs.map(i=>i.name).join()==='sched_zip,sched_calendar,sched_when,sched_slot,name'&&FORMS.B.description==='Book an AC repair',`attach: fixed inputs first, then the tenant's [${FORMS.B.form.inputs.map(i=>i.name)}]`);
+check(attachScheduling(FORMS.B,{service:'ac-repair',op:'cancel'}).performs[0].confirm.exact===true,'attach: a cancellation is confirmed exactly');
+assert.throws(()=>attachScheduling(FORMS.B,{op:'delete'}),/unknown op/);checks++;
 
 console.log(`Scheduling journeys: all ${checks} checks passed`);

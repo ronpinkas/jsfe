@@ -20,13 +20,10 @@
  *          is kept until the new one is booked)
  *   cancel { id }                                                   → { status: 'cancelled'|'failed' }
  *
- * A form names its service and operation once, in its first step:
- *   { type:'FLOW', value:'sched-start', parameters:{ form:'{{form_instance}}', service:'ac-repair', op:'book' } }
- * and declares, as applicable: zip (validator sched-zip-validate), calendar (refresh sched-calendar-prompt, choices_from
- * calendar_choices), when (validator sched-when-validate), slot (refresh sched-offer, choices_from slot_choices,
- * validator sched-slot-validate, rank_parameters reading when), booking (refresh sched-find, choices_from
- * booking_choices, validator sched-booking-validate), with prepare sched-prepare, present sched-present and one action
- * whose flow is sched-execute.
+ * The forms: the tenant authors a booking form per service (name, description and its own fields, as the Leads card
+ * writes them); the host's Save calls attachScheduling(form, {service, op:'book'}) for the fixed part (inputs sched_zip,
+ * sched_calendar, sched_when, sched_slot, the first step, the read-back and the action) and installs
+ * schedulingChangeForms() for reschedule and cancel. Both are below; the journeys test exactly these.
  */
 import {defineWorker} from './contracts.js';
 
@@ -144,7 +141,7 @@ function prepareData(cargo, form) {
    const yn = {en: yesNoKeys('en', cargo), es: yesNoKeys('es', cargo)};
    const name = {en: d.service_name || 'appointment', es: d.service_name_es || d.service_name || 'cita'};
    const customer = {};
-   Object.keys(v).forEach(function (k) { if (['zip', 'calendar', 'when', 'slot', 'booking'].indexOf(k) < 0) customer[k] = v[k]; });
+   Object.keys(v).forEach(function (k) { if (k.indexOf('sched_') !== 0) customer[k] = v[k]; });
    if (d.op === 'cancel') {
       cargo.actionRequest = {op: 'cancel', id: String(d.booking.id)};
       cargo.schedulingConfirm = {
@@ -161,7 +158,7 @@ function prepareData(cargo, form) {
          question_es: 'Para confirmar: cambiaré su cita de ' + name.es + ' de ' + slotToWords(d.booking, 'es', today) + ' a ' + slotToWords(d.slot, 'es', today) + '. ¿Es correcto? ' + yn.es};
       return true;
    }
-   cargo.actionRequest = {op: 'book', service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window, zip: String(v.zip || ''), customer: customer};
+   cargo.actionRequest = {op: 'book', service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window, zip: String(v.sched_zip || ''), customer: customer};
    cargo.schedulingConfirm = {
       question: 'To confirm: ' + name.en + ' ' + slotToWords(d.slot, 'en', today) + withWhom.en + '. Shall I book it? ' + yn.en,
       question_es: 'Para confirmar: ' + name.es + ' ' + slotToWords(d.slot, 'es', today) + withWhom.es + '. ¿Reservo la cita? ' + yn.es};
@@ -202,7 +199,7 @@ const zip=C('sched-zip-validate','A zip code no calendar covers is outside the s
 ],{parameters:[P('form'),P('value')],contract:{result:{path:'cargo.inputCheck',type:'object'}}});
 
 const calendarPrompt=C('sched-calendar-prompt','Offer the calendars that cover the customer\'s zip code, by name, and first available.',[
-   S('sched_calendar_prompt','noop',"(function(d,cfg,voice){var cals="+E(eligible,'cfg','(cfg.services||{})[d.service]',"String((cargo.forms[form].values||{}).zip||'')")+",names=cals.map(function(c){return c.name;}),names_es=cals.map(function(c){return c.name_es||c.name;});d.calendar_choices=cals.map(function(c,i){return {key:c.key,keys:[String(i+1)],phrases:[c.name].concat(c.name_es?[c.name_es]:[]),label:c.name,label_es:c.name_es||c.name,neutral:true};}).concat([{key:'any',keys:[String(cals.length+1)],phrases:['first available','anyone','any','whoever is first','el primero disponible','cualquiera'],label:'First available',label_es:'El primero disponible',neutral:true}]);d.calendar_question='Who would you like: '+"+E(listed,'names',"'or'")+"+'? Or I can book whoever is first available.'+(voice?'':' Type 1 to '+(cals.length+1)+'.');d.calendar_question_es='¿Con quién desea: '+"+E(listed,'names_es',"'o'")+"+'? O puedo reservar con el primero disponible.'+(voice?'':' Escriba del 1 al '+(cals.length+1)+'.');return true;})(cargo.forms[form].data,cargo.scheduling||{},cargo.voice===true)")
+   S('sched_calendar_prompt','noop',"(function(d,cfg,voice){var cals="+E(eligible,'cfg','(cfg.services||{})[d.service]',"String((cargo.forms[form].values||{}).sched_zip||'')")+",names=cals.map(function(c){return c.name;}),names_es=cals.map(function(c){return c.name_es||c.name;});d.calendar_choices=cals.map(function(c,i){return {key:c.key,keys:[String(i+1)],phrases:[c.name].concat(c.name_es?[c.name_es]:[]),label:c.name,label_es:c.name_es||c.name,neutral:true};}).concat([{key:'any',keys:[String(cals.length+1)],phrases:['first available','anyone','any','whoever is first','el primero disponible','cualquiera'],label:'First available',label_es:'El primero disponible',neutral:true}]);d.calendar_question='Who would you like: '+"+E(listed,'names',"'or'")+"+'? Or I can book whoever is first available.'+(voice?'':' Type 1 to '+(cals.length+1)+'.');d.calendar_question_es='¿Con quién desea: '+"+E(listed,'names_es',"'o'")+"+'? O puedo reservar con el primero disponible.'+(voice?'':' Escriba del 1 al '+(cals.length+1)+'.');return true;})(cargo.forms[form].data,cargo.scheduling||{},cargo.voice===true)")
 ],{parameters:[P('form'),P('input')],contract:{result:{path:'cargo.forms[form].data',type:'object'}}});
 
 const when=C('sched-when-validate','Read when the customer would like to come; a time with no day keeps the day already asked for; words with no day or time are asked again.',[
@@ -215,11 +212,11 @@ const offer=C('sched-offer','Before each time question: read the busy times (unl
    S('sched_offer_data','d','cargo.forms[form].data'),
    S('sched_offer_svc','svc',"(cfg.services || {})[d.service] || {}"),
    S('sched_offer_values','vals','cargo.forms[form].values || {}'),
-   S('sched_offer_cals','cals',E(eligible,'cfg','svc',"String(vals.zip || '')")+".filter(function(c){return (!vals.calendar || vals.calendar === 'any' || c.key === vals.calendar) && (!d.booking || !d.booking.calendar || c.key === d.booking.calendar);})"),
+   S('sched_offer_cals','cals',E(eligible,'cfg','svc',"String(vals.sched_zip || '')")+".filter(function(c){return (!vals.sched_calendar || vals.sched_calendar === 'any' || c.key === vals.sched_calendar) && (!d.booking || !d.booking.calendar || c.key === d.booking.calendar);})"),
    S('sched_offer_keys','keys','cals.map(function(c){return c.key;})'),
    S('sched_offer_days','days','Number(svc.ahead) || 30'),
    W('sched_offer_busy',"svc.avail !== 'accept' && cals.length > 0",CALENDAR('sched_offer_busy_tool','busy',{calendars:'{{keys}}',days:'{{days}}'},'busy','null')),
-   S('sched_offer_slots','slots',"svc.avail !== 'accept' && !Array.isArray(busy) ? [] : openSlots({hours:cfg.hours,calendars:cals,service:svc,busy:Array.isArray(busy)?busy:[],preference:d.not_before?Object.assign({},d.pref||{},{notBefore:d.not_before}):d.pref,zip:String(vals.zip||''),count:3})"),
+   S('sched_offer_slots','slots',"svc.avail !== 'accept' && !Array.isArray(busy) ? [] : openSlots({hours:cfg.hours,calendars:cals,service:svc,busy:Array.isArray(busy)?busy:[],preference:d.not_before?Object.assign({},d.pref||{},{notBefore:d.not_before}):d.pref,zip:String(vals.sched_zip||''),count:3})"),
    S('sched_offer_question','noop',E(offerData,'d','slots','cargo.voice === true')),
    W('sched_offer_unreachable',"svc.avail !== 'accept' && cals.length > 0 && !Array.isArray(busy)",S('sched_offer_unreachable_q','noop',"(d.slot_question='I am sorry, I cannot see our calendar right now. Please try again a little later.',d.slot_question_es='Lo siento, no puedo ver nuestro calendario en este momento. Por favor intente un poco más tarde.',true)"))
 ],{parameters:[P('form'),P('input')],variables:V({cfg:null,d:null,svc:null,vals:null,cals:[],keys:[],days:30,busy:null,slots:[]}),contract:{tools:['iag:calendar'],result:{path:'cargo.forms[form].data',type:'object'}}});
@@ -258,5 +255,54 @@ const stop=C('sched-stop','Say why scheduling cannot go on here, and end.',[
    {id:'sched_stop_say',type:'SAY',value:'{{message}}'+ANYTHING_ELSE,value_es:'{{message_es || message}}'+ANYTHING_ELSE_ES},
    {id:'sched_stop_end',type:'END',outcome:'{{outcome}}',reason:'{{reason}}'}
 ],{parameters:[P('message'),P('message_es'),P('outcome'),P('reason')]});
+
+// ---- the fixed part of every scheduling form: one source for the host's Save and for the tests ----
+
+const WHEN_HINT='When the customer would rather come, in their own words: a day, a date, a part of the day or a time ("Thursday afternoon", "after 5", "el sábado por la mañana"), or a request for later times';
+const INPUTS={
+   sched_zip:{name:'sched_zip',field:'zip',when:{'form.data.need_zip':true},validator:'sched-zip-validate',question:'What is the zip code where you need us?',question_es:'¿Cuál es el código postal donde nos necesita?'},
+   sched_calendar:{name:'sched_calendar',label:'who',label_es:'con quién',profile:{kind:'choice',choices:[]},choices_from:'calendar_choices',refresh:'sched-calendar-prompt',question_from:'calendar_question',question:'Who would you like?',question_es:'¿Con quién desea?',when:{'form.data.pick':true},reset_on:['sched_zip']},
+   sched_when:{name:'sched_when',label:'preferred time',label_es:'hora preferida',argument_description:WHEN_HINT,profile:{kind:'text'},validator:'sched-when-validate',required_when:{'form.data.customer_leads':true},question:'When would be a good time for us?',question_es:'¿Cuándo sería un buen momento para usted?'},
+   sched_slot:{name:'sched_slot',label:'time',label_es:'hora',profile:{kind:'choice',choices:[]},choices_from:'slot_choices',refresh:'sched-offer',question_from:'slot_question',validator:'sched-slot-validate',max_attempts:8,rank_parameters:[{name:'sched_when',description:WHEN_HINT,reads:'sched_when'}],question:'Which time works for you?',question_es:'¿Qué hora le funciona?'},
+   sched_booking:{name:'sched_booking',label:'appointment',label_es:'cita',profile:{kind:'choice',choices:[]},choices_from:'booking_choices',refresh:'sched-find',question_from:'booking_question',validator:'sched-booking-validate',question:'Which appointment is it?',question_es:'¿Qué cita es?'},
+};
+const ACTIONS={
+   book:{action:'book_appointment',effect:'write',ok:'booked'},
+   move:{action:'move_appointment',effect:'write',ok:'moved'},
+   cancel:{action:'cancel_appointment',effect:'cancel',ok:'cancelled'},
+};
+const OWN_STEP='sched_begin';
+const clone=value=>JSON.parse(JSON.stringify(value));
+
+/**
+ * The scheduling inputs, first step, read-back and action, attached to a form the tenant authored (its name, description
+ * and own fields, as the Leads card writes them). `op` is book, move or cancel; `service` the cargo.scheduling.services
+ * key a booking form books. Idempotent: a form saved again gets the current fixed part, its own fields untouched.
+ */
+export function attachScheduling(declaration, {service = '', op = 'book'} = {}) {
+   if (!ACTIONS[op]) throw new Error(`attachScheduling: unknown op ${op}`);
+   const flow=clone(declaration), form=flow.form=flow.form || {};
+   const own=(form.inputs || []).filter(input=>!String(input && input.name || '').startsWith('sched_'));
+   const fixed=op==='book'?[INPUTS.sched_zip,INPUTS.sched_calendar,INPUTS.sched_when,{...INPUTS.sched_slot,reset_on:['sched_zip','sched_calendar','sched_when']}]
+      :op==='move'?[INPUTS.sched_booking,INPUTS.sched_when,{...INPUTS.sched_slot,depends_on:['sched_booking'],reset_on:['sched_when','sched_booking']}]
+      :[INPUTS.sched_booking];
+   form.inputs=[...clone(fixed),...own];
+   form.before=[{id:OWN_STEP,type:'FLOW',value:'sched-start',callType:'call',parameters:{form:'{{form_instance}}',service,op}},...(form.before || []).filter(step=>step && step.id!==OWN_STEP)];
+   form.confirm={question:'{{cargo.schedulingConfirm.question}}',question_es:'{{cargo.schedulingConfirm.question_es}}'};
+   const a=ACTIONS[op];
+   flow.performs=[{action:a.action,effect:a.effect,flow:'sched-execute',confirm:{exact:true},outcomes:{[a.ok]:'resolved',taken:'unresolved',failed:'unresolved',unknown:'unresolved'}}];
+   flow.prepare='sched-prepare';
+   flow.present='sched-present';
+   return flow;
+}
+
+/** The tenant's reschedule and cancel forms: no fields of their own, so nothing for the tenant to author. */
+export function schedulingChangeForms() {
+   const base=(id,name,description)=>({declarationVersion:2,id,name,version:'1.0.0',primary:true,description,form:{inputs:[]}});
+   return [
+      attachScheduling(base('reschedule-appointment','RescheduleAppointment','The customer wants to move an appointment they already have to another day or time.'),{op:'move'}),
+      attachScheduling(base('cancel-appointment','CancelAppointment','The customer wants to cancel an appointment they already have.'),{op:'cancel'}),
+   ];
+}
 
 export const FLOWS=[stop,start,zip,calendarPrompt,when,offer,slot,find,booking,prepare,execute,present];
