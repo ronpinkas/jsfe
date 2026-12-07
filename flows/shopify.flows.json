@@ -6707,7 +6707,7 @@
     "version": "3.0.0",
     "id": "shopify-ql-order-reply-check",
     "name": "ShopifyQLOrderReplyCheck",
-    "description": "Read a contextual order question or selection, using typed semantic continuation only when local field ownership cannot decide. A question about the order that its status, delivery, tracking and items cannot answer (why it is late, a refund or a complaint) is picked as `other` by the reply ranker and returns '' so the Guru answers from the tenant's knowledge (owner 2026-11-19; prod 15:27 'If it doesn't arrive today can I get my money back?' was given the delivery line a third time). A request to cancel or change the order is a new request, routed by intent detection (owner 2026-11-27). An apology like the Curacao account menu's (account-unanswerable) is the alternative, to be decided from how this works.",
+    "description": "Read a contextual order question or selection, using typed semantic continuation only when local field ownership cannot decide. A question about the order that its status, delivery, tracking and items cannot answer (why it is late, a complaint that it is late said as a statement (owner 2026-12-06; prod web 12-06 11:45 'Ya ha pasado una semana de la compra' got the status line four times), a refund or a complaint) is picked as `other` by the reply ranker and returns '' so the Guru answers from the tenant's knowledge (owner 2026-11-19; prod 15:27 'If it doesn't arrive today can I get my money back?' was given the delivery line a third time). A request to cancel or change the order is a new request, routed by intent detection (owner 2026-11-27). An apology like the Curacao account menu's (account-unanswerable) is the alternative, to be decided from how this works.",
     "parameters": [
       {
         "name": "value",
@@ -6764,7 +6764,7 @@
         "value": [
           {
             "key": "other",
-            "label": "asks something about this order that its status, delivery date, tracking or items cannot answer: why it is late, a refund or money back, or a complaint, such as a package shown as delivered that never arrived, delivered to the wrong address, or missing items"
+            "label": "asks something about this order that its status, delivery date, tracking or items cannot answer, or complains that it is late or taking too long: why it has not shipped or is late, it has been a week, they said it would come today, having to wait so long; a refund or money back; or a complaint, such as a package shown as delivered that never arrived, delivered to the wrong address, or missing items"
           },
           {
             "key": "done",
