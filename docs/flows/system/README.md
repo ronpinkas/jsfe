@@ -127,7 +127,7 @@ flowchart LR
 
 ## How to read these docs
 
-Each flow page has a generated part (facts and charts, rewritten from `flows/system.flows.json`). The native forms in this set are built from `src/forms`; the rest is copied from the deployed set. Run `node scripts/flow-docs.mjs` after changing `flows/`. The other sets: [shopify](../shopify/README.md).
+Each flow page has a generated part (facts and charts, rewritten from `flows/system.flows.json`). This set is JSFE's and only generic: the native forms are built from `src/forms` by `node scripts/system-set.mjs --write`; the other flows and the tools are authored in `flows/system.*.json`. Run `node scripts/flow-docs.mjs` after changing `flows/`. The other sets: [shopify](../shopify/README.md).
 
 ## Conventions Used by These Flows
 

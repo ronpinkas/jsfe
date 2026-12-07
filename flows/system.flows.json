@@ -17568,7 +17568,7 @@
   {
     "id": "read-form-choice",
     "name": "ReadFormChoice",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "scope": "isolated",
     "description": "Rank an unreadable answer to a choice question and take the offered option it picks, or a request for a person or for text; otherwise ask again. A withdrawal or a new request leaves with saved form progress.",
     "parameters": [
@@ -17734,7 +17734,7 @@
         "id": "choice_others",
         "type": "SET",
         "variable": "others",
-        "value": "(function(){var seen=(choices || []).map(function(c){return String(c.key);}).concat(['yes','no']);return (chain || []).filter(function(i){return !(i.form===form && i.name===input) && !i.confirmation && i.profile && i.profile.kind==='choice' && Array.isArray(i.profile.choices);}).reduce(function(all,i){return all.concat(i.profile.choices.filter(function(c){var k=String(c.key);if(c.current_only===true||seen.indexOf(k)>=0)return false;seen.push(k);return true;}).map(function(c){return Object.assign({key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c),owner:{form:i.form,name:i.name}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters} : {});}));},[]);})()"
+        "value": "(function(){var seen=(choices || []).map(function(c){return String(c.key);}).concat(['yes','no']);return (chain || []).filter(function(i){return !(i.form===form && i.name===input) && (i.when_open!==true || i.activation) && !i.confirmation && i.profile && i.profile.kind==='choice' && Array.isArray(i.profile.choices);}).reduce(function(all,i){return all.concat(i.profile.choices.filter(function(c){var k=String(c.key);if(c.current_only===true||seen.indexOf(k)>=0)return false;seen.push(k);return true;}).map(function(c){return Object.assign({key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c),owner:{form:i.form,name:i.name}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters} : {});}));},[]);})()"
       },
       {
         "id": "choice_ranked",
@@ -18075,7 +18075,7 @@
   {
     "id": "read-confirm-reply",
     "name": "ReadConfirmReply",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "scope": "isolated",
     "description": "Rank an unreadable answer to a confirmation: it declines (NO), picks another of the form's choices (a correction, read as that input's answer), says a named field read back is wrong (confirm.named_fields: that input is asked again), asks for a person, or is asked again; a withdrawal or a new request leaves with saved form progress. A soft confirmation is also offered YES, which confirms; a firm one never is.",
     "parameters": [
@@ -18275,7 +18275,7 @@
         "id": "confirm_others",
         "type": "SET",
         "variable": "others",
-        "value": "(function(){var seen=([]).map(function(c){return String(c.key);}).concat(['yes','no']);return (chain || []).filter(function(i){return (prompt ? i.form===prompt.form && i.name===prompt.name : i.form===form) && !i.confirmation && i.profile && i.profile.kind==='choice' && Array.isArray(i.profile.choices);}).reduce(function(all,i){return all.concat(i.profile.choices.filter(function(c){var k=String(c.key);if(c.current_only===true||seen.indexOf(k)>=0)return false;seen.push(k);return true;}).map(function(c){return Object.assign({key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c),owner:{form:i.form,name:i.name}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters} : {});}));},[]);})()"
+        "value": "(function(){var seen=([]).map(function(c){return String(c.key);}).concat(['yes','no']);return (chain || []).filter(function(i){return (prompt ? i.form===prompt.form && i.name===prompt.name : i.form===form) && (i.when_open!==true || i.activation) && !i.confirmation && i.profile && i.profile.kind==='choice' && Array.isArray(i.profile.choices);}).reduce(function(all,i){return all.concat(i.profile.choices.filter(function(c){var k=String(c.key);if(c.current_only===true||seen.indexOf(k)>=0)return false;seen.push(k);return true;}).map(function(c){return Object.assign({key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c),owner:{form:i.form,name:i.name}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters} : {});}));},[]);})()"
       },
       {
         "id": "confirm_fields",

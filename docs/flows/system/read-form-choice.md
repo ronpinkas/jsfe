@@ -1,7 +1,7 @@
 # ReadFormChoice
 
 <!-- generated:start -->
-**ReadFormChoice** · `read-form-choice` · version 1.4.0 · worker (called by other flows) · steps · isolated scope
+**ReadFormChoice** · `read-form-choice` · version 1.5.0 · worker (called by other flows) · steps · isolated scope
 
 > Rank an unreadable answer to a choice question and take the offered option it picks, or a request for a person or for text; otherwise ask again. A withdrawal or a new request leaves with saved form progress.
 

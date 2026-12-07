@@ -19,7 +19,7 @@ const { failed } = generateFlowDocs({
    hostRun: { 'live-agent-handoff': 'the host, at every live-agent handoff' },
    sets: [
       { key: 'system', title: 'System flows', flows: read('system.flows.json'), tools: read('system.tools.json'), source: '`flows/system.flows.json`',
-        how: 'The native forms in this set are built from `src/forms`; the rest is copied from the deployed set. Run `node scripts/flow-docs.mjs` after changing `flows/`.' },
+        how: 'This set is JSFE\'s and only generic: the native forms are built from `src/forms` by `node scripts/system-set.mjs --write`; the other flows and the tools are authored in `flows/system.*.json`. Run `node scripts/flow-docs.mjs` after changing `flows/`.' },
       { key: 'shopify', title: 'Shopify flows', flows: read('shopify.flows.json'), tools: read('shopify.tools.json'), source: '`flows/shopify.flows.json`',
         how: 'Run `node scripts/flow-docs.mjs` after changing `flows/`.' },
    ],
