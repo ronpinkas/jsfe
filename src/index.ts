@@ -9054,6 +9054,31 @@ export class WorkflowEngine implements Engine {
     }
   }
 
+  /**
+   * Ends every flow of a session outside a turn, as the global exit does inside one (terminateForExit): the top flow
+   * declares `user_aborted` with `reason`, every flow's transaction is finalized and its exit audited, then the stacks,
+   * the queued messages and the tentative flow_init flag are cleared. Cargo is kept (owner 2026-12-07: a caller who says
+   * goodbye mid-flow on a call stays on voice and verified; prod 12-06 the host dropped the whole session instead).
+   */
+  endAllFlows(engineSessionContext: EngineSessionContext, reason: string): void {
+    this.sessionContext = engineSessionContext;
+    this.cargo = engineSessionContext.cargo || {};
+    const stacks = engineSessionContext.flowStacks || [];
+    const top = stacks[stacks.length - 1]?.[stacks[stacks.length - 1].length - 1];
+    if (top) {
+      top.declaredOutcome = { outcome: 'user_aborted', reason };
+    } else {
+      logger.info(`endAllFlows: no flow to end (${reason})`);
+    }
+    while (this.flowStacks.length > 0) {
+      for (const flow of this.flowStacks.pop() || []) {
+        finalizeFlowTransaction(this, flow, 'return');
+        auditLogger.logFlowExit(flow.flowName, flow.userId, flow.transaction.id, reason);
+      }
+    }
+    this.resetFlowState();
+  }
+
   // Drop an outcome stamped earlier this turn (DISPATCH: the turn's result is the re-routing's).
   clearFlowOutcome(): void {
     if (this.sessionContext) {
