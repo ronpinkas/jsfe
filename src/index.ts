@@ -864,6 +864,7 @@ export interface FlowDefinition {
   safetyRevision?: string; // Changes retire saved continuations before input/steps; not a hot reload.
   safetyRevisionCompat?: string; // The earlier fingerprint revision of an unchanged declaration, accepted from a saved session.
   primary?: boolean; // Whether this flow is a primary entry point for users (default: false)
+  channels?: ('voice' | 'text')[]; // Channels on which intent detection may start this primary (absent: every channel; owner 2026-12-08)
   sendable?: { key: string; label: string; label_es?: string; media?: ('text' | 'email')[] }; // Always sendable (SendCopy); this flow is its sender, called with {medium, destination, args}
   replaceTarget?: boolean; // A REPLACE step with toParent may return to this flow's waiting frame instead of adding another (default: false)
   loopBound?: string; // This flow is on a loop that a runtime limit ends: names the limit, for the flow-trap check (a test must drive it)
@@ -3961,8 +3962,12 @@ export async function detectFlowWithParameters(input: string, engine: Engine): P
     }
 
     // Filter to only primary flows for AI intent detection
-    const primaryFlows = flowsMenu.filter(flow => flow.primary === true);
-    const flowsForIntentDetection = primaryFlows.length > 0 ? primaryFlows : flowsMenu;
+    // A primary that declares `channels` is offered only on those channels: a call is 'voice', every other channel 'text'
+    // (owner 2026-12-08: a department transfer is offered on calls only and does not crowd the other channels' intents).
+    const channel = engine.cargo?.voice ? 'voice' : 'text';
+    const onChannel = (flow: FlowDefinition) => !Array.isArray(flow.channels) || flow.channels.includes(channel);
+    const primaryFlows = flowsMenu.filter(flow => flow.primary === true && onChannel(flow));
+    const flowsForIntentDetection = primaryFlows.length > 0 ? primaryFlows : flowsMenu.filter(onChannel);
 
     logger.debug(`Using ${flowsForIntentDetection.length} flows for intent detection (${primaryFlows.length} primary flows available)`);
 

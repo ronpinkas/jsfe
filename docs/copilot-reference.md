@@ -35,6 +35,7 @@ A versioned entry has `declarationVersion: 2` (new authoring) or `1` (earlier se
 | `name` | Activation name, conventionally PascalCase; derived from `id` for declarations when omitted. |
 | `description` | Intent boundary: what should activate the primary and which neighboring requests belong elsewhere. Stage-one intent selection reads this description. |
 | `primary` | Whether intent detection may activate this entry. Ordinary flows default false; Provider defaults true unless overridden. |
+| `channels` | Optional, on a primary: the channels on which intent detection may start it, `["voice"]` (a call) or `["text"]` (every other channel). Absent: every channel. |
 | `version` | Informational flow version; not a saved-session migration or hot-reload instruction. |
 | `scope` | `isolated` or `shared`. Prefer isolated reusable workers. Versioned builders default isolated. |
 | `parameters` | Entry arguments: what a caller passes, or what may be said up front that no input asks. On a version 2 form, input parameters are generated and may not be written. Declare meaning precisely; never infer consent from extraction. |
