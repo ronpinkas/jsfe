@@ -5924,6 +5924,10 @@
         "type": "string",
         "value": ""
       },
+      "email_corrected": {
+        "type": "string",
+        "value": ""
+      },
       "email_choices": {
         "type": "object",
         "value": {
@@ -6077,28 +6081,40 @@
         "value": "email_state.why === 'ending' ? '¿Qué sigue después de '+email_state.ending.split('@')[1]+'? Por ejemplo, punto com.' : email_state.why === 'more' ? 'Entendido. Continúe.' : (email_state.attempt>0 ? email_state.why === 'retry' ? 'De acuerdo, intentemos de nuevo. ' : 'Eso no parece un correo electrónico. ' : '')+email_state.question_es"
       },
       {
-        "id": "email_collect",
-        "type": "FLOW",
-        "value": "collect-service-answer",
-        "callType": "call",
-        "parameters": {
-          "profiles": "{{email_profiles}}",
-          "question": "{{email_question}}",
-          "question_es": "{{email_question_es}}",
-          "keypad": {
-            "min": 1,
-            "max": 1
+        "id": "email_ask",
+        "type": "CASE",
+        "branches": {
+          "condition: !email_state.readback": {
+            "id": "email_collect",
+            "type": "FLOW",
+            "value": "collect-service-answer",
+            "callType": "call",
+            "parameters": {
+              "profiles": "{{email_profiles}}",
+              "question": "{{email_question}}",
+              "question_es": "{{email_question_es}}",
+              "keypad": {
+                "min": 1,
+                "max": 1
+              },
+              "parent_form": "{{email_state.parent_form}}",
+              "context": "email",
+              "context_es": "correo"
+            }
           },
-          "parent_form": "{{email_state.parent_form}}",
-          "context": "email",
-          "context_es": "correo"
+          "default": {
+            "id": "email_ask_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
         }
       },
       {
         "id": "email_raw",
         "type": "SET",
         "variable": "email_raw",
-        "value": "String(cargo.serviceAnswer.raw || \"\")"
+        "value": "email_state.readback ? \"\" : String(cargo.serviceAnswer.raw || \"\")"
       },
       {
         "id": "email_command",
@@ -6172,7 +6188,13 @@
         "id": "email_parse",
         "type": "SET",
         "variable": "email_found",
-        "value": "(email_state.ending && emailEnding(email_raw) ? email_state.ending+emailEnding(email_raw) : '') || (email_state.draft ? readEmail(email_state.draft+' '+email_raw) : '') || readEmail(email_raw) || (email_choice === 'ok' && email_state.on_file ? String(email_state.on_file).toLowerCase() : '')"
+        "value": "email_state.readback || (email_state.ending && emailEnding(email_raw) ? email_state.ending+emailEnding(email_raw) : '') || (email_state.draft ? readEmail(email_state.draft+' '+email_raw) : '') || readEmail(email_raw) || (email_choice === 'ok' && email_state.on_file ? String(email_state.on_file).toLowerCase() : '')"
+      },
+      {
+        "id": "email_readback_taken",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(email_state.readback='',true)"
       },
       {
         "id": "email_ending_drop",
@@ -6301,13 +6323,59 @@
                 "min": 1,
                 "max": 1
               },
-              "parent_form": "{{email_state.parent_form}}",
+              "parent_form": "",
               "context": "email",
               "context_es": "correo"
             }
           },
           "default": {
             "id": "email_verify_new_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "email_corrected",
+        "type": "SET",
+        "variable": "email_corrected",
+        "value": "email_new && readEmail(String(cargo.serviceAnswer.raw || '').replace(/^\\s*(?:no|wrong|incorrect|incorrecto)\\b[\\s,.;:!-]*/i,'')) !== email_found ? readEmail(String(cargo.serviceAnswer.raw || '').replace(/^\\s*(?:no|wrong|incorrect|incorrecto)\\b[\\s,.;:!-]*/i,'')) : ''"
+      },
+      {
+        "id": "email_readback_correction",
+        "type": "CASE",
+        "branches": {
+          "condition: !!email_corrected": {
+            "id": "email_readback_state",
+            "type": "SET",
+            "variable": "noop",
+            "value": "(email_state.readback=email_corrected,email_state.confirm=true,email_state.why='',email_state.attempt=0,email_state.draft='',cargo.emailDraft='',true)"
+          },
+          "default": {
+            "id": "email_readback_correction_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "email_readback_again",
+        "type": "CASE",
+        "branches": {
+          "condition: !!email_corrected": {
+            "id": "email_readback_field",
+            "type": "FLOW",
+            "value": "ask-email",
+            "callType": "replace",
+            "parameters": {
+              "email_state": "{{email_state}}"
+            },
+            "initializeDefaults": true
+          },
+          "default": {
+            "id": "email_readback_again_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"
