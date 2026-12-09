@@ -486,11 +486,12 @@ const email=worker('ask-email','AskEmail','Collect an email through shared FORM 
    set('email_choice','email_choice',"pickChoice(email_raw,[{key:'ok',phrases:email_choices.ok},{key:'another',phrases:email_choices.another}],false)"),
    // A reply in words that no reader above takes goes to the reply ranker with the question's own options (owner 2026-12-09, the
    // contact question's pattern): prod 12-08 'Ok, para enviarlo.' at 'Presione 1 o diga OK para enviarlo' was sent to the Guru by a
-   // word count. An address, a provider without its ending and a spelled fragment are read lexically and never ranked.
+   // word count. An address, an attempt at one (an @, 'at', 'arroba'), a provider without its ending and a spelled fragment are
+   // read lexically and never ranked.
    set('email_rank_asked','email_rank_asked',"language === 'es' ? email_question_es : email_question"),
    set('email_rank_offers','email_rank_offers',"email_state.on_file ? [{key:'ok',label:'wants it sent to the email address on file'},{key:'another',label:'wants it sent to a different email address'}] : []"),
    set('email_rank_clear','email_rank_reply','null'),
-   set('email_ranked','email_ranked',"!email_choice && !readEmail(email_raw) && !emailWithoutEnding(email_raw) && !isSpelledFragment(email_raw) && /[a-záéíóúüñ]/i.test(email_raw)"),
+   set('email_ranked','email_ranked',"!email_choice && !readEmail(email_raw) && !(email_state.draft && readEmail(email_state.draft+' '+email_raw)) && !(email_state.ending && emailEnding(email_raw)) && !emailWithoutEnding(email_raw) && !isSpelledFragment(email_raw) && !/@|\\b(?:at|arroba)\\b/i.test(email_raw) && /[a-záéíóúüñ]/i.test(email_raw)"),
    when('email_other_request_clear','email_ranked',effect('email_other_request_draft',"(email_state.draft='',cargo.emailDraft='',true)")),
    // with no address on file the question has no options of its own: the ranker reads only answers / abort / new request
    when('email_rank',"email_ranked && !!email_state.on_file",{id:'email_rank_dispatch',type:'DISPATCH',onResponse:'continue',responseContext:'Current question: {{email_rank_asked}}',responseChoices:'email_rank_offers',responseVariable:'email_rank_reply',outcome:'unresolved',reason:'email_prompt_off_topic'}),

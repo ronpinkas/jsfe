@@ -6212,7 +6212,7 @@
         "id": "email_ranked",
         "type": "SET",
         "variable": "email_ranked",
-        "value": "!email_choice && !readEmail(email_raw) && !emailWithoutEnding(email_raw) && !isSpelledFragment(email_raw) && /[a-záéíóúüñ]/i.test(email_raw)"
+        "value": "!email_choice && !readEmail(email_raw) && !(email_state.draft && readEmail(email_state.draft+' '+email_raw)) && !(email_state.ending && emailEnding(email_raw)) && !emailWithoutEnding(email_raw) && !isSpelledFragment(email_raw) && !/@|\\b(?:at|arroba)\\b/i.test(email_raw) && /[a-záéíóúüñ]/i.test(email_raw)"
       },
       {
         "id": "email_other_request_clear",
