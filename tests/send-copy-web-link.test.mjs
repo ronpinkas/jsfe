@@ -37,7 +37,7 @@ const tools = [{id: 'get-web-chat-link', name: 'Get Web Chat Link', description:
 async function run(cargo, args, link = LINK) {
    sent.length = 0;
    const functions = {...STANDARD_FUNCTIONS, getWebChatLink: async () => link, recordSent: (medium, to, message) => { sent.push({medium, to, message}); return true; }};
-   const engine = new WorkflowEngine(quiet, async () => '{"flowName":"None"}', linkFormSchemas([...FLOWS, ...workers]), tools, functions, {}, false, 'en');
+   const engine = new WorkflowEngine(quiet, async (s, u, sch, r) => r?.task === 'rank_reply' ? '{"option":"answers"}' : '{"flowName":"None"}', linkFormSchemas([...FLOWS, ...workers]), tools, functions, {}, false, 'en');
    engine.disableCommands();
    let session = engine.initSession('test', 'web-link', 'en');
    Object.assign(session.cargo, {chatTurns: [{n: 1, role: 'user', text: 'hi'}, {n: 2, role: 'assistant', text: 'Hello! How can I help?'}]}, cargo);
@@ -59,7 +59,7 @@ await check('nothing named, no line to text from: the link is emailed to the ema
 
 async function engineFor(cargo, language = 'en') {
    const functions = {...STANDARD_FUNCTIONS, getWebChatLink: async () => LINK, recordSent: (medium, to, message) => { sent.push({medium, to, message}); return true; }};
-   const engine = new WorkflowEngine(quiet, async () => '{"flowName":"None"}', linkFormSchemas([...FLOWS, ...workers]), tools, functions, {}, false, language);
+   const engine = new WorkflowEngine(quiet, async (s, u, sch, r) => r?.task === 'rank_reply' ? '{"option":"answers"}' : '{"flowName":"None"}', linkFormSchemas([...FLOWS, ...workers]), tools, functions, {}, false, language);
    engine.disableCommands();
    let session = engine.initSession('test', 'web-link-2', language);
    Object.assign(session.cargo, {chatTurns: [{n: 1, role: 'assistant', text: 'Hello'}]}, cargo);
@@ -170,7 +170,7 @@ await check('registerSendable takes a disclaimer on a content entry only', () =>
 await check('in Spanish the line is Spanish', async () => {
    sent.length = 0;
    const functions = {...STANDARD_FUNCTIONS, getWebChatLink: async () => LINK, recordSent: (medium, to, message) => { sent.push({medium, to, message}); return true; }};
-   const engine = new WorkflowEngine(quiet, async () => '{"flowName":"None"}', linkFormSchemas([...FLOWS, ...workers]), tools, functions, {}, false, 'es');
+   const engine = new WorkflowEngine(quiet, async (s, u, sch, r) => r?.task === 'rank_reply' ? '{"option":"answers"}' : '{"flowName":"None"}', linkFormSchemas([...FLOWS, ...workers]), tools, functions, {}, false, 'es');
    engine.disableCommands();
    let session = engine.initSession('test', 'web-link-es', 'es');
    Object.assign(session.cargo, {voice: true, twilioNumber: '+12135551000', callerId: '+13105551234', chatTurns: [{n: 1, role: 'assistant', text: 'Hola'}]});

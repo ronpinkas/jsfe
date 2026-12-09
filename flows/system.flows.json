@@ -5916,6 +5916,38 @@
         "type": "string",
         "value": ""
       },
+      "email_rank_asked": {
+        "type": "string",
+        "value": ""
+      },
+      "email_rank_offers": {
+        "type": "array",
+        "value": []
+      },
+      "email_rank_reply": {
+        "type": "object",
+        "value": null
+      },
+      "email_rb_pick": {
+        "type": "string",
+        "value": ""
+      },
+      "email_rb_asked": {
+        "type": "string",
+        "value": ""
+      },
+      "email_rb_offers": {
+        "type": "array",
+        "value": []
+      },
+      "email_rb_reply": {
+        "type": "object",
+        "value": null
+      },
+      "email_ranked": {
+        "type": "boolean",
+        "value": false
+      },
       "email_readback": {
         "type": "string",
         "value": ""
@@ -6043,6 +6075,7 @@
           },
           "parametersFrom": "parameters",
           "requires": [
+            "jsfe:contextual-responses:v1",
             "jsfe:continuation-safety:v1"
           ]
         }
@@ -6054,6 +6087,13 @@
         "type": "SET",
         "variable": "noop",
         "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "ask-email_contextual_response_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "contextualResponseProtocol() === 1",
         "requireTrue": true
       },
       {
@@ -6151,14 +6191,38 @@
         "value": "pickChoice(email_raw,[{key:'ok',phrases:email_choices.ok},{key:'another',phrases:email_choices.another}],false)"
       },
       {
+        "id": "email_rank_asked",
+        "type": "SET",
+        "variable": "email_rank_asked",
+        "value": "language === 'es' ? email_question_es : email_question"
+      },
+      {
+        "id": "email_rank_offers",
+        "type": "SET",
+        "variable": "email_rank_offers",
+        "value": "email_state.on_file ? [{key:'ok',label:'wants it sent to the email address on file'},{key:'another',label:'wants it sent to a different email address'}] : []"
+      },
+      {
+        "id": "email_rank_clear",
+        "type": "SET",
+        "variable": "email_rank_reply",
+        "value": "null"
+      },
+      {
+        "id": "email_ranked",
+        "type": "SET",
+        "variable": "email_ranked",
+        "value": "!email_choice && !readEmail(email_raw) && !emailWithoutEnding(email_raw) && !isSpelledFragment(email_raw) && /[a-záéíóúüñ]/i.test(email_raw)"
+      },
+      {
         "id": "email_other_request_clear",
         "type": "CASE",
         "branches": {
-          "condition: !email_choice && !readEmail(email_raw) && isOtherRequest(email_raw,'email')": {
+          "condition: email_ranked": {
             "id": "email_other_request_draft",
             "type": "SET",
             "variable": "noop",
-            "value": "(email_state.draft='',cargo.emailDraft='',cargo.email='',true)"
+            "value": "(email_state.draft='',cargo.emailDraft='',true)"
           },
           "default": {
             "id": "email_other_request_clear_skip",
@@ -6169,20 +6233,52 @@
         }
       },
       {
-        "id": "email_other_request",
+        "id": "email_rank",
         "type": "CASE",
         "branches": {
-          "condition: !email_choice && !readEmail(email_raw) && isOtherRequest(email_raw,'email')": {
-            "id": "email_dispatch_request",
-            "type": "DISPATCH"
+          "condition: email_ranked && !!email_state.on_file": {
+            "id": "email_rank_dispatch",
+            "type": "DISPATCH",
+            "onResponse": "continue",
+            "responseContext": "Current question: {{email_rank_asked}}",
+            "responseChoices": "email_rank_offers",
+            "responseVariable": "email_rank_reply",
+            "outcome": "unresolved",
+            "reason": "email_prompt_off_topic"
           },
           "default": {
-            "id": "email_other_request_skip",
+            "id": "email_rank_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"
           }
         }
+      },
+      {
+        "id": "email_rank_open",
+        "type": "CASE",
+        "branches": {
+          "condition: email_ranked && !email_state.on_file": {
+            "id": "email_rank_open_dispatch",
+            "type": "DISPATCH",
+            "onResponse": "continue",
+            "responseContext": "Current question: {{email_rank_asked}}",
+            "outcome": "unresolved",
+            "reason": "email_prompt_off_topic"
+          },
+          "default": {
+            "id": "email_rank_open_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "email_rank_pick",
+        "type": "SET",
+        "variable": "email_choice",
+        "value": "email_choice || (email_ranked && email_rank_reply && email_rank_reply.key ? String(email_rank_reply.key) : '')"
       },
       {
         "id": "email_parse",
@@ -6383,17 +6479,45 @@
         }
       },
       {
-        "id": "email_readback_other_clear",
+        "id": "email_rb_lexical",
+        "type": "SET",
+        "variable": "email_rb_pick",
+        "value": "email_new ? (pickChoice(cargo.serviceAnswer.raw,[{key:'no',phrases:['2','no','wrong','incorrect','incorrecto']},{key:'yes',phrases:['1','yes','sí','si','correct','correcto']}],false) || '') : ''"
+      },
+      {
+        "id": "email_rb_asked",
+        "type": "SET",
+        "variable": "email_rb_asked",
+        "value": "language === 'es' ? email_readback_es : email_readback"
+      },
+      {
+        "id": "email_rb_offers",
+        "type": "SET",
+        "variable": "email_rb_offers",
+        "value": "[{key:'yes',label:'says the email address read back is correct'},{key:'no',label:'says the email address read back is wrong'}]"
+      },
+      {
+        "id": "email_rb_clear",
+        "type": "SET",
+        "variable": "email_rb_reply",
+        "value": "null"
+      },
+      {
+        "id": "email_readback_rank",
         "type": "CASE",
         "branches": {
-          "condition: email_new && isOtherRequest(cargo.serviceAnswer.raw,'email') && !pickChoice(cargo.serviceAnswer.raw,[{key:'yes',phrases:['1','yes','sí','si','correct','correcto']},{key:'no',phrases:['2','no','wrong','incorrect','incorrecto']}],false)": {
-            "id": "email_readback_other_draft",
-            "type": "SET",
-            "variable": "noop",
-            "value": "(email_state.draft='',cargo.emailDraft='',cargo.email='',true)"
+          "condition: email_new && !email_rb_pick && /[a-záéíóúüñ]/i.test(String(cargo.serviceAnswer.raw || ''))": {
+            "id": "email_readback_rank_dispatch",
+            "type": "DISPATCH",
+            "onResponse": "continue",
+            "responseContext": "Current question: {{email_rb_asked}}",
+            "responseChoices": "email_rb_offers",
+            "responseVariable": "email_rb_reply",
+            "outcome": "unresolved",
+            "reason": "email_readback_off_topic"
           },
           "default": {
-            "id": "email_readback_other_clear_skip",
+            "id": "email_readback_rank_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"
@@ -6401,26 +6525,16 @@
         }
       },
       {
-        "id": "email_readback_other",
-        "type": "CASE",
-        "branches": {
-          "condition: email_new && isOtherRequest(cargo.serviceAnswer.raw,'email') && !pickChoice(cargo.serviceAnswer.raw,[{key:'yes',phrases:['1','yes','sí','si','correct','correcto']},{key:'no',phrases:['2','no','wrong','incorrect','incorrecto']}],false)": {
-            "id": "email_readback_dispatch",
-            "type": "DISPATCH"
-          },
-          "default": {
-            "id": "email_readback_other_skip",
-            "type": "SET",
-            "variable": "noop",
-            "value": "true"
-          }
-        }
+        "id": "email_rb_ranked",
+        "type": "SET",
+        "variable": "email_rb_pick",
+        "value": "email_rb_pick || (email_rb_reply && email_rb_reply.key ? String(email_rb_reply.key) : '')"
       },
       {
         "id": "email_readback_wrong",
         "type": "CASE",
         "branches": {
-          "condition: email_new && pickChoice(cargo.serviceAnswer.raw,[{key:'no',phrases:['2','no','wrong','incorrect','incorrecto']},{key:'yes',phrases:['1','yes','sí','si','correct','correcto']}],false) !== 'yes'": {
+          "condition: email_new && email_rb_pick !== 'yes'": {
             "id": "email_rejected",
             "type": "SET",
             "variable": "email_found",

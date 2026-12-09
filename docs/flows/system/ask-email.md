@@ -41,90 +41,96 @@ flowchart TD
    b6(["reboot → contact-support"])
    class b6 endstep
    c4 -- "isExitRequest(email_raw)" --> b6
-   n7["set email_choice"]
+   n7["set email_choice, email_rank_asked, email_rank_offers, email_rank_reply, …"]
    c4 -- "else" --> n7
    c8{"case"}
    n7 --> c8
    c9{"case"}
-   c8 -- "!email_choice && !readEmail(email_raw) && isOtherRequest(email_raw,'e…" --> c9
+   c8 -- "email_ranked" --> c9
    c8 -- "else" --> c9
    b10(["dispatch: intent detection"])
    class b10 endstep
-   c9 -- "!email_choice && !readEmail(email_raw) && isOtherRequest(email_raw,'e…" --> b10
-   n11["set email_found"]
-   c9 -- "else" --> n11
-   c12{"case"}
-   n11 --> c12
-   c13{"case"}
-   c12 -- "!email_found && !email_choice && !!emailWithoutEnding(email_raw)" --> c13
-   c12 -- "else" --> c13
-   b14(["replace → ask-email"])
-   class b14 endstep
-   c13 -- "!email_found && !!email_state.ending" --> b14
-   n15["set email_spelling"]
-   c13 -- "else" --> n15
-   c16{"case"}
-   n15 --> c16
-   c17{"case"}
-   c16 -- "email_spelling" --> c17
-   c16 -- "else" --> c17
-   b18(["replace → ask-email"])
-   class b18 endstep
-   c17 -- "email_spelling" --> b18
-   n19["set email_new, email_readback, email_readback_es"]
-   c17 -- "else" --> n19
-   c20{"case"}
-   n19 --> c20
-   b21[["call collect-service-answer"]]
-   class b21 flowstep
-   c20 -- "email_new" --> b21
-   n22["set email_corrected"]
-   b21 --> n22
-   c20 -- "else" --> n22
-   c23{"case"}
-   n22 --> c23
-   c24{"case"}
-   c23 -- "!!email_corrected" --> c24
-   c23 -- "else" --> c24
-   b25(["replace → ask-email"])
-   class b25 endstep
-   c24 -- "!!email_corrected" --> b25
+   c9 -- "email_ranked && !!email_state.on_file" --> b10
+   c11{"case"}
+   c9 -- "else" --> c11
+   b12(["dispatch: intent detection"])
+   class b12 endstep
+   c11 -- "email_ranked && !email_state.on_file" --> b12
+   n13["set email_choice, email_found"]
+   c11 -- "else" --> n13
+   c14{"case"}
+   n13 --> c14
+   c15{"case"}
+   c14 -- "!email_found && !email_choice && !!emailWithoutEnding(email_raw)" --> c15
+   c14 -- "else" --> c15
+   b16(["replace → ask-email"])
+   class b16 endstep
+   c15 -- "!email_found && !!email_state.ending" --> b16
+   n17["set email_spelling"]
+   c15 -- "else" --> n17
+   c18{"case"}
+   n17 --> c18
+   c19{"case"}
+   c18 -- "email_spelling" --> c19
+   c18 -- "else" --> c19
+   b20(["replace → ask-email"])
+   class b20 endstep
+   c19 -- "email_spelling" --> b20
+   n21["set email_new, email_readback, email_readback_es"]
+   c19 -- "else" --> n21
+   c22{"case"}
+   n21 --> c22
+   b23[["call collect-service-answer"]]
+   class b23 flowstep
+   c22 -- "email_new" --> b23
+   n24["set email_corrected"]
+   b23 --> n24
+   c22 -- "else" --> n24
+   c25{"case"}
+   n24 --> c25
    c26{"case"}
-   c24 -- "else" --> c26
-   c27{"case"}
-   c26 -- "email_new && isOtherRequest(cargo.serviceAnswer.raw,'email') && !pick…" --> c27
-   c26 -- "else" --> c27
-   b28(["dispatch: intent detection"])
-   class b28 endstep
-   c27 -- "email_new && isOtherRequest(cargo.serviceAnswer.raw,'email') && !pick…" --> b28
+   c25 -- "!!email_corrected" --> c26
+   c25 -- "else" --> c26
+   b27(["replace → ask-email"])
+   class b27 endstep
+   c26 -- "!!email_corrected" --> b27
+   n28["set email_rb_pick, email_rb_asked, email_rb_offers, email_rb_reply"]
+   c26 -- "else" --> n28
    c29{"case"}
-   c27 -- "else" --> c29
-   b30["set email_found"]
-   c29 -- "email_new && pickChoice(cargo.serviceAnswer.raw,[#123;key:'no',phrases:['…" --> b30
-   c31{"case"}
-   b30 --> c31
-   c29 -- "else" --> c31
+   n28 --> c29
+   b30(["dispatch: intent detection"])
+   class b30 endstep
+   c29 -- "email_new && !email_rb_pick && /[a-záéíóúüñ]/i.test(String(cargo.serv…" --> b30
+   n31["set email_rb_pick"]
+   c29 -- "else" --> n31
    c32{"case"}
-   c31 -- "!!email_found" --> c32
-   c31 -- "else" --> c32
-   b33(["end (back to caller)"])
-   class b33 endstep
-   c32 -- "!!email_found" --> b33
+   n31 --> c32
+   b33["set email_found"]
+   c32 -- "email_new && email_rb_pick !== 'yes'" --> b33
    c34{"case"}
+   b33 --> c34
    c32 -- "else" --> c34
-   n35["set noop"]
-   c34 -- "email_choice === 'another' && !!email_state.on_file" --> n35
-   c34 -- "else" --> n35
-   c36{"case"}
-   n35 --> c36
-   b37(["replace → ask-email"])
-   class b37 endstep
-   c36 -- "email_state.attempt#lt;2" --> b37
+   c35{"case"}
+   c34 -- "!!email_found" --> c35
+   c34 -- "else" --> c35
+   b36(["end (back to caller)"])
+   class b36 endstep
+   c35 -- "!!email_found" --> b36
+   c37{"case"}
+   c35 -- "else" --> c37
    n38["set noop"]
-   c36 -- "else" --> n38
+   c37 -- "email_choice === 'another' && !!email_state.on_file" --> n38
+   c37 -- "else" --> n38
+   c39{"case"}
+   n38 --> c39
+   b40(["replace → ask-email"])
+   class b40 endstep
+   c39 -- "email_state.attempt#lt;2" --> b40
+   n41["set noop"]
+   c39 -- "else" --> n41
    DONE(["end (back to caller)"])
    class DONE endstep
-   n38 --> DONE
+   n41 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80
