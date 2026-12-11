@@ -148,7 +148,13 @@ export function contactGiven(reply,spoken,text,options) {
    const phone=grounded(args.phone);
    if(phone && validatePhone(phone))return {acct_number:'',cell_number:phone.slice(-10),email:''};
    const mail=args.email?readEmail(String(args.email)):'';
-   if(mail && String(text || '').toLowerCase().replace(/\s+/g,'').includes(String(mail).split('@')[0].toLowerCase()))return {acct_number:'',cell_number:'',email:String(mail)};
+   // the address name is grounded when each of its parts (between . _ -) is in the caller's words, in that order: a spoken
+   // "john dot doe" holds john and doe, never "john.doe" (owner 2026-12-11: a spoken email is written by the ranker)
+   const plain=v=>String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+   const said=plain(text).replace(/[^a-z0-9]/g,''),parts=plain(String(mail).split('@')[0]).split(/[._-]+/).filter(Boolean);
+   let at=0;
+   const grounded_mail=!!parts.length && parts.every(part=>{const found=said.indexOf(part,at);if(found<0){return false;}else{at=found+part.length;return true;}});
+   if(mail && grounded_mail)return {acct_number:'',cell_number:'',email:String(mail)};
    return null;
 }
 
@@ -190,7 +196,7 @@ const contact=worker('get-cell-or-email','GetCellOrEmail','Identify a supplied c
       // A reply with letters and no identifier goes to the reply ranker with the question's own options (owner 2026-11-18): the
       // identifiers above are read lexically anywhere in the reply; the ranker only picks one of these, never an identifier.
       set('identity_contact_rank_asked','contact_rank_asked',"language === 'es' ? contact_question_es : contact_question"),
-      set('identity_contact_rank_offers','contact_rank_offers',"[{key:'gives_contact',label:'gives a phone number, email or account number for the account',parameters:[{name:'phone',type:'string',description:'The phone number the caller gave, as said; empty if none.'},{name:'email',type:'string',description:'The email address the caller gave, as said; empty if none.'}].concat(contact_options.account_pattern ? [{name:'account_number',type:'string',description:'The account number the caller gave, as said; empty if none.'}] : [])},{key:'no_identifier',label:'does not know or does not have the phone number, email or account number on the account'},{key:'other_contact',label:'has or wants to give a different phone number or email'},{key:'__agent',label:'speak with a person (a live agent)'},{key:'exit',label:'does not want to continue and stops here'}].concat(callerTextNumber(cargo) ? [{key:'text',label:'continue by text message'}] : [])"),
+      set('identity_contact_rank_offers','contact_rank_offers',"[{key:'gives_contact',label:'gives a phone number, email or account number for the account',parameters:[{name:'phone',type:'string',description:'The phone number the caller gave, as said; empty if none.'},{name:'email',type:'string',description:cargo.voice ? 'The email address the caller gave, written as an email address; empty if none. The reply is a speech transcript from a phone line, and an email is the hardest thing to say over one: everything said before at or arroba is the name part, even words that sound like a name, joined with no spaces or accents; join the spelled letters and the spoken pieces into one address (at or arroba is @, dot or punto is a period, underscore or guion bajo is _, dash or guion is -), write a spoken provider as its domain (gmail, g mail or GM is gmail.com, hotmail or hot mail is hotmail.com, yahoo is yahoo.com), when the caller corrects themselves keep only the corrected address, and never add a letter or digit the caller did not say.' : 'The email address the caller gave, as said; empty if none.'}].concat(contact_options.account_pattern ? [{name:'account_number',type:'string',description:'The account number the caller gave, as said; empty if none.'}] : [])},{key:'no_identifier',label:'does not know or does not have the phone number, email or account number on the account'},{key:'other_contact',label:'has or wants to give a different phone number or email'},{key:'__agent',label:'speak with a person (a live agent)'},{key:'exit',label:'does not want to continue and stops here'}].concat(callerTextNumber(cargo) ? [{key:'text',label:'continue by text message'}] : [])"),
       set('identity_contact_rank_clear','contact_rank_reply','null'),
       cases('identity_contact_route',{
          "condition: contact_kind === 'agent'":call('identity_contact_agent','live-agent-requested',undefined,'reboot'),
