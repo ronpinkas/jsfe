@@ -1739,7 +1739,7 @@
         "id": "identity_contact_email",
         "type": "SET",
         "variable": "contact_mail",
-        "value": "readEmail(contact_text)"
+        "value": "readEmail(contact_text,{written:!cargo.voice})"
       },
       {
         "id": "identity_contact_classify",

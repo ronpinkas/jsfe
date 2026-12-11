@@ -57,13 +57,13 @@ await test('ranked exit, person and new request leave the question',async()=>{
  t=fixture();await t.start('lookup');await t.say('Talk to someone please');assert.ok(!flows(t.s).includes('GetCellOrEmail'));
  t=fixture();await t.start('lookup');await t.say('Check my order status');assert.ok(!flows(t.s).includes('GetCellOrEmail'));
 });
-await test('an email with no ending is read, and one that cannot be read is asked as an email, never an invalid phone (prod 2026-11-17)',async()=>{
- let t=fixture();await t.start('lookup');
+await test('an email with no ending is read, and one that cannot be read is asked as an email, never an invalid phone (prod 2026-11-17; spoken forms are read on a call only, owner 2026-12-11)',async()=>{
+ let t=fixture({voice:true});await t.start('lookup');
  assert.equal(await t.say('Juana Perez 12 34 at gmail.'),'FOUND juanaperez1234@gmail.com');
- t=fixture();await t.start('lookup');
+ t=fixture({voice:true});await t.start('lookup');
  // a known provider without its ending asks only the ending, and the ending alone completes it (owner 2026-11-18)
  const r=await t.say('J d o e 7 7 at Yahoo');assert.equal(r,'What comes after yahoo? For example, dot com.');assert.equal(await t.say('dot com'),'FOUND jdoe77@yahoo.com');
- t=fixture({},'es');await t.start('lookup');
+ t=fixture({voice:true},'es');await t.start('lookup');
  assert.match(await t.say('Lucia Gómez número 5 arroba punto com.'),/^Lo siento, no entendí el correo electrónico completo/);
 });
 await test('a new contact question starts a new count',async()=>{

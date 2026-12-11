@@ -36,12 +36,20 @@ export function readEmail(text, options = {}) {
 }
 
 /** readEmail's reading of the whole answer, before any phone claims its part. */
-function rawEmail(text, { literal = false } = {}) {
+function rawEmail(text, { literal = false, written = false } = {}) {
    // Contextual prose must not become part of an already complete, visible address. This
    // explicit mode preserves the default spoken/spelled-name grammar for existing callers.
-   if (literal) {
-      const addresses = [...String(text ?? '').matchAll(/(?<![a-z0-9._%+@-])([a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,})(?![a-z0-9_@-])/gi)].map(match=>match[1].toLowerCase());
+   // `written` (a typed answer, owner 2026-12-11): only a complete visible address is an email; pieces are never joined
+   // into one, since joining is for speech (prod 2026-12-10 WhatsApp: a phone typed before the address was joined into it).
+   if (literal || written) {
+      const found = [...String(text ?? '').matchAll(/(?<![a-z0-9._%+@-])([a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,})(?![a-z0-9_@-])/gi)];
+      // Typed, a name of digits alone right after a word is the end of a name typed with a space ("Jhonatan Rios 87@yohoo.com",
+      // prod 2026-12-09): no address is read, so it is asked again rather than guessed.
+      if (written && found.some(match=>/^\d+@/.test(match[1]) && /[a-z]\s+$/i.test(String(text).slice(0, match.index)))) return '';
+      // a misspelled provider is corrected as when spoken ("gamil.com", prod 2026-12-10)
+      const addresses = found.map(match=>{const [name, domain] = match[1].toLowerCase().split('@'); return name + '@' + providerDomain(domain.replace(/^(?:gmai|gmial|gamil|gmaill)(?=\.)/, 'gmail'));});
       if (addresses.length) return new Set(addresses).size === 1 ? addresses[0] : '';
+      if (written) return '';
    }
    let spoken = String(text ?? '')
       // how speech engines write the commonest providers and endings (prod 2026-11-10..17): "g mail", "Gmaildot",
@@ -235,8 +243,13 @@ export function readPhone(text) {
  */
 export function readInternationalPhone(text) {
    const t = String(text ?? '');
-   const prefixed = /(^|[\s(])(\+|00|plus\b|m[aá]s\b)\s*\d/i.test(t);
-   let d = t.replace(/[^0-9]/g, '');
+   // The answer's numbers as written: digits joined only by phone punctuation (spaces, - . / and parentheses), never
+   // across words, "..." or "?", and never digits inside a word or an address (owner 2026-12-11; prod 2026-12-10: a US
+   // phone typed beside an email and "486... I mean, 480? 4163111" were each joined into one 13-digit "foreign" number).
+   const runs = [...t.matchAll(/(?<![a-z0-9@._%+-])(?:(\+|\b00|\bplus\b|\bm[aá]s\b)\s*)?\(?\d(?:[\s.\/()-]{0,2}\d)*(?![a-z0-9@])/gi)];
+   if (runs.length !== 1) return '';
+   const prefixed = !!runs[0][1];
+   let d = runs[0][0].replace(/[^0-9]/g, '');
    if (prefixed && d.startsWith('00')) {
       d = d.slice(2);
    } else {

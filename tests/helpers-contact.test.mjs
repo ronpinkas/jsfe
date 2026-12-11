@@ -123,4 +123,15 @@ eq(readPhone('213-555-0147  jperez@ymail.com'), '2135550147', 'and is read');
 eq(readEmail('2135550148 \n\nJuanperez10@gmail.com'), 'juanperez10@gmail.com', 'on its own line, the same');
 eq(readPhone('ana30594@gmail.com\n213 555 0149'), '2135550149', 'a phone after the email is read');
 eq(readEmail('Con 8 lopez 6 5 4 arroba Gmail punto com.'), '8lopez654@gmail.com', 'a number that is no phone stays in the email');
+// A number is digits joined only by phone punctuation; never a digit total across words or an address (owner 2026-12-11).
+eq(readInternationalPhone('(657)705- 5530 lanuzamaria733@gmail.com'), '', 'prod 12-10 WhatsApp: a US phone beside an email is no foreign number');
+eq(readInternationalPhone('486... I mean, 480? 4163111.'), '', 'prod 12-10 CA7180087: a self-corrected number is no foreign number');
+eq(readInternationalPhone('+52 (55) 1234-5678'), '525512345678', 'phone punctuation joins one number');
+eq(readInternationalPhone('mi número es 52 55 1234 5678'), '525512345678', 'said without a prefix, in a sentence');
+eq(readInternationalPhone('my account 56167149 and 52 55 1234 5678'), '', 'two numbers: not one foreign number');
+// Typed answers (written): only a complete visible address is an email; nothing is joined (owner 2026-12-11).
+eq(readEmail('(657)705- 5530 lanuzamaria733@gmail.com', { written: true }), 'lanuzamaria733@gmail.com', 'prod 12-10 WhatsApp: the typed address');
+eq(readEmail('juan at gmail dot com', { written: true }), '', 'typed words are not joined into an address');
+eq(readEmail('Maria jose@example.com', { written: true }), 'jose@example.com', 'typed: the visible address as written');
+eq(readEmail('Maria jose@example.com'), 'mariajose@example.com', 'spoken (the default): pieces are still joined');
 console.log(`contact: ${checks} checks passed`);
