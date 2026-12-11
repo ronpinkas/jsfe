@@ -2,7 +2,7 @@
 import {defineWorker,defineForm} from './contracts.js';
 import {OTP_EXPIRY_MS} from '../helpers/otp-check.js';
 // maskEmail is a standard function: these functions run as flow expressions too, where it is in scope by name.
-import {maskEmail,emailAttempt} from '../helpers/contact.js';
+import {maskEmail,emailAttempt,emailSaid} from '../helpers/contact.js';
 // findNumbers/assignNumbers are standard functions too: otpDigits runs as a flow expression, where they are in scope by name.
 import {findNumbers,assignNumbers} from '../helpers/numbers.js';
 // an answer that tries to give an email is never a phone number (prod 2026-11-17); inlined, so it needs no host function
@@ -124,6 +124,17 @@ export function contactError(kind,options,es=false) {
    return es?'Lo siento, necesito el teléfono o correo electrónico asociado con '+onFile(options,true)+(account?', o '+account:'')+' para continuar.':'Sorry, I do need the phone or email associated with '+onFile(options,false)+(account?', or '+account:'')+' to proceed.';
 }
 
+/** The contact was not on file (owner 2026-12-11): an email is read back in full, so a caller can hear what was looked up
+ * (on a call letter by letter, with at / dot / underscore / dash spoken). */
+export function contactNotFound(tried,kind,address,voice,es=false) {
+   const both=(tried || []).length > 1,mail=String(address || '');
+   // emailSaid is a standard function: this runs as a flow expression, where it is in scope by name
+   const said=emailSaid(mail,voice,es);
+   if(both)return mail?(es?'No encontré una cuenta con ese número de teléfono ni con el correo '+said+'.':'I could not find an account with that phone number or with the email '+said+'.'):(es?'No encontré una cuenta con ese número de teléfono ni con ese correo.':'I could not find an account with that phone number or that email.');
+   if(kind === 'email')return mail?(es?'No encontré una cuenta con el correo '+said+'.':'I could not find an account with the email '+said+'.'):(es?'No encontré una cuenta con ese correo.':'I could not find an account with that email.');
+   return es?'No encontré una cuenta con ese número de teléfono.':'I could not find an account with that phone number.';
+}
+
 /** The other phones and emails one answer holds (owner 2026-11-27): a contact card with several boxes filled, or "email and
  * phone" typed together. Only one is looked up first (account, then phone, then email); when it is not on file these are tried
  * in turn (phone, then email), each at most once, before the caller hears that none was found. */
@@ -134,7 +145,7 @@ export function contactAlternatives(answer,kind,phone,mail) {
       if(!out.some(a=>a.kind===k && a.key===key))out.push({kind:k,value:k==='phone'?key:v,key});};
    const phoneOf=v=>{const d=String(v || '').replace(/\D/g,'');return readPhone(String(v || '')) || (validatePhone(d)?d:'');};
    add('phone',phoneOf(values.phone));add('phone',readPhone(text));
-   add('email',values.email_address?readEmail(String(values.email_address)):'');add('email',readEmail(text));
+   add('email',values.email_address?readEmail(String(values.email_address)):'');add('email',readEmail(text,{written:true}));
    return out;
 }
 
@@ -147,14 +158,10 @@ export function contactGiven(reply,spoken,text,options) {
    if(account && new RegExp(options.account_pattern).test(account))return {acct_number:account,cell_number:'',email:''};
    const phone=grounded(args.phone);
    if(phone && validatePhone(phone))return {acct_number:'',cell_number:phone.slice(-10),email:''};
-   const mail=args.email?readEmail(String(args.email)):'';
-   // the address name is grounded when each of its parts (between . _ -) is in the caller's words, in that order: a spoken
-   // "john dot doe" holds john and doe, never "john.doe" (owner 2026-12-11: a spoken email is written by the ranker)
-   const plain=v=>String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-   const said=plain(text).replace(/[^a-z0-9]/g,''),parts=plain(String(mail).split('@')[0]).split(/[._-]+/).filter(Boolean);
-   let at=0;
-   const grounded_mail=!!parts.length && parts.every(part=>{const found=said.indexOf(part,at);if(found<0){return false;}else{at=found+part.length;return true;}});
-   if(mail && grounded_mail)return {acct_number:'',cell_number:'',email:String(mail)};
+   // the email the ranker wrote from the caller's words is used as written when it is a whole address (owner 2026-12-11: a
+   // spoken email is the ranker's to write; the lookup confirms it, and a miss reads the address back in full)
+   const mail=args.email?readEmail(String(args.email),{written:true}):'';
+   if(mail)return {acct_number:'',cell_number:'',email:String(mail)};
    return null;
 }
 
@@ -189,8 +196,8 @@ const contact=worker('get-cell-or-email','GetCellOrEmail','Identify a supplied c
       when('identity_contact_split_continue','!!cargo.gcePartial',contactReplay('identity_contact_next_piece',{gce_partial:true,gce_rejected:'{{gce_rejected}}'})),
       when('identity_contact_split_overshoot',"contact_partial && contact_digits.length > (contact_options.account_shape || []).reduce(function(max,s){return Math.max(max,Math.max.apply(null,s.lengths || [0]));},0)",call('identity_contact_restart_split','contact-split-failed',{contact_options:'{{contact_options}}'},'replace')),
       set('identity_contact_identifier','contact_id',"contact_options.account_pattern ? readIdentifier(contact_text,contact_options.account_pattern) : null"),
-      set('identity_contact_phone','contact_phone',"readPhone(contact_text) || (validatePhone(contact_digits) ? contact_digits : '')"),set('identity_contact_email','contact_mail','readEmail(contact_text,{written:!cargo.voice})'),
-      set('identity_contact_classify','contact_kind',"contact_id && contact_id.kind === 'account' ? 'account' : contact_phone ? 'phone' : contact_mail ? 'email' : contact_options.account_pattern && !contact_digits && matchesChoice(contact_text,contact_names_account) ? 'names_account' : readInternationalPhone(contact_text) ? 'international' : isAgentRequest(contact_text) ? 'agent' : isExitRequest(contact_text) ? 'exit' : "+emailTry+" ? 'invalid_email' : contact_allowed && /^(?:no|nope|nah)\\b/i.test(contact_text.trim()) && !/[0-9@]/.test(contact_text) ? 'decline' : contact_allowed && cargo.serviceAnswer && cargo.serviceAnswer.values.caller_decision === 'yes' ? 'caller' : contact_digits ? (isReaderFiller(contact_text,contact_number_words) ? (contact_options.account_pattern && (contact_options.account_shape || []).length && /\\b(?:account|cuenta)\\b/i.test(contact_text) ? 'invalid_account' : 'invalid_number') : 'unmapped') : /[a-záéíóúñü]/i.test(contact_text) ? 'unmapped' : 'invalid'"),
+      set('identity_contact_phone','contact_phone',"readPhone(contact_text) || (validatePhone(contact_digits) ? contact_digits : '')"),set('identity_contact_email','contact_mail','readEmail(contact_text,{written:true})'),
+      set('identity_contact_classify','contact_kind',"contact_id && contact_id.kind === 'account' ? 'account' : contact_phone ? 'phone' : contact_mail ? 'email' : contact_options.account_pattern && !contact_digits && matchesChoice(contact_text,contact_names_account) ? 'names_account' : readInternationalPhone(contact_text) ? 'international' : isAgentRequest(contact_text) ? 'agent' : isExitRequest(contact_text) ? 'exit' : "+emailTry+" ? (cargo.voice ? 'unmapped' : 'invalid_email') : contact_allowed && /^(?:no|nope|nah)\\b/i.test(contact_text.trim()) && !/[0-9@]/.test(contact_text) ? 'decline' : contact_allowed && cargo.serviceAnswer && cargo.serviceAnswer.values.caller_decision === 'yes' ? 'caller' : contact_digits ? (isReaderFiller(contact_text,contact_number_words) ? (contact_options.account_pattern && (contact_options.account_shape || []).length && /\\b(?:account|cuenta)\\b/i.test(contact_text) ? 'invalid_account' : 'invalid_number') : 'unmapped') : /[a-záéíóúñü]/i.test(contact_text) ? 'unmapped' : 'invalid'"),
       set('identity_contact_named','contact_named_options',"Object.assign({},contact_options,{fromMenu:false,intro:'Sure, your account number.',intro_es:'Claro, su número de cuenta.'})"),
       set('identity_contact_error','contact_error',expression(contactError,'contact_kind','contact_options')),set('identity_contact_error_es','contact_error_es',expression(contactError,'contact_kind','contact_options','true')),
       // A reply with letters and no identifier goes to the reply ranker with the question's own options (owner 2026-11-18): the
@@ -218,7 +225,7 @@ const contact=worker('get-cell-or-email','GetCellOrEmail','Identify a supplied c
       effect('identity_contact_rank_mark','(contact_rank_options ? cargo.gceRanked=true : true,true)'),
       set('identity_contact_rank_line','contact_error','contact_rank_options ? contact_rank_options.intro : contact_error'),set('identity_contact_rank_line_es','contact_error_es','contact_rank_options ? contact_rank_options.intro_es : contact_error_es'),
       set('identity_contact_given','contact_given',"contact_rank_kind === 'gives_contact' ? "+expression(contactGiven,'contact_rank_reply',`(${serviceDigits.toString()})(contact_text)`,'contact_text','contact_options')+" : null"),
-      set('identity_contact_given_line','contact_error',"contact_rank_kind === 'gives_contact' && !contact_given ? "+expression(contactError,"'invalid_number'",'contact_options')+" : contact_error"),set('identity_contact_given_line_es','contact_error_es',"contact_rank_kind === 'gives_contact' && !contact_given ? "+expression(contactError,"'invalid_number'",'contact_options','true')+" : contact_error_es"),
+      set('identity_contact_given_line','contact_error',"contact_rank_kind === 'gives_contact' && !contact_given ? (contact_rank_reply.arguments && contact_rank_reply.arguments.email ? "+expression(contactError,"'invalid_email'",'contact_options')+" : "+expression(contactError,"'invalid_number'",'contact_options')+") : contact_error"),set('identity_contact_given_line_es','contact_error_es',"contact_rank_kind === 'gives_contact' && !contact_given ? (contact_rank_reply.arguments && contact_rank_reply.arguments.email ? "+expression(contactError,"'invalid_email'",'contact_options','true')+" : "+expression(contactError,"'invalid_number'",'contact_options','true')+") : contact_error_es"),
       // A classified response is not authority to abandon identification: the question again, then the bounded recovery menu.
       cases('identity_contact_unmapped_retry',{
          // a valid identifier the ranker found in the caller's words is the answer; one that is not valid is a miss, with why
@@ -245,8 +252,8 @@ const contact=worker('get-cell-or-email','GetCellOrEmail','Identify a supplied c
       set('identity_contact_alt_cell','contact_alt_cell',"contact_next && contact_next.kind === 'phone' ? contact_next.value : ''"),set('identity_contact_alt_mail','contact_alt_mail',"contact_next && contact_next.kind === 'email' ? contact_next.value : ''"),
       when('identity_contact_alternative_uncounted','!!contact_next',effect('identity_contact_alternative_uncount','(cargo.gceRejects=Math.max(0,Number(cargo.gceRejects || 0)-1),true)')),
       when('identity_contact_alternative','!!contact_next',contactReplay('identity_contact_try_alternative',{cell_number:'{{contact_alt_cell}}',email:'{{contact_alt_mail}}',gce_alternative:true,gce_rejected:true})),
-      set('identity_contact_rejected_message','contact_error',"(cargo.gceTried || []).length > 1 ? 'I could not find an account with that phone number or that email.' : cargo.contactKind === 'email' ? 'I could not find an account with that email.' : 'I could not find an account with that phone number.'"),
-      set('identity_contact_rejected_message_es','contact_error_es',"(cargo.gceTried || []).length > 1 ? 'No encontré una cuenta con ese número de teléfono ni con ese correo.' : cargo.contactKind === 'email' ? 'No encontré una cuenta con ese correo.' : 'No encontré una cuenta con ese número de teléfono.'"),
+      set('identity_contact_rejected_message','contact_error',expression(contactNotFound,'cargo.gceTried','cargo.contactKind','email','cargo.voice')),
+      set('identity_contact_rejected_message_es','contact_error_es',expression(contactNotFound,'cargo.gceTried','cargo.contactKind','email','cargo.voice','true')),
       when('identity_contact_reject','cargo.contactCheck === "none"',call('identity_contact_rejection','contact-not-on-file',{contact_options:'{{contact_options}}',error_message:'{{contact_error}}',error_message_es:'{{contact_error_es}}'},'replace'))]});
 const misread=worker('contact-misread','ContactMisread','Ask the contact question again after an answer that is no contact, then offer the common retry menu at the third miss in a row.',{parameters:[param('contact_options','Current contact service options','object'),param('error_message','Why the answer was not used'),param('error_message_es','Spanish: why the answer was not used')],steps:[effect('contact_miss_count','(cargo.gceMisses=Number(cargo.gceMisses || 0)+1,true)'),set('contact_missed_options','contact_options',"Object.assign({},contact_options,{fromMenu:false,intro:error_message,intro_es:error_message_es})"),when('contact_missed_again','cargo.gceMisses <= 2',contactReplay('contact_missed_collect',{gce_missed:true})),effect('contact_misses_done','(cargo.gceMisses=0,true)'),set('contact_missed_error','contact_error','error_message'),set('contact_missed_error_es','contact_error_es','error_message_es'),contactMenu('contact_missed_menu')]});
 const declined=worker('contact-caller-declined','ContactCallerDeclined','Repeat contact collection without offering caller ID.',{parameters:[param('contact_options','Current contact service options','object')],steps:[set('contact_declined_options','contact_options',"Object.assign({},contact_options,{caller_on_file:'no',intro:'',intro_es:''})"),contactReplay('contact_declined_repeat')]});

@@ -19,8 +19,10 @@ const boom={id:'boom',name:'Boom',version:'1',primary:true,description:'A step t
 // the stand-in ranker answers from this table, never from understanding (what the real model picks is measured live)
 const RANKED={"Don't know it.":'choice:no_identifier','No lo sé.':'choice:no_identifier','I have different phone number, different email.':'choice:other_contact',"I'd rather stop here":'choice:exit','Talk to someone please':'choice:__agent','Check my order status':'new_request'};
 const rankedSeen=[];
+// the stand-in extraction (task extract_parameters) for spoken emails the ranker writes on a call (owner 2026-12-11)
+const EXTRACTED={'Juana Perez 12 34 at gmail.':{email:'juanaperez1234@gmail.com',phone:''},'Lucia Gómez número 5 arroba punto com.':{email:'luciagomez5@.com',phone:''}};
 function fixture(cargo={},language='en'){
- const engine=new WorkflowEngine(quiet,async(s,u,schema,r)=>r && r.task==='rank_reply'?(rankedSeen.push(r),JSON.stringify({option:RANKED[r.input] || 'answers'})):'{"flowName":"None"}',[...FLOWS,lookup,relookup,verify,support,outer,boom,outerReq,boomReq],[],STANDARD_FUNCTIONS,{},false,language);engine.disableCommands();
+ const engine=new WorkflowEngine(quiet,async(s,u,schema,r)=>r && r.task==='rank_reply'?(rankedSeen.push(r),JSON.stringify({option:RANKED[r.input] || (EXTRACTED[r.input]?'choice:gives_contact':'answers')})):r && r.task==='extract_parameters' && EXTRACTED[r.input]?JSON.stringify({parameters:EXTRACTED[r.input]}):'{"flowName":"None"}',[...FLOWS,lookup,relookup,verify,support,outer,boom,outerReq,boomReq],[],STANDARD_FUNCTIONS,{},false,language);engine.disableCommands();
  let s=engine.initSession('u','misses',language);Object.assign(s.cargo,{voice:false,verb:'type',verb_es:'escriba'},cargo);
  return {get s(){return s;},async start(flow){s=await engine.updateActivity({role:'user',content:'go',start:{flow,arguments:{}}},JSON.parse(JSON.stringify(s)));return String(s.response||'');},
   attempted:null,async say(content){const next=JSON.parse(JSON.stringify(s));this.attempted=next;s=await engine.updateActivity({role:'user',content},next);return s.response;}};
@@ -57,7 +59,7 @@ await test('ranked exit, person and new request leave the question',async()=>{
  t=fixture();await t.start('lookup');await t.say('Talk to someone please');assert.ok(!flows(t.s).includes('GetCellOrEmail'));
  t=fixture();await t.start('lookup');await t.say('Check my order status');assert.ok(!flows(t.s).includes('GetCellOrEmail'));
 });
-await test('an email with no ending is read, and one that cannot be read is asked as an email, never an invalid phone (prod 2026-11-17; spoken forms are read on a call only, owner 2026-12-11)',async()=>{
+await test('a spoken email is written by the reply ranker on a call, one it cannot make whole is asked as an email, never an invalid phone (prod 2026-11-17; owner 2026-12-11)',async()=>{
  let t=fixture({voice:true});await t.start('lookup');
  assert.equal(await t.say('Juana Perez 12 34 at gmail.'),'FOUND juanaperez1234@gmail.com');
  t=fixture({voice:true});await t.start('lookup');

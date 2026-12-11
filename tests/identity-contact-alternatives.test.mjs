@@ -32,10 +32,10 @@ await test('the first found wins: the phone is on file, the email is never looke
 });
 await test('neither on file: one rejection, naming both, and the question again',async()=>{
  const t=fixture([]);await t.start();
- assert.match(await t.say('ana@example.com 8185551234'),/^I could not find an account with that phone number or that email\..*phone or email/);
+ assert.match(await t.say('ana@example.com 8185551234'),/^I could not find an account with that phone number or with the email ana@example\.com\..*phone or email/);
  assert.deepEqual(t.s.cargo.validated,['8185551234','ana@example.com']);assert.equal(t.s.cargo.gceRejects,1);
  const es=fixture([],'es');await es.start();
- assert.match(await es.say('ana@example.com 8185551234'),/^No encontré una cuenta con ese número de teléfono ni con ese correo\./);
+ assert.match(await es.say('ana@example.com 8185551234'),/^No encontré una cuenta con ese número de teléfono ni con el correo ana@example\.com\./);
 });
 await test('the caller\'s own number, given and not on file, is "that phone number" on every channel (owner 2026-11-28; Guru Ops 11-27)',async()=>{
  for(const [voice,language,want] of [[false,'en',/^I could not find an account with that phone number\./],[false,'es',/^No encontré una cuenta con ese número de teléfono\./],[true,'en',/^I could not find an account with that phone number\./],[true,'es',/^No encontré una cuenta con ese número de teléfono\./]]){
@@ -51,7 +51,7 @@ await test('a contact already found not on file is not looked up again: the emai
 });
 await test('one contact alone is unchanged',async()=>{
  const t=fixture([]);await t.start();
- assert.match(await t.say('ana@example.com'),/^I could not find an account with that email\./);
+ assert.match(await t.say('ana@example.com'),/^I could not find an account with the email ana@example\.com\./);
  assert.deepEqual(t.s.cargo.validated,['ana@example.com']);
 });
 await test('a contact card with phone and email: the phone is not on file, the email is (web 11-27)',async()=>{
