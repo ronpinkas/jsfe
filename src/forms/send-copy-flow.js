@@ -49,20 +49,21 @@ const sendCopy = defineWorker({
    contract: { role: 'router', summary: 'Sends a reply, registered document, the whole conversation or a link to continue it on the web, as the caller picks, by text or email, through the system send workers or the document\'s sender flow' },
    id: 'send-copy',
    name: 'SendCopy',
-   version: '1.4.0',
+   version: '1.5.0',
    primary: true,
    prompt: 'Send a copy',
    prompt_es: 'Enviar una copia',
    description: "Asks to be sent something by text or email, whatever it is ('email me that', 'text me the case number', 'send me the receipt', 'can I have that emailed to me', 'send me a copy of this chat', 'mándame eso por mensaje', 'me lo puede mandar por correo'), or asks to continue this conversation on the web or another device ('can I continue this on my computer?', 'send me a link to continue on the web', '¿puedo seguir esto en mi computadora?'). Not: continuing the conversation by text (SwitchToText).",
    parameters: [
-      { name: 'item', type: 'string', enum_from: 'sendables', description: "What the user asks to have sent: the reply or document they name or point to. 'That', 'it', 'this', 'eso' or 'lo que me dijo' is the latest reply; the whole chat, conversation or transcript ('toda la conversación') is the whole conversation; continuing on the web, a computer or another device is the link to continue on the web." },
+      { name: 'item', type: 'string', enum_from: 'sendables', description: "What the user asks to have sent: the reply or document they name or point to. 'That', 'it', 'this', 'eso' or 'lo que me dijo' is the latest reply; the whole chat, conversation or transcript ('toda la conversación') is the whole conversation; continuing on the web, a computer or another device is the link to continue on the web. A named document that is none of these values is no value." },
       { name: 'medium', type: 'string', enum: ['text', 'email'], description: "How the user asks to have it sent: text for a text message or SMS ('mensaje', 'texto'), email for an email ('correo')." },
       { name: 'destination', type: 'string', description: 'The phone number or email address the user gave to send it to, as given.' },
+      { name: 'unavailable', type: 'boolean', description: "true when what the user asks for, also when they only name it ('receipt of purchase', 'mi contrato'), is none of item's values: a document this conversation did not produce. false when they point to something said ('that', 'it') or it is one of item's values." },
       { name: 'no_closing', type: 'boolean', internal: true, description: 'Internal: true when the calling flow continues the conversation itself, so no closing question is asked.' },
       { name: 'other_destination', type: 'boolean', description: "true when the user asks to send it to a different, new or other phone number or email than their own, without saying what it is ('another number', 'a different email', 'otro número', 'a mi otro correo'); false when they give the number or email, or name none." },
    ],
    variables: vars({
-      noop: false, sc_items: [], sc_key: '', sc_item: null, sc_last: null, sc_last_head: '', sc_offer_q: '', sc_offer_q_es: '', sc_doc_list: '', sc_email: '', sc_phone: '',
+      noop: false, sc_items: [], sc_offered: '', sc_what: '', sc_what_es: '', sc_key: '', sc_item: null, sc_last: null, sc_last_head: '', sc_offer_q: '', sc_offer_q_es: '', sc_doc_list: '', sc_email: '', sc_phone: '',
       sc_medium: '', sc_medium_q: '', sc_medium_q_es: '', sc_given: '', sc_other: false, sc_too_long: false, sc_media: [], sc_forced: '', sc_to: '', sc_subject: '', sc_content: '', sc_sent: false, sc_link: '', sc_on_file: '', sc_account_email: false, sc_email_q: '', sc_email_q_es: '', sc_read_back: false, sc_ask: false, sc_warning: '', sc_warning_es: '', sc_target: '', sc_confirm_q: '', sc_confirm_q_es: '',
    }),
    steps: [
@@ -77,6 +78,12 @@ const sendCopy = defineWorker({
       set('sc_last', 'sc_last', "sc_items.filter(function (i) { return i.kind === 'reply'; }).pop() || null"),
       set('sc_last_head', 'sc_last_head', "sc_last ? (sc_last.content.length > 120 ? sc_last.content.slice(0, 120) + '…' : sc_last.content) : ''"),
       set('sc_doc_list', 'sc_doc_list', "sc_items.map(function (i) { return (language === 'es' && i.label_es) || i.label; }).join(language === 'es' ? '; ' : '; ')"),
+      // a named thing this conversation does not hold is never swapped for the latest reply (owner 2026-12-12; prod 12-11 "send me the
+      // receipt" of a past purchase was offered, and texted, the last answer): what can be sent is named, the registered documents
+      // and the whole conversation, and the turn goes back to the assistant
+      when('sc_offered', "!sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')", set('sc_offered_set', 'sc_offered', "(function (l) { return l.length > 1 ? l.slice(0, -1).join(', ') + (language === 'es' ? ' o ' : ' or ') + l[l.length - 1] : l.join(''); })(sc_items.filter(function (i) { return i.kind === 'document' || i.kind === 'conversation'; }).map(function (i) { var t = (language === 'es' && i.label_es) || i.label; return t.charAt(0).toLowerCase() + t.slice(1); }))")),
+      when('sc_unavailable', "!sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')", say('sc_unavailable_say', "I can't send that from here.{{sc_offered ? ' I can send you ' + sc_offered + '.' : ''}}" + ANYTHING_ELSE, 'No puedo enviarle eso desde aquí.{{sc_offered ? \' Puedo enviarle \' + sc_offered + \'.\' : \'\'}}' + ANYTHING_ELSE_ES)),
+      when('sc_unavailable_end', "!sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')", end('sc_unavailable_done', { outcome: 'unresolved', reason: 'not_sendable' })),
       when('sc_documents', '!sc_item && !sc_last', say('sc_documents_say', 'I can send you: {{sc_doc_list}}. Tell me which one, and whether by text or email.', 'Puedo enviarle: {{sc_doc_list}}. Dígame cuál, y si por mensaje de texto o por correo.')),
       when('sc_documents_end', '!sc_item && !sc_last', end('sc_documents_done')),
       // the question is built here: a FLOW call's parameters interpolate values, never expressions
@@ -222,8 +229,11 @@ const sendCopy = defineWorker({
       when('sc_send_text', "sc_medium === 'text'", call('sc_send_text_call', 'send-text', { message: '{{sc_content}}' })),
       when('sc_send_email', "sc_medium === 'email'", call('sc_send_email_call', 'send-email-message', { to: '{{sc_to}}', subject: '{{sc_subject}}', message: '{{sc_content}}', cc: '' })),
       set('sc_sent', 'sc_sent', "sc_medium === 'text' ? cargo.textSent === true : cargo.emailSent === true"),
-      when('sc_done_text', "sc_sent && sc_medium === 'text'", say('sc_done_text_say', 'Done. I texted it to the number ending in {{cargo.textTo4}}.' + ANYTHING_ELSE, 'Listo. Se lo envié por mensaje de texto al número que termina en {{cargo.textTo4}}.' + ANYTHING_ELSE_ES)),
-      when('sc_done_email', "sc_sent && sc_medium === 'email'", say('sc_done_email_say', 'Done. I emailed it to {{sc_to}}.' + ANYTHING_ELSE, 'Listo. Se lo envié por correo a {{sc_to}}.' + ANYTHING_ELSE_ES)),
+      // the confirmation names what went, unless it is an answer of the assistant's ("it")
+      set('sc_what', 'sc_what', "sc_item.kind === 'reply' ? 'it' : sc_item.label.charAt(0).toLowerCase() + sc_item.label.slice(1)"),
+      set('sc_what_es', 'sc_what_es', "sc_item.kind === 'reply' ? 'Se lo envié' : 'Le envié ' + ((sc_item.label_es || sc_item.label).charAt(0).toLowerCase() + (sc_item.label_es || sc_item.label).slice(1))"),
+      when('sc_done_text', "sc_sent && sc_medium === 'text'", say('sc_done_text_say', 'Done. I texted {{sc_what}} to the number ending in {{cargo.textTo4}}.' + ANYTHING_ELSE, 'Listo. {{sc_what_es}} por mensaje de texto al número que termina en {{cargo.textTo4}}.' + ANYTHING_ELSE_ES)),
+      when('sc_done_email', "sc_sent && sc_medium === 'email'", say('sc_done_email_say', 'Done. I emailed {{sc_what}} to {{sc_to}}.' + ANYTHING_ELSE, 'Listo. {{sc_what_es}} por correo a {{sc_to}}.' + ANYTHING_ELSE_ES)),
       when('sc_failed', '!sc_sent', say('sc_failed_say', "Sorry, I couldn't send it." + ANYTHING_ELSE, 'Lo siento, no pude enviarlo.' + ANYTHING_ELSE_ES)),
       when('sc_failed_end', '!sc_sent', end('sc_failed_done', { outcome: 'unresolved', reason: 'send_failed' })),
    ],

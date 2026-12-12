@@ -48,13 +48,13 @@ async function run(cargo, args, link = LINK) {
 await check('nothing named, on a call with a line that texts: the link is texted to the caller', async () => {
    const r = await run({voice: true, twilioNumber: '+12135551000', callerId: '+13105551234'}, {});
    assert.deepEqual(sent, [{medium: 'text', to: '3105551234', message: `Continue our conversation on the web: ${LINK}`}], JSON.stringify(sent));
-   assert.match(r, /^Done\. I texted it to the number ending in/);
+   assert.match(r, /^Done\. I texted a link to continue this conversation on the web to the number ending in/);
 });
 
 await check('nothing named, no line to text from: the link is emailed to the email on file', async () => {
    const r = await run({voice: true, otpVerified: true, otp_email: 'ana@example.com'}, {});
    assert.deepEqual(sent, [{medium: 'email', to: 'ana@example.com', message: `Continue our conversation on the web: ${LINK}`}], JSON.stringify(sent));
-   assert.match(r, /^Done\. I emailed it to ana@example\.com\./);
+   assert.match(r, /^Done\. I emailed a link to continue this conversation on the web to ana@example\.com\./);
 });
 
 async function engineFor(cargo, language = 'en') {

@@ -19611,7 +19611,7 @@
   },
   {
     "scope": "isolated",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "id": "send-copy",
     "name": "SendCopy",
     "primary": true,
@@ -19623,7 +19623,7 @@
         "name": "item",
         "type": "string",
         "enum_from": "sendables",
-        "description": "What the user asks to have sent: the reply or document they name or point to. 'That', 'it', 'this', 'eso' or 'lo que me dijo' is the latest reply; the whole chat, conversation or transcript ('toda la conversación') is the whole conversation; continuing on the web, a computer or another device is the link to continue on the web."
+        "description": "What the user asks to have sent: the reply or document they name or point to. 'That', 'it', 'this', 'eso' or 'lo que me dijo' is the latest reply; the whole chat, conversation or transcript ('toda la conversación') is the whole conversation; continuing on the web, a computer or another device is the link to continue on the web. A named document that is none of these values is no value."
       },
       {
         "name": "medium",
@@ -19638,6 +19638,11 @@
         "name": "destination",
         "type": "string",
         "description": "The phone number or email address the user gave to send it to, as given."
+      },
+      {
+        "name": "unavailable",
+        "type": "boolean",
+        "description": "true when what the user asks for, also when they only name it ('receipt of purchase', 'mi contrato'), is none of item's values: a document this conversation did not produce. false when they point to something said ('that', 'it') or it is one of item's values."
       },
       {
         "name": "no_closing",
@@ -19659,6 +19664,18 @@
       "sc_items": {
         "type": "array",
         "value": []
+      },
+      "sc_offered": {
+        "type": "string",
+        "value": ""
+      },
+      "sc_what": {
+        "type": "string",
+        "value": ""
+      },
+      "sc_what_es": {
+        "type": "string",
+        "value": ""
       },
       "sc_key": {
         "type": "string",
@@ -19884,6 +19901,60 @@
         "type": "SET",
         "variable": "sc_doc_list",
         "value": "sc_items.map(function (i) { return (language === 'es' && i.label_es) || i.label; }).join(language === 'es' ? '; ' : '; ')"
+      },
+      {
+        "id": "sc_offered",
+        "type": "CASE",
+        "branches": {
+          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
+            "id": "sc_offered_set",
+            "type": "SET",
+            "variable": "sc_offered",
+            "value": "(function (l) { return l.length > 1 ? l.slice(0, -1).join(', ') + (language === 'es' ? ' o ' : ' or ') + l[l.length - 1] : l.join(''); })(sc_items.filter(function (i) { return i.kind === 'document' || i.kind === 'conversation'; }).map(function (i) { var t = (language === 'es' && i.label_es) || i.label; return t.charAt(0).toLowerCase() + t.slice(1); }))"
+          },
+          "default": {
+            "id": "sc_offered_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sc_unavailable",
+        "type": "CASE",
+        "branches": {
+          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
+            "id": "sc_unavailable_say",
+            "type": "SAY",
+            "value": "I can't send that from here.{{sc_offered ? ' I can send you ' + sc_offered + '.' : ''}}{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "No puedo enviarle eso desde aquí.{{sc_offered ? ' Puedo enviarle ' + sc_offered + '.' : ''}}{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
+          },
+          "default": {
+            "id": "sc_unavailable_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sc_unavailable_end",
+        "type": "CASE",
+        "branches": {
+          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
+            "id": "sc_unavailable_done",
+            "type": "END",
+            "outcome": "unresolved",
+            "reason": "not_sendable"
+          },
+          "default": {
+            "id": "sc_unavailable_end_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
       },
       {
         "id": "sc_documents",
@@ -21256,14 +21327,26 @@
         "value": "sc_medium === 'text' ? cargo.textSent === true : cargo.emailSent === true"
       },
       {
+        "id": "sc_what",
+        "type": "SET",
+        "variable": "sc_what",
+        "value": "sc_item.kind === 'reply' ? 'it' : sc_item.label.charAt(0).toLowerCase() + sc_item.label.slice(1)"
+      },
+      {
+        "id": "sc_what_es",
+        "type": "SET",
+        "variable": "sc_what_es",
+        "value": "sc_item.kind === 'reply' ? 'Se lo envié' : 'Le envié ' + ((sc_item.label_es || sc_item.label).charAt(0).toLowerCase() + (sc_item.label_es || sc_item.label).slice(1))"
+      },
+      {
         "id": "sc_done_text",
         "type": "CASE",
         "branches": {
           "condition: sc_sent && sc_medium === 'text'": {
             "id": "sc_done_text_say",
             "type": "SAY",
-            "value": "Done. I texted it to the number ending in {{cargo.textTo4}}.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
-            "value_es": "Listo. Se lo envié por mensaje de texto al número que termina en {{cargo.textTo4}}.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
+            "value": "Done. I texted {{sc_what}} to the number ending in {{cargo.textTo4}}.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "Listo. {{sc_what_es}} por mensaje de texto al número que termina en {{cargo.textTo4}}.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
           },
           "default": {
             "id": "sc_done_text_skip",
@@ -21280,8 +21363,8 @@
           "condition: sc_sent && sc_medium === 'email'": {
             "id": "sc_done_email_say",
             "type": "SAY",
-            "value": "Done. I emailed it to {{sc_to}}.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
-            "value_es": "Listo. Se lo envié por correo a {{sc_to}}.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
+            "value": "Done. I emailed {{sc_what}} to {{sc_to}}.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
+            "value_es": "Listo. {{sc_what_es}} por correo a {{sc_to}}.{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' ¿Hay algo más en lo que le pueda ayudar?'}}"
           },
           "default": {
             "id": "sc_done_email_skip",
