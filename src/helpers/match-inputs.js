@@ -9,7 +9,7 @@
  * the flows. Part of jsfe/helpers; imports only siblings.
  */
 import { matchesChoice, answerCore } from './matches-choice.js';
-import { pickChoice, amountInAnswer, isAmountAnswer, isReaderFiller, ANSWER_WORDS, CONFIRM_WORDS } from './answer.js';
+import { pickChoice, amountInAnswer, isAmountAnswer, isReaderFiller, isAnswer, ANSWER_WORDS, CONFIRM_WORDS } from './answer.js';
 import { readEmail, readPhone, readInternationalPhone, readIdentifier, emailSpans } from './contact.js';
 import { readSpokenMoney } from './spoken-money.js';
 import {readMoneyAmount,isPartialMoneyAnswer} from './money.js';
@@ -467,6 +467,14 @@ export function matchInputs(answer, candidates, current, choiceKey) {
       // A semantic choice supplied by ask-choice (e.g. spoken keypad keys) is a reading, not an early return.
       if (!r && c === own && choiceKey && c.profile.kind === 'choice' && (c.profile.choices || []).some(x => x.key === choiceKey)) {
          r = { ...(r || {}), value: choiceKey, spans: r?.spans?.length ? r.spans : [[0, raw.length]] };
+      }
+      // A choice that takes a YES (choice.takes_yes, an offer worded as help): a whole-answer YES of the soft vocabulary
+      // picks it, only while its question is asked ("Sí" at "I can help with your payment, say PAY or LINK" is PAY).
+      const yesChoice = !r && c === own && !confirmation && c.profile.kind === 'choice' ? (c.profile.choices || []).find((x) => x.takes_yes === true) : undefined;
+      if (yesChoice && isAnswer(raw, 'yes')) {
+         r = { value: yesChoice.key, spans: [[0, raw.length]], evidence: ['takes_yes'] };
+      } else {
+         // no choice takes a YES here, or the answer is not a whole YES
       }
       if (r) {
          for (const option of r.alternatives || [r]) {
