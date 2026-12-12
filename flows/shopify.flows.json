@@ -1883,7 +1883,7 @@
         "id": "product_variant_choices",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.forms[form_instance].data={options:options,question:'Which shown option of this product should I check? '+options.map(function(v){return v.key+'. '+v.label;}).join('; '),question_es:'¿Qué opción mostrada de este producto desea consultar? '+options.map(function(v){return v.key+'. '+v.label;}).join('; ')},cargo.forms[form_instance].specs[0].profile.choices=options.length?options:[{key:'unavailable',words:['unavailable']}],true)"
+        "value": "(cargo.forms[form_instance].data={options:options,question:'Which shown option of this product should I check? '+options.map(function(v){return v.key+'. '+v.label;}).join('; '),question_es:'¿Qué opción mostrada de este producto desea consultar? '+options.map(function(v){return v.key+'. '+v.label;}).join('; ')},cargo.forms[form_instance].specs[0].profile.choices=options.length?options.concat([{key:'other_product',label:'names or describes a product that is not in this list (one from an earlier search, another product, or a different size, price or feature), or says they have no number for it',label_es:'nombra o describe un producto que no está en esta lista (uno de una búsqueda anterior, otro producto, o un tamaño, precio o característica diferente), o dice que no tiene un número para él',route:'new_request'}]):[{key:'unavailable',words:['unavailable']}],true)"
       },
       {
         "id": "product_variant_prefill",
@@ -2169,7 +2169,7 @@
         "id": "product_selection_limit",
         "type": "SET",
         "variable": "noop",
-        "value": "(function(){var s=cargo.forms[form].specs.find(function(s){return s.name==='selection';});var shown=cargo.shopifyShown;s.profile.choices=s.profile.choices.slice(0,shown.length).map(function(c,i){var p=shown[i];return Object.assign({},c,{label:language==='es'?p.label_es:p.label,label_es:p.label_es});});return true;})()"
+        "value": "(function(){var s=cargo.forms[form].specs.find(function(s){return s.name==='selection';});var shown=cargo.shopifyShown;s.profile.choices=s.profile.choices.slice(0,shown.length).map(function(c,i){var p=shown[i];return Object.assign({},c,{label:language==='es'?p.label_es:p.label,label_es:p.label_es});}).concat([{key:'other_product',label:'names or describes a product that is not in this list (one from an earlier search, another product, or a different size, price or feature), or says they have no number for it',label_es:'nombra o describe un producto que no está en esta lista (uno de una búsqueda anterior, otro producto, o un tamaño, precio o característica diferente), o dice que no tiene un número para él',route:'new_request'}]);return true;})()"
       }
     ]
   },

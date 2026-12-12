@@ -198,7 +198,7 @@ Profiles:
 
 | `profile.kind` | Options |
 | --- | --- |
-| `choice` | `choices:[{key,phrases,label?,label_es?,keys?,exact?,neutral?,negative?,current_only?,takes_yes?}]`; optional `accept_other` (with `other_needs_letter`: other text only with a letter, such as a city; with `other_needs_digit`: only with a digit, such as an account number, so a word that is no choice goes to the reply ranker), `numeric_values`, `narrative`, `whole_phrases`, `template_words`. |
+| `choice` | `choices:[{key,phrases,label?,label_es?,keys?,exact?,neutral?,negative?,current_only?,takes_yes?,route?}]`; optional `accept_other` (with `other_needs_letter`: other text only with a letter, such as a city; with `other_needs_digit`: only with a digit, such as an account number, so a word that is no choice goes to the reply ranker), `numeric_values`, `narrative`, `whole_phrases`, `template_words`. |
 | `digits` | `min`, `max`: one unambiguous digit run of that length. |
 | `identifier` | `pattern`: permitted account identifier shape. |
 | `pattern` | `regex`, optional `flags`, `group`; optional `accept_other` for the current field only, `whole_phrases`, `template_words`; `spoken_digits` (`true`, or `'house_number'` when a numbered street can follow) reads a number said in pieces as one number ("5 0 9 Lazy Lane", "apt 2 0 4"), required on any pattern that reads digits. The regex reads the answer without spaces and `. , ; : ! ¡` at its edges ("3 noches." reads as "3 noches"); `?`, `¿` and quotes stay: a question is not an answer, and a quoted command is not the caller's own. `raw_answer: true` reads the answer as given, for free text whose value is the caller's whole sentence. |
@@ -293,6 +293,8 @@ An unreadable answer with any words goes to the reply ranker, offered the questi
 `confirm_edit: true` on a `text` input of the form that holds a value: the read-back also offers the ranker ADD (the reply is appended to that text) and REPLACE (the reply takes its place, a leading "no," dropped); the form is then confirmed again.
 
 `whole_phrases: true` on a `choice`, or on a `pattern` that reads words: a word reading picks only when the whole reply is accounted for by its phrase, another input's argument (digits, an amount, a card), courtesy, connecting words and the input's `template_words` ("pay $50 with my Visa card"). Anything else goes to the reply ranker, offered the choices as above. Keypad keys and digit readings are arguments and read as before. Off by default. A flow's own word reader gets the same rule from `pickWholeChoice(answer, choices, templateWords)`: `pickChoice`'s pick, kept only when the rest of the answer is courtesy, connecting words, numbers or `templateWords`, else `''` (the reply ranker reads it).
+
+A choice marked `route: 'new_request'` is a way out the reply ranker can pick: its pick leaves the question as a new request (intent detection reads the reply), at the choice's cut rather than the ranker's generic `new_request` cut. Label it for the ranker with what it covers (the Shopify product question's `other_product`: a product not in the list on screen, or no number for it).
 
 A choice marked `takes_yes` is picked by a whole-answer YES of the soft vocabulary ("Sí", "Yes please", "Ok", "Sí, está bien"), only while its own question is asked: for an offer worded as help whose main action a YES accepts ("I can help with your payment. Say PAY or LINK": YES is PAY). A YES with other words is not a whole YES. One choice per question takes it; a question whose YES could mean either choice declares none.
 
