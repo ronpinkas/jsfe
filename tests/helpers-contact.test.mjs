@@ -132,6 +132,10 @@ eq(readInternationalPhone('my account 56167149 and 52 55 1234 5678'), '', 'two n
 // Typed answers (written): only a complete visible address is an email; nothing is joined (owner 2026-12-11).
 eq(readEmail('(657)705- 5530 lanuzamaria733@gmail.com', { written: true }), 'lanuzamaria733@gmail.com', 'prod 12-10 WhatsApp: the typed address');
 eq(readEmail('juan at gmail dot com', { written: true }), '', 'typed words are not joined into an address');
+// An accent is dropped, never read as the start of the address (prod 2026-12-11: "…Santamaría86@gmail.com" was read as "a86@gmail.com").
+eq(readEmail('AmilcarSantamaría86@gmail.com', { written: true }), 'amilcarsantamaria86@gmail.com', 'an accented name is the whole address');
+eq(readEmail('mi correo es josé.pérez@gmail.com', { written: true }), 'jose.perez@gmail.com', 'accents inside the name');
+eq(readEmail('Ángel22@hotmail.com', { literal: true }), 'angel22@hotmail.com', 'an accent on the first letter (literal mode too)');
 eq(readEmail('Maria jose@example.com', { written: true }), 'jose@example.com', 'typed: the visible address as written');
 eq(readEmail('Maria jose@example.com'), 'mariajose@example.com', 'spoken (the default): pieces are still joined');
 console.log(`contact: ${checks} checks passed`);

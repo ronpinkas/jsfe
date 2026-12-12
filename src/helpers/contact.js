@@ -42,10 +42,13 @@ function rawEmail(text, { literal = false, written = false } = {}) {
    // `written` (a typed answer, owner 2026-12-11): only a complete visible address is an email; pieces are never joined
    // into one, since joining is for speech (prod 2026-12-10 WhatsApp: a phone typed before the address was joined into it).
    if (literal || written) {
-      const found = [...String(text ?? '').matchAll(/(?<![a-z0-9._%+@-])([a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,})(?![a-z0-9_@-])/gi)];
+      // accents are dropped first, as from a spoken name (an address cannot carry them): read as a boundary, "josé.pérez@…"
+      // was cut to "rez@…" (prod 2026-12-11)
+      const plain = String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const found = [...plain.matchAll(/(?<![a-z0-9._%+@-])([a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,})(?![a-z0-9_@-])/gi)];
       // Typed, a name of digits alone right after a word is the end of a name typed with a space ("Jhonatan Rios 87@yohoo.com",
       // prod 2026-12-09): no address is read, so it is asked again rather than guessed.
-      if (written && found.some(match=>/^\d+@/.test(match[1]) && /[a-z]\s+$/i.test(String(text).slice(0, match.index)))) return '';
+      if (written && found.some(match=>/^\d+@/.test(match[1]) && /[a-z]\s+$/i.test(plain.slice(0, match.index)))) return '';
       // a misspelled provider is corrected as when spoken ("gamil.com", prod 2026-12-10)
       const addresses = found.map(match=>{const [name, domain] = match[1].toLowerCase().split('@'); return name + '@' + providerDomain(domain.replace(/^(?:gmai|gmial|gamil|gmaill)(?=\.)/, 'gmail'));});
       if (addresses.length) return new Set(addresses).size === 1 ? addresses[0] : '';
