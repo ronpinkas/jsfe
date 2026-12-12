@@ -350,11 +350,15 @@ export function formInitialReadings(state, supplied = {},cargo={}) {
       const grounded=extracted&&input.profile.kind==='amount'&&said.trim()&&typeof supplied[input.name]!=='object'?groundAmount(said,supplied[input.name]):undefined;
       if(grounded===null)continue;
       const value=grounded?grounded.text:supplied[input.name];
+      // Said with its money word ("$300", "300 dollars"): the caller stated this amount, so an option the request was only
+      // read as (Jev's "monthly" for "each month") never makes it a question (owner 2026-12-12, prod 12-11 ced4b3b0).
+      const spoken=grounded??(input.profile.kind==='amount'&&said.trim()&&typeof supplied[input.name]!=='object'?groundAmount(said,supplied[input.name]):null);
+      const stated=!!spoken&&/\$|\b(?:dollars?|d[oó]lar(?:es)?|bucks?)\b/i.test(spoken.text);
       const reading=typeof value==='object'?null:input.profile.kind==='choice'&&(input.profile.choices||[]).some(c=>c.key===String(value))
          ?{value:String(value)}:readInputProfile({...input.profile,marked:false},value,true);
       const valid=reading&&own(reading,'value')&&hasFormValue(reading.value);
       hits.push({...input,label:input.label||input.name,label_es:input.label_es||input.label||input.name,form:state.id,
-         value:valid?reading.value:value,...(reading?.refused===true?{refused:true}:{}),invalid:!valid,known:false,current:true,origin:'activation',raw:String(value),utterance:String(supplied.userInput||'')});
+         value:valid?reading.value:value,...(reading?.refused===true?{refused:true}:{}),invalid:!valid,known:false,current:true,origin:'activation',...(stated?{stated:true}:{}),raw:String(value),utterance:String(supplied.userInput||'')});
    }
    const projected=proposedFormValues(cargo,state.id,hits.filter(h=>!h.invalid));
    for(const group of state.specs||[]){
@@ -380,7 +384,13 @@ export function exclusiveFormReadings(cargo,hits=[]) {
       if(!group)continue;
       const members=new Set(group.any_of.map(i=>i.name));
       const ambiguous=hits.filter(h=>h.form===hit.form&&members.has(h.name));
-      if(new Set(ambiguous.map(h=>h.name)).size>1)return {ambiguous,hits:hits.filter(h=>!ambiguous.includes(h))};
+      if(new Set(ambiguous.map(h=>h.name)).size<2)continue;
+      // The request carried an amount said with its money word and options it was only read as: the amount is the answer
+      // (owner 2026-12-12). Two stated values, or a number said bare, are still asked.
+      const stated=ambiguous.filter(h=>h.stated===true);
+      if(stated.length===1&&ambiguous.every(h=>h.origin==='activation'&&(h===stated[0]||h.profile?.kind==='choice')))
+         return exclusiveFormReadings(cargo,hits.filter(h=>!ambiguous.includes(h)||h===stated[0]));
+      return {ambiguous,hits:hits.filter(h=>!ambiguous.includes(h))};
    }
    return {ambiguous:[],hits};
 }
