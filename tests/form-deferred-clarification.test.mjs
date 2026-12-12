@@ -61,6 +61,10 @@ await test('without a money word the conflict is still asked (owner 2026-11-17)'
  const t=fixture();await t.say('pay 300 each month',{amount:'300',option:'monthly',__extracted_arguments:['amount']});
  assert.match(await t.say('51'),/Do you mean your amount \(300\) or your payment option\?/);
 });
+await test('an option the request names in its own words is still asked beside a stated amount ("$50, full balance")',async()=>{
+ const t=fixture();await t.say('pay $50, full balance',{amount:'50',option:'full',__extracted_arguments:['amount']});
+ assert.match(await t.say('51'),/Do you mean your amount \(\$?50\) or your payment option\?/);
+});
 await test('a reply in words that restates a value goes to the reply ranker, never to a label word ("option")',async()=>{
  const t=fixture();await t.say('pay 1500 monthly',conflict);await t.say('51');
  rankPick=(input,options)=>options.find(o=>/r0$/.test(o));

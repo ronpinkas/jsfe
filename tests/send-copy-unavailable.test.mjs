@@ -51,6 +51,12 @@ await check('a picked item outranks unavailable: the receipt it holds is sent an
    assert.match(r, /^Done\. I emailed your payment receipt to ana@example\.com\./, r);
    assert.deepEqual(sent.map((x) => x.message), ['Paid $10.00']);
 });
+await check('a label opening with an acronym keeps its case in the confirmation', async () => {
+   const t = engineFor();
+   registerSendable(t.cargo, {key: 'pdf-1', label: 'PDF of your itinerary', content: 'Itinerary'});
+   await t.say('email me the PDF', {flow: 'SendCopy', arguments: {item: 'pdf-1', medium: 'email', destination: 'ana@example.com'}});
+   assert.match(await t.say('yes'), /^Done\. I emailed PDF of your itinerary to ana@example\.com\./);
+});
 await check('"email me that" still offers the latest answer, and its confirmation says "it"', async () => {
    sent.length = 0;
    const t = engineFor();

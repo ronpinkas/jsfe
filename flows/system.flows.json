@@ -19910,7 +19910,7 @@
             "id": "sc_offered_set",
             "type": "SET",
             "variable": "sc_offered",
-            "value": "(function (l) { return l.length > 1 ? l.slice(0, -1).join(', ') + (language === 'es' ? ' o ' : ' or ') + l[l.length - 1] : l.join(''); })(sc_items.filter(function (i) { return i.kind === 'document' || i.kind === 'conversation'; }).map(function (i) { var t = (language === 'es' && i.label_es) || i.label; return t.charAt(0).toLowerCase() + t.slice(1); }))"
+            "value": "(function (l) { return l.length > 1 ? l.slice(0, -1).join(', ') + (language === 'es' ? ' o ' : ' or ') + l[l.length - 1] : l.join(''); })(sc_items.filter(function (i) { return i.kind === 'document' || i.kind === 'conversation'; }).map(function (i) { var t = (language === 'es' && i.label_es) || i.label; return /^[A-Z0-9]{2,}\\b/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1); }))"
           },
           "default": {
             "id": "sc_offered_skip",
@@ -21330,13 +21330,13 @@
         "id": "sc_what",
         "type": "SET",
         "variable": "sc_what",
-        "value": "sc_item.kind === 'reply' ? 'it' : sc_item.label.charAt(0).toLowerCase() + sc_item.label.slice(1)"
+        "value": "sc_item.kind === 'reply' ? 'it' : (function (t) { return /^[A-Z0-9]{2,}\\b/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1); })(sc_item.label)"
       },
       {
         "id": "sc_what_es",
         "type": "SET",
         "variable": "sc_what_es",
-        "value": "sc_item.kind === 'reply' ? 'Se lo envié' : 'Le envié ' + ((sc_item.label_es || sc_item.label).charAt(0).toLowerCase() + (sc_item.label_es || sc_item.label).slice(1))"
+        "value": "sc_item.kind === 'reply' ? 'Se lo envié' : 'Le envié ' + (function (t) { return /^[A-Z0-9]{2,}\\b/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1); })(sc_item.label_es || sc_item.label)"
       },
       {
         "id": "sc_done_text",

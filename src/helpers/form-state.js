@@ -387,8 +387,12 @@ export function exclusiveFormReadings(cargo,hits=[]) {
       if(new Set(ambiguous.map(h=>h.name)).size<2)continue;
       // The request carried an amount said with its money word and options it was only read as: the amount is the answer
       // (owner 2026-12-12). Two stated values, or a number said bare, are still asked.
+      // An option counts as only read (inferred) when none of its own words are in what was said: "pay $50, full balance"
+      // names both and is still asked; "pay $300 each month" names no option word.
+      const plain=t=>' '+String(t??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()+' ';
+      const named=h=>{const c=(h.profile?.choices||[]).find(x=>x.key===String(h.value));const words=[h.value,c?.label,c?.label_es,...(Array.isArray(c?.phrases)?c.phrases:[])].filter(w=>typeof w==='string'&&plain(w).trim());return words.some(w=>plain(h.utterance).includes(plain(w)));};
       const stated=ambiguous.filter(h=>h.stated===true);
-      if(stated.length===1&&ambiguous.every(h=>h.origin==='activation'&&(h===stated[0]||h.profile?.kind==='choice')))
+      if(stated.length===1&&ambiguous.every(h=>h.origin==='activation'&&(h===stated[0]||h.profile?.kind==='choice'&&!named(h))))
          return exclusiveFormReadings(cargo,hits.filter(h=>!ambiguous.includes(h)||h===stated[0]));
       return {ambiguous,hits:hits.filter(h=>!ambiguous.includes(h))};
    }
