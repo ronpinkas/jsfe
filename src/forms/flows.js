@@ -598,7 +598,7 @@ const RANK_LABEL_JS="function(c){var said=(Array.isArray(c.phrases) ? c.phrases 
 // pick of it could fill nothing, and the same question would repeat (prod 2026-12-06: refund types at the case menu; owner 2026-12-07).
 const otherChoicesJS=(asked,taken,scope=`i.form===form && i.name!==${asked}`)=>`(function(){var seen=(${taken}).map(function(c){return String(c.key);}).concat(['yes','no']);return (chain || []).filter(function(i){return ${scope} && (i.when_open!==true || i.activation) && !i.confirmation && i.profile && i.profile.kind==='choice' && Array.isArray(i.profile.choices);}).reduce(function(all,i){return all.concat(i.profile.choices.filter(function(c){var k=String(c.key);if(c.current_only===true||seen.indexOf(k)>=0)return false;seen.push(k);return true;}).map(function(c){return Object.assign({key:String(c.key),label:(${RANK_LABEL_JS})(c),owner:{form:i.form,name:i.name}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters} : {});}));},[]);})()`;
 const escapeRoutes=(id)=>[WHEN(`${id}_agent`,"reply && reply.key === '__agent'",FLOW(`${id}_agent_flow`,'live-agent-requested','reboot'))];
-const rankedDispatch=(id,reason,stay=false,parameters='')=>({...yieldDispatch(id,'form',`'${reason}'`),onResponse:'continue',responseContext:'Current question: {{asked}}',responseChoices:'ranked',responseVariable:'reply',responseConcernForm:'{{form}}',...(parameters?{responseParameters:parameters}:{}),...(stay?{responseStay:'stay'}:{})});
+const rankedDispatch=(id,reason,stay=false,parameters='',shape='')=>({...yieldDispatch(id,'form',`'${reason}'`),onResponse:'continue',responseContext:'Current question: {{asked}}',responseChoices:'ranked',responseVariable:'reply',responseConcernForm:'{{form}}',...(parameters?{responseParameters:parameters}:{}),...(stay?{responseStay:'stay'}:{}),...(shape?{responseShape:shape}:{})});
 // CONCERN (owner 2026-11-11): the nearest form in the chain that declares user_description says what its process does
 // (DISPATCH responseConcernForm: the engine renders it). The ranker is offered `concern` only then; a concern says the rendered
 // description, how to cancel, and the question again, with no attempt.
@@ -641,11 +641,13 @@ const RANK_ARGUMENTS_JS=`(function(){
  return conflict ? {hits:[],ambiguous:[],conflict:true} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false};
 })()`;
 const readFormChoice={
- id:'read-form-choice',name:'ReadFormChoice',version:'1.5.0',scope:'isolated',description:'Rank an unreadable answer to a choice question and take the offered option it picks, or a request for a person or for text; otherwise ask again. A withdrawal or a new request leaves with saved form progress.',
+ id:'read-form-choice',name:'ReadFormChoice',version:'1.6.0',scope:'isolated',description:'Rank an unreadable answer to a choice question and take the offered option it picks, or a request for a person or for text; otherwise ask again. A withdrawal or a new request leaves with saved form progress.',
  parameters:[{name:'form',type:'string'},{name:'input',type:'string'},{name:'question',type:'string'},{name:'question_es',type:'string'},{name:'choices',type:'array'},{name:'firm',type:'string'}],
- variables:vars({question:'',question_es:'',choices:[],firm:'',asked:'',ranked:[],reply:null,picked:'',chain:null,reading:null,others:[],owner:null,stay:false,params:[],rank_params:[],args:null,none_label:''}),
+ variables:vars({question:'',question_es:'',choices:[],firm:'',asked:'',ranked:[],reply:null,picked:'',chain:null,reading:null,others:[],owner:null,stay:false,params:[],rank_params:[],args:null,none_label:'',shape:''}),
  steps:[SET('choice_asked','asked',"language === 'es' && question_es ? question_es : question"),
   SET('choice_params','params',"(function(){var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0];return spec && Array.isArray(spec.rank_parameters) ? spec.rank_parameters : [];})()"),
+  // rank_shape 'choice' (a list question): the ranker asks one native choice among the options (owner 2026-12-12).
+  SET('choice_shape','shape',"(function(){var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0];return spec && spec.rank_shape==='choice' ? 'choice' : '';})()"),
   SET('choice_rank_params','rank_params',"params.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})"),
   SET('choice_chain','chain','formInputChain(cargo.forms, form, cargo)'),
   SET('choice_stay','stay','formMustComplete(cargo,form,input)'),
@@ -655,7 +657,7 @@ const readFormChoice={
   // field with no value, as the reader's own NONE does.
   SET('choice_none_label','none_label',"(function(){var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0];return spec && spec.declinable===true ? 'there is none: the caller has no '+String(spec.label || spec.name)+' (it does not apply to them)' : '';})()"),
   WHEN('choice_none_offer','none_label',SET('choice_none_offered','ranked',"ranked.concat([{key:'__none',label:none_label}])")),
-  rankedDispatch('choice_dispatch','input_not_matched',true,'rank_params'),
+  rankedDispatch('choice_dispatch','input_not_matched',true,'rank_params','shape'),
   ...escapeRoutes('choice_escape'),
   ...concernRoute('choice_concern','input'),
   SET('choice_picked','picked',"(function(){var k=String(reply && reply.key || '');if(k==='__none' && none_label)return 'none';var c=(choices || []).filter(function(c){return String(c.key)===k;})[0] || others.filter(function(c){return c.key===k;})[0];return c ? String(c.key) : '';})()"),

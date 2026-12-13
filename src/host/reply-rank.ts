@@ -72,7 +72,7 @@ export interface ReplyRankRequest {
   /** what the process does (the step's responseConcern): offers `concern` */
   concern?: string;
   llm: { system: string; user: string; schema: Record<string, unknown> };
-  systemOne: { state: Record<string, unknown>; questions: Record<string, unknown>; index: { id: string; option: ReplyOption }[] };
+  systemOne: { state: Record<string, unknown>; questions: Record<string, unknown>; index: { id: string; option: ReplyOption; value?: string }[] };
 }
 
 // ── the criteria: written once, rendered for both executors ─────────────────────────────────────────
@@ -152,7 +152,7 @@ const conversationText = (conversation: ReplyTurn[], input: string) =>
  * Club membership") ranks the reply as an answer to "why don't you want it?": only `answers` or `new_request`, no
  * choices.
  */
-export function buildReplyRank(input: string, conversation: ReplyTurn[], question: string, choices: ReplyChoice[] = [], { reasonFor = '', concern = '' }: { reasonFor?: string; concern?: string } = {}): ReplyRankRequest {
+export function buildReplyRank(input: string, conversation: ReplyTurn[], question: string, choices: ReplyChoice[] = [], { reasonFor = '', concern = '', shape = 'noul' }: { reasonFor?: string; concern?: string; shape?: 'noul' | 'choice' } = {}): ReplyRankRequest {
   reasonFor = String(reasonFor || '').trim();
   // A reason question is about the caller's own reason, never the process: it offers no concern.
   concern = reasonFor ? '' : String(concern || '').trim();
@@ -180,17 +180,28 @@ export function buildReplyRank(input: string, conversation: ReplyTurn[], questio
     'Respond ONLY with valid JSON matching the schema. No other text.',
   ].join('\n');
   const questions: Record<string, unknown> = {};
-  const index: { id: string; option: ReplyOption }[] = [];
+  const index: { id: string; option: ReplyOption; value?: string }[] = [];
   // With declared choices, `answers` ("picks none of them") is not a question System One answers: it competes with the
   // choices it excludes. It is what is left when no option clears its cut (owner 2026-10-28). A text model still has it.
   // An escape (`__agent`) is not the question's own choice: a question that offers only escapes is an open question,
   // where `answers` is the reply (prod 2026-10-28: a city named at "check nearby stores" went to intent detection).
   const ownChoices = choices.some(c => !c.key.startsWith('__'));
-  options.filter(o => !(o === 'answers' && ownChoices)).forEach((o, i) => {
-    const id = `r${i}`;
-    questions[id] = { type: 'noul', criteria: criteriaOf(o, choices, reasonFor, concern), instructions: { option: o, question: `Does the latest message do what \`${o}\` describes?` } };
-    index.push({ id, option: o });
-  });
+  const offered = options.filter(o => !(o === 'answers' && ownChoices));
+  if (shape === 'choice' && ownChoices) {
+    // A list question (shape 'choice', owner 2026-12-12): ONE native choice weighs every option against the others, so a
+    // reply naming one listed item ("the PS5", "la consola") picks it where a yes/no per option sees only its own label.
+    // `none` (the reply does none of them) is the choice's own "none of the above"; it maps to no option, so nothing clears.
+    const criteria: Record<string, string> = {};
+    offered.forEach((o, i) => { criteria[`o${i}`] = criteriaOf(o, choices, reasonFor, concern).true; index.push({ id: 'pick', option: o, value: `o${i}` }); });
+    criteria.none = 'The latest message does none of the other options: it picks none of them and asks for nothing they describe.';
+    questions.pick = { type: 'choice', criteria, instructions: 'What does the latest message do with the current question? Weigh every option against the others.' };
+  } else {
+    offered.forEach((o, i) => {
+      const id = `r${i}`;
+      questions[id] = { type: 'noul', criteria: criteriaOf(o, choices, reasonFor, concern), instructions: { option: o, question: `Does the latest message do what \`${o}\` describes?` } };
+      index.push({ id, option: o });
+    });
+  }
   return {
     task: 'rank_reply', input, conversation, question, options, ...(choices.length ? { choices } : {}), ...(reasonFor ? { reasonFor } : {}), ...(concern ? { concern } : {}),
     llm: { system, user: conversationText(conversation, input), schema },
@@ -221,13 +232,14 @@ export function decodeReplyRankLlm(text: string, request: ReplyRankRequest): { o
  * every option's probability (for logs). Throws if any question is unanswered.
  */
 export function decodeReplyRankSystemOne(
-  answers: Record<string, { noul?: unknown } | undefined> | undefined,
+  answers: Record<string, { noul?: unknown; probabilities?: Record<string, unknown> } | undefined> | undefined,
   request: ReplyRankRequest,
   { threshold = REPLY_YES_THRESHOLD, cuts = REPLY_CUTS }: { threshold?: number; cuts?: Partial<Record<ReplyOption, number>> } = {}
 ): { option: ReplyOption; also?: string[]; scores: Record<string, number>; fallback: boolean } {
   const scores: Record<string, number> = {};
   for (const q of request.systemOne.index) {
-    const noul = Number(answers?.[q.id]?.noul);
+    // a list question's one choice: each option's probability is its score (the same cuts apply)
+    const noul = Number(q.value !== undefined ? answers?.[q.id]?.probabilities?.[q.value] : answers?.[q.id]?.noul);
     if (!Number.isFinite(noul)) throw new Error(`System One: question ${q.id} unanswered`);
     scores[q.option] = noul;
   }

@@ -1225,6 +1225,7 @@
         "value": [
           {
             "name": "selection",
+            "rank_shape": "choice",
             "label": "product number",
             "label_es": "número de producto",
             "profile": {
@@ -1291,6 +1292,7 @@
               "inputs": [
                 {
                   "name": "choice",
+                  "rank_shape": "choice",
                   "label": "variant number",
                   "label_es": "número de opción",
                   "profile": {
@@ -1742,6 +1744,7 @@
         "value": [
           {
             "name": "choice",
+            "rank_shape": "choice",
             "label": "variant number",
             "label_es": "número de opción",
             "profile": {

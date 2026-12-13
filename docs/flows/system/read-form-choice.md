@@ -1,7 +1,7 @@
 # ReadFormChoice
 
 <!-- generated:start -->
-**ReadFormChoice** · `read-form-choice` · version 1.5.0 · worker (called by other flows) · steps · isolated scope
+**ReadFormChoice** · `read-form-choice` · version 1.6.0 · worker (called by other flows) · steps · isolated scope
 
 > Rank an unreadable answer to a choice question and take the offered option it picks, or a request for a person or for text; otherwise ask again. A withdrawal or a new request leaves with saved form progress.
 
@@ -21,7 +21,7 @@
 ```mermaid
 flowchart TD
    START(("start"))
-   n0["set asked, params, rank_params, chain, stay, others, ranked, none_label"]
+   n0["set asked, params, shape, rank_params, chain, stay, others, ranked, none_…"]
    START --> n0
    c1{"case"}
    n0 --> c1

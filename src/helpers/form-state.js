@@ -31,6 +31,9 @@ export function resolveFormInputs(inputs, presets = {}) {
       if (raw.field && !own(presets, raw.field)) throw new Error(`Unknown FORM field preset ${raw.field}`);
       const input = { ...(raw.field ? presets[raw.field] : {}), ...raw };
       if(input.profile?.money!==undefined){if(input.profile.kind!=='amount')throw new Error('FORM money options require amount profile');validateMoneyOptions(input.profile.money);}
+      // rank_shape 'choice': the reply ranker asks this choice question as ONE native choice among its options (a list the
+      // reply names one item of, such as the products shown), never one yes/no per option (owner 2026-12-12).
+      if(input.rank_shape!==undefined&&(input.rank_shape!=='choice'||input.profile?.kind!=='choice'))throw new Error(`FORM rank_shape ${input.name} is 'choice', on a choice input`);
       validateFormExhaustion(input.on_exhausted);
       if(input.declinable!==undefined&&(input.declinable!==true||!input.profile||input.form||input.any_of||input.bind||input.confirmation||input.profile.kind==='choice'||input.proposal!==undefined))throw new Error(`FORM declinable ${input.name} must be true on a readable leaf input that is not a choice, a confirmation or a proposal`);
       if(input.meaning!==undefined)throw new Error('FORM meaning is retired; use a contextual response description');

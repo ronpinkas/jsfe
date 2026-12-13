@@ -624,6 +624,7 @@ export interface FlowStep {
   responseChoices?: string; // Declared array variable of { key, label }: the ranker may pick one; responseVariable gets { key }.
   responseReasonFor?: string; // What the caller does not want (interpolated): the reply is ranked as the reason for not wanting it.
   responseConcern?: string; // What the process does (interpolated): offers the ranker `concern`.
+  responseShape?: string; // A frame variable: when it holds 'choice', the reply ranker asks one native choice among the options (a list question).
   responseConcernForm?: string; // A form instance (interpolated): its chain's user_description, rendered with that form's data and values in scope, offers `concern`.
   tool?: string;
   args?: Record<string, unknown>;
@@ -3876,9 +3877,9 @@ async function detectFlowInTwoStages(input: string, engine: Engine, flows: FlowD
  * when the host says `answers` is the default because no option cleared its cut (`fallback: true`); an answer
  * without that flag (a text model's pick, or a host that does not send it) is a confident one.
  */
-async function rankReply(input: string, engine: Engine, question: string, choices: ReplyChoice[] = [], reasonFor = '', concern = ''): Promise<{ option: ReplyOption, confident: boolean, also: string[] }> {
+async function rankReply(input: string, engine: Engine, question: string, choices: ReplyChoice[] = [], reasonFor = '', concern = '', shape: 'noul' | 'choice' = 'noul'): Promise<{ option: ReplyOption, confident: boolean, also: string[] }> {
   const { input: cleanInput, conversation } = buildDetectFlowRequest(input, engine.lastChatTurn, []);
-  const request = buildReplyRank(cleanInput, conversation, question, choices, { reasonFor, concern });
+  const request = buildReplyRank(cleanInput, conversation, question, choices, { reasonFor, concern, shape });
   const reply = parseStageReply(await fetchAiResponse(request.llm.system, request.llm.user, engine.aiCallback, engine.aiTimeOut, stageSchema('rank_reply', request.llm.schema), request));
   const option = String(reply.option ?? '') as ReplyOption;
   if (!request.options.includes(option)) throw new Error(`rank_reply: "${option.slice(0, 40)}" is not an offered option`);
@@ -7667,7 +7668,7 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
       const reasonFor = declaration?.reasonFor ? interpolateMessage(declaration.reasonFor,frame.contextStack,frame.variables,engine).trim() : '';
       // A question whose process is described (a form's user_description) offers `concern`; empty offers nothing more.
       const concern = renderConcern(declaration, frame, engine);
-      try { ({ option, confident, also } = await rankReply(judgedInput,engine,question,choices,reasonFor,concern)); } catch (error) { guardedRoutingFailed = true; throw error; }
+      try { ({ option, confident, also } = await rankReply(judgedInput,engine,question,choices,reasonFor,concern,declaration?.shape && frame.variables[declaration.shape] === 'choice' ? 'choice' : 'noul')); } catch (error) { guardedRoutingFailed = true; throw error; }
       // A declared choice routed as a new request (route: 'new_request') leaves like one.
       const pickedChoice = option.startsWith(CHOICE_PREFIX) ? choices.find(c => CHOICE_PREFIX + c.key === option) : undefined;
       if (pickedChoice?.route === 'new_request') {
@@ -9546,7 +9547,7 @@ export class WorkflowEngine implements Engine {
         try { validateContextualResponseStep(step,flowDef); } catch(error:any) { state.errors.push(`DISPATCH step \"${step.id}\" in flow \"${flowDef.name}\": ${error.message}`); }
         // DISPATCH always routes the turn's own input — no value. It may declare the ending of the
         // flows it ends (`outcome` / `reason`, kept only when no flow matches).
-        const extra = Object.keys(step).filter(k => !['id', 'type', 'outcome', 'reason', 'recovery', 'onResponse', 'responseContext', 'responseParameters', 'responseVariable', 'responseChoices', 'responseReasonFor', 'responseConcern', 'responseConcernForm', 'responseStay', 'onNoIntent'].includes(k));
+        const extra = Object.keys(step).filter(k => !['id', 'type', 'outcome', 'reason', 'recovery', 'onResponse', 'responseContext', 'responseParameters', 'responseVariable', 'responseChoices', 'responseReasonFor', 'responseConcern', 'responseConcernForm', 'responseStay', 'responseShape', 'onNoIntent'].includes(k));
         if (extra.length > 0) {
           state.errors.push(`DISPATCH step "${step.id}" in flow "${flowDef.name}" has invalid attribute(s) ${extra.map(k => `"${k}"`).join(', ')} - DISPATCH takes only "id", "outcome", "reason", "recovery", "onResponse" "responseContext", "responseParameters", "responseVariable", "responseChoices" and "onNoIntent"`);
         } else if (step.onResponse !== undefined && step.onResponse !== 'continue') {

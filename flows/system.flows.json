@@ -17820,7 +17820,7 @@
   {
     "id": "read-form-choice",
     "name": "ReadFormChoice",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "scope": "isolated",
     "description": "Rank an unreadable answer to a choice question and take the offered option it picks, or a request for a person or for text; otherwise ask again. A withdrawal or a new request leaves with saved form progress.",
     "parameters": [
@@ -17923,6 +17923,10 @@
         "type": "string",
         "value": ""
       },
+      "shape": {
+        "type": "string",
+        "value": ""
+      },
       "contract": {
         "type": "object",
         "value": {
@@ -17963,6 +17967,12 @@
         "type": "SET",
         "variable": "params",
         "value": "(function(){var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0];return spec && Array.isArray(spec.rank_parameters) ? spec.rank_parameters : [];})()"
+      },
+      {
+        "id": "choice_shape",
+        "type": "SET",
+        "variable": "shape",
+        "value": "(function(){var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0];return spec && spec.rank_shape==='choice' ? 'choice' : '';})()"
       },
       {
         "id": "choice_rank_params",
@@ -18036,7 +18046,8 @@
         "responseVariable": "reply",
         "responseConcernForm": "{{form}}",
         "responseParameters": "rank_params",
-        "responseStay": "stay"
+        "responseStay": "stay",
+        "responseShape": "shape"
       },
       {
         "id": "choice_escape_agent",
