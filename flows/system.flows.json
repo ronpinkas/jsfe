@@ -1355,6 +1355,63 @@
             }
           },
           {
+            "name": "contact_named",
+            "label": "contact kind",
+            "label_es": "tipo de contacto",
+            "form_client": false,
+            "profile": {
+              "kind": "choice",
+              "choices": [
+                {
+                  "key": "email",
+                  "exact": true,
+                  "phrases": [
+                    "email",
+                    "e-mail",
+                    "mail",
+                    "email address",
+                    "my email",
+                    "my email address",
+                    "correo",
+                    "correo electrónico",
+                    "correo electronico",
+                    "mi correo",
+                    "mi correo electrónico",
+                    "mi correo electronico",
+                    "el correo",
+                    "el correo electrónico",
+                    "el correo electronico"
+                  ]
+                },
+                {
+                  "key": "phone",
+                  "exact": true,
+                  "phrases": [
+                    "phone",
+                    "phone number",
+                    "my phone",
+                    "my phone number",
+                    "cell",
+                    "cell phone",
+                    "my cell",
+                    "teléfono",
+                    "telefono",
+                    "mi teléfono",
+                    "mi telefono",
+                    "número de teléfono",
+                    "numero de telefono",
+                    "mi número de teléfono",
+                    "mi numero de telefono",
+                    "celular",
+                    "mi celular",
+                    "el teléfono",
+                    "el telefono"
+                  ]
+                }
+              ]
+            }
+          },
+          {
             "name": "raw",
             "label": "answer",
             "label_es": "respuesta",
@@ -1745,13 +1802,13 @@
         "id": "identity_contact_classify",
         "type": "SET",
         "variable": "contact_kind",
-        "value": "contact_id && contact_id.kind === 'account' ? 'account' : contact_phone ? 'phone' : contact_mail ? 'email' : contact_options.account_pattern && !contact_digits && matchesChoice(contact_text,contact_names_account) ? 'names_account' : readInternationalPhone(contact_text) ? 'international' : isAgentRequest(contact_text) ? 'agent' : isExitRequest(contact_text) ? 'exit' : (function emailAttempt(text) {\n   return /@|\\barroba\\b|\\b(?:g\\s?mail|gmai|hotmail|hot mail|yahoo|outlook|icloud|aol)\\b/i.test(String(text ?? ''));\n})(contact_text) ? (cargo.voice ? 'unmapped' : 'invalid_email') : contact_allowed && /^(?:no|nope|nah)\\b/i.test(contact_text.trim()) && !/[0-9@]/.test(contact_text) ? 'decline' : contact_allowed && cargo.serviceAnswer && cargo.serviceAnswer.values.caller_decision === 'yes' ? 'caller' : contact_digits ? (isReaderFiller(contact_text,contact_number_words) ? (contact_options.account_pattern && (contact_options.account_shape || []).length && /\\b(?:account|cuenta)\\b/i.test(contact_text) ? 'invalid_account' : 'invalid_number') : 'unmapped') : /[a-záéíóúñü]/i.test(contact_text) ? 'unmapped' : 'invalid'"
+        "value": "contact_id && contact_id.kind === 'account' ? 'account' : contact_phone ? 'phone' : contact_mail ? 'email' : contact_options.account_pattern && !contact_digits && matchesChoice(contact_text,contact_names_account) ? 'names_account' : !contact_digits && cargo.serviceAnswer && ['email','phone'].includes(cargo.serviceAnswer.values && cargo.serviceAnswer.values.contact_named) ? 'names_contact' : readInternationalPhone(contact_text) ? 'international' : isAgentRequest(contact_text) ? 'agent' : isExitRequest(contact_text) ? 'exit' : (function emailAttempt(text) {\n   return /@|\\barroba\\b|\\b(?:g\\s?mail|gmai|hotmail|hot mail|yahoo|outlook|icloud|aol)\\b/i.test(String(text ?? ''));\n})(contact_text) ? (cargo.voice ? 'unmapped' : 'invalid_email') : contact_allowed && /^(?:no|nope|nah)\\b/i.test(contact_text.trim()) && !/[0-9@]/.test(contact_text) ? 'decline' : contact_allowed && cargo.serviceAnswer && cargo.serviceAnswer.values.caller_decision === 'yes' ? 'caller' : contact_digits ? (isReaderFiller(contact_text,contact_number_words) ? (contact_options.account_pattern && (contact_options.account_shape || []).length && /\\b(?:account|cuenta)\\b/i.test(contact_text) ? 'invalid_account' : 'invalid_number') : 'unmapped') : /[a-záéíóúñü]/i.test(contact_text) ? 'unmapped' : 'invalid'"
       },
       {
         "id": "identity_contact_named",
         "type": "SET",
         "variable": "contact_named_options",
-        "value": "Object.assign({},contact_options,{fromMenu:false,intro:'Sure, your account number.',intro_es:'Claro, su número de cuenta.'})"
+        "value": "contact_kind === 'names_contact' ? Object.assign({},contact_options,{fromMenu:false,intro:cargo.serviceAnswer.values.contact_named === 'email' ? 'Sure, your email.' : 'Sure, your phone number.',intro_es:cargo.serviceAnswer.values.contact_named === 'email' ? 'Claro, su correo electrónico.' : 'Claro, su número de teléfono.'}) : Object.assign({},contact_options,{fromMenu:false,intro:'Sure, your account number.',intro_es:'Claro, su número de cuenta.'})"
       },
       {
         "id": "identity_contact_error",
@@ -1811,6 +1868,19 @@
           },
           "condition: contact_kind === 'names_account'": {
             "id": "identity_contact_names_account",
+            "type": "FLOW",
+            "value": "get-cell-or-email",
+            "callType": "replace",
+            "parameters": {
+              "contact_options": "{{contact_named_options}}",
+              "cell_number": "",
+              "email": "",
+              "acct_number": ""
+            },
+            "initializeDefaults": true
+          },
+          "condition: contact_kind === 'names_contact'": {
+            "id": "identity_contact_names_contact",
             "type": "FLOW",
             "value": "get-cell-or-email",
             "callType": "replace",
