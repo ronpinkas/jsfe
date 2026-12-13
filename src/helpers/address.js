@@ -82,6 +82,11 @@ export function streetUnit(state,values,reading) {
    const m=new RegExp(profile.regex,'i').exec(raw);
    return m?shaped(norm(m[profile.group || 0])):'';
 }
+/** Whether a proposal's refresh keeps the staged check: only while the ZIP code and city it was checked with stand. */
+export function streetHeld(state,values,reading) {
+   const c=state.data.check,cur=Object.assign({},state.values,values);
+   return !!(reading&&reading.proposalResume&&c&&c.place===String(cur.zip ?? '')+'|'+String(cur.city || cur.city_state || ''));
+}
 export function streetCheck(state,values,verdict,value,reading,keys,unit) {
    const data=state.data,said=String(value),cur=Object.assign({},state.values,values);
    const derived=state.accepted?.city?.origin==='derived',cityInput=data.city_known===true;
@@ -94,8 +99,11 @@ export function streetCheck(state,values,verdict,value,reading,keys,unit) {
       data.validation=Object.assign({},v,{input:{street,city:String(cur.city || data.street_city || cur.city_state || ''),zip:String(cur.zip || '')}});
       data.street={street:v.street,said:data.check?data.check.said:said,verified:v.verified,city:v.city};
    };
-   // the staged version checked again while it waits for the caller (the proposal's refresh): the same question
-   if(reading&&reading.proposalResume&&!reading.proposalApproval&&data.check)return {ok:true,value:said,proposal:data.check.proposal};
+   // the staged version checked again while it waits for the caller (the proposal's refresh): the same question, while
+   // the ZIP code and city it was checked with stand (prod 2026-12-13 CA746c1e: a ZIP corrected at the proposal kept
+   // asking about the street as checked in the old one)
+   const place=String(cur.zip ?? '')+'|'+String(cur.city || cur.city_state || '');
+   if(reading&&reading.proposalResume&&!reading.proposalApproval&&data.check&&data.check.place===place)return {ok:true,value:said,proposal:data.check.proposal};
    // YES to Google's version (the proposal's revalidation): its street, city and ZIP code
    if(reading&&reading.proposalApproval&&data.check){
       const v=data.check.verdict;
@@ -118,7 +126,7 @@ export function streetCheck(state,values,verdict,value,reading,keys,unit) {
          :verdict.zip_replaced?['The ZIP code for that address is '+verdict.zip+'. Is that right?','El código postal de esa dirección es '+verdict.zip+'. ¿Es correcto?']
          :['That ZIP code is in '+verdict.city+'. Is that right?','Ese código postal está en '+verdict.city+'. ¿Es correcto?'];
       const proposal={question:q[0]+' '+keys.en,question_es:q[1]+' '+keys.es,on_declined:'address-check-declined'};
-      data.check={kind:ask,said,verdict,proposal};
+      data.check={kind:ask,said,verdict,proposal,place:String(cur.zip ?? '')+'|'+String(cur.city || cur.city_state || '')};
       return {ok:true,value:ask==='street'?verdict.street:said,proposal};
    }
    // asked once and declined: the caller's words, not verified

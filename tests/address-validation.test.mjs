@@ -14,6 +14,8 @@ const ZIP = {
   '90023': {status: 'OK', components: comp('Commerce'), localities: ['Commerce', 'East Los Angeles', 'Los Angeles', 'Vernon']},
   '91352': {status: 'OK', components: comp('Los Angeles'), localities: []},
   '92570': {status: 'OK', components: comp('Perris'), localities: []},
+  '49797': {status: 'OK', components: comp('Waters', 'Michigan', 'MI'), localities: []},
+  '90680': {status: 'OK', components: comp('Stanton'), localities: []},
   '89122': {status: 'OK', components: comp('Las Vegas', 'Nevada', 'NV'), localities: ['Las Vegas', 'Whitney']},
 };
 const part = (text, level = 'CONFIRMED', extra = {}) => ({text, level, corrected: false, replaced: false, inferred: false, unexpected: false, ...extra});
@@ -30,17 +32,22 @@ const ANSWERS = {
   '2715 al norte de la 122 Drive': ok(place('2715', '122nd Drive', 'Perris', '92570', 'CA', {route: part('122nd Drive', 'CONFIRMED', {corrected: true})})),
   '2715 122nd Drive': ok(place('2715', '122nd Drive', 'Perris', '92570')),
   '350 5th Avenue': ok(place('350', '5th Avenue', 'Perris', '92570')),
+  // a street Google cannot place in one ZIP code, and in the other it finds (or not, per `stantonFound`)
+  '8091 Skye Salman Avenue|49797': ok({street_number: part('8091', 'UNCONFIRMED_BUT_PLAUSIBLE'), route: part('Skye Salman Avenue', 'UNCONFIRMED_BUT_PLAUSIBLE'), locality: part('Waters'), administrative_area_level_1: part('MI'), postal_code: part('49797')}, {granularity: 'ROUTE'}),
+  '8091 Skye Salman Avenue|90680': () => stantonFound ? ok(place('8091', 'Skye Salman Avenue', 'Stanton', '90680'))
+    : ok({street_number: part('8091', 'UNCONFIRMED_BUT_PLAUSIBLE'), route: part('Skye Salman Avenue', 'UNCONFIRMED_BUT_PLAUSIBLE'), locality: part('Stanton'), administrative_area_level_1: part('CA'), postal_code: part('90680')}, {granularity: 'ROUTE'}),
   '400 Elm Street': ok(place('400', 'Elm Street', 'East Los Angeles', '90023')),
   '500 Ash Street': ok(place('500', 'Ash Street', 'Montebello', '90023')),
   '5600 Boulder Highway': ok(place('5600', 'Boulder Highway', 'Las Vegas', '89122', 'NV', {locality: part('Las Vegas', 'CONFIRMED', {replaced: true})}), {next: 'CONFIRM'}),
 };
-let failing = false;
+let failing = false, stantonFound = false;
 const lines = [];
 const validate = async args => {
   const line = String(args && args.address || '');
   lines.push(line);
   if (failing) throw new Error('Address Validation HTTP 500');
-  const key = line.split(',')[0];
+  const key = line.split(',')[0], zip = (line.match(/\d{5}$/) || [''])[0];
+  if (ANSWERS[key + '|' + zip]) return structuredClone(typeof ANSWERS[key + '|' + zip] === 'function' ? ANSWERS[key + '|' + zip]() : ANSWERS[key + '|' + zip]);
   if (!ANSWERS[key]) throw new Error('unexpected line ' + line);
   return structuredClone(ANSWERS[key]);
 };
@@ -255,6 +262,25 @@ await begin();
 await say('92570');
 r = await say('350 5th Avenue');
 check(!/street number and street name/.test(r) && values().street === '350 5th Avenue', `an ordinal street said by the caller is taken [${r}] ${JSON.stringify(values())}`);
+
+// 8. A ZIP code corrected while the street waits for its confirmation: the street is checked again in the new ZIP code,
+// never confirmed as checked in the old one (prod 2026-12-13 CA746c1e: "90 6 80" at "No pude confirmar …" asked the same
+// question again, and YES would have taken the street with the city of the old ZIP code).
+await begin('es', true);
+await say('49797');
+r = await say('8091 Skye Salman Avenue');
+check(/No pude confirmar 8091 Skye Salman Avenue/.test(r), `the street Google cannot place is asked [${r}]`);
+r = await say('es? ¿90 6 80?');
+check(values().zip === '90680' && lines.some(l => /Stanton, CA 90680$/.test(l)), `the new ZIP code is taken and the street checked in it [${r}] ${JSON.stringify(lines)}`);
+await say('sí');
+check(values().street === '8091 Skye Salman Avenue' && values().city === 'Stanton' && values().zip === '90680', `YES takes the street in the new ZIP code [${JSON.stringify(values())}]`);
+stantonFound = true;
+await begin('es', true);
+await say('49797');
+await say('8091 Skye Salman Avenue');
+r = await say('90680');
+check(!/No pude confirmar/.test(r) && values().zip === '90680' && values().city !== 'Waters', `a street the new ZIP code finds is not asked about as before [${r}] ${JSON.stringify(values())}`);
+stantonFound = false;
 
 assert.deepEqual(warnings, []); checks++;
 console.log(`Address validation: all ${checks} checks passed`);

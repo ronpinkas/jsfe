@@ -1,6 +1,6 @@
 /** Shared geocoded mailing-address collector over host-provided geocode tools. */
 import {defineForm,defineWorker} from './contracts.js';
-import {addressDraft,zipLocation,cityChoices,streetLocation,resolvedAddress,listedPlace,addressLine,addressVerdict,streetCheck,checkDeclined,unitQuestion,unitPrecheck,unitResult,unitsGiven,streetAccepted,streetUnit} from '../helpers/address.js';
+import {addressDraft,zipLocation,cityChoices,streetLocation,resolvedAddress,listedPlace,addressLine,addressVerdict,streetCheck,streetHeld,checkDeclined,unitQuestion,unitPrecheck,unitResult,unitsGiven,streetAccepted,streetUnit} from '../helpers/address.js';
 const S=(id,variable,value)=>({id,type:'SET',variable,value});
 const F=(id,value,parameters={},callType='call')=>({id,type:'FLOW',value,parameters,callType});
 const W=(id,condition,step)=>({id,type:'CASE',branches:{['condition: '+condition]:step,default:S(id+'_skip','noop','true')}});
@@ -35,7 +35,7 @@ const STREET_MALFORMED="!/^\\d{1,6}\\s+(?:\\d{1,3}(?:st|nd|rd|th)?\\s+)?[A-Za-z\
 const street=C('address-street-validate','Validate a proposed street against its ZIP; retain unverified wording when geocoding is inconclusive.',[
    S('address_street_said','value',"joinSpokenDigits(String(value),'house_number')"),
    W('address_street_malformed',STREET_MALFORMED,S('address_street_invalid','noop',"(cargo.inputCheck={ok:false,message:'Please give the street number and street name.',message_es:'Indique el número y nombre de la calle.'},true)")),W('address_street_stop',STREET_MALFORMED,{id:'address_street_invalid_end',type:'END'}),
-   S('address_street_components','components',"'postal_code:'+values.zip+'|country:US'"),S('address_street_held','held','!!(reading && reading.proposalResume && cargo.forms[form].data.check)'),
+   S('address_street_components','components',"'postal_code:'+values.zip+'|country:US'"),S('address_street_held','held',E(streetHeld,'cargo.forms[form]','values','reading')),
    W('address_street_lookup','!held',{id:'address_street_tool',type:'CALL-TOOL',tool:'geocode-street',variable:'result',args:{address:'{{value}}',components:'{{components}}'},onFail:S('address_street_failed','result','null')}),
    W('address_street_located','!held',S('address_street_projection','location',E(streetLocation,'result','value','values.zip'))),
    W('address_street_derive','!held',S('address_street_result','noop',"(cargo.forms[form].data.street=location, location.city&&cargo.forms[form].accepted&&cargo.forms[form].accepted.city&&cargo.forms[form].accepted.city.origin==='derived'&&cargo.forms[form].values.city!==location.city?(cargo.forms[form].values.city=location.city):null, true)")),
