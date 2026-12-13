@@ -2714,7 +2714,7 @@
         "value": [
           {
             "key": "email",
-            "label": "use the email on the account instead of the phone"
+            "label": "asks for the code by email, or to use their email instead of the phone"
           },
           {
             "key": "another_account",
@@ -2734,7 +2734,7 @@
           },
           {
             "key": "another_way",
-            "label": "asks for another way to get the code or to verify"
+            "label": "asks for another way to get the code or to verify, without naming email"
           },
           {
             "key": "resend",
@@ -3077,6 +3077,12 @@
             "type": "FLOW",
             "value": "send-otp-email-too",
             "callType": "call"
+          },
+          "condition: cargo.otpAltSent === true && normalized_otp_code.length !== 6 && pickWholeChoice(otp_words,[{key:'email',phrases:otp_phrases.email}]) === 'email'": {
+            "id": "otp_email_sent",
+            "type": "SAY",
+            "value": "{{otp_where}}",
+            "value_es": "{{otp_where_es}}"
           },
           "condition: !!cargo.otp_cell_number && normalized_otp_code.length !== 6 && pickWholeChoice(otp_words,[{key:'email',phrases:otp_phrases.email}]) === 'email'": {
             "id": "otp_use_email",
