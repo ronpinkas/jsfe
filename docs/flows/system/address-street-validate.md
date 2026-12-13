@@ -24,11 +24,11 @@ flowchart TD
    c1{"case"}
    n0 --> c1
    c2{"case"}
-   c1 -- "!/^\d#123;1,6#125;\s+(?:\d#123;1,3#125;\s+)?[A-Za-z\xC0-\xFF]/.test(String(value))" --> c2
+   c1 -- "!/^\d#123;1,6#125;\s+(?:\d#123;1,3#125;(?:st#124;nd#124;rd#124;th)?\s+)?[A-Za-z\xC0-\xFF]/i.test(…" --> c2
    c1 -- "else" --> c2
    b3(["end (back to caller)"])
    class b3 endstep
-   c2 -- "!/^\d#123;1,6#125;\s+(?:\d#123;1,3#125;\s+)?[A-Za-z\xC0-\xFF]/.test(String(value))" --> b3
+   c2 -- "!/^\d#123;1,6#125;\s+(?:\d#123;1,3#125;(?:st#124;nd#124;rd#124;th)?\s+)?[A-Za-z\xC0-\xFF]/i.test(…" --> b3
    n4["set components, held"]
    c2 -- "else" --> n4
    c5{"case"}

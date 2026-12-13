@@ -27,6 +27,9 @@ const ANSWERS = {
   '200 Oak Street Apt B': ok(place('200', 'Oak Street', 'Los Angeles', '91352', 'CA', {subpremise: part('Apt B')}), {granularity: 'SUB_PREMISE'}),
   '200 Oak Street Apt 7': ok(place('200', 'Oak Street', 'Los Angeles', '91352', 'CA', {subpremise: part('Apt 7', 'UNCONFIRMED_BUT_PLAUSIBLE')}), {granularity: 'PREMISE'}),
   '501 Reading Way': ok({street_number: part('501', 'UNCONFIRMED_BUT_PLAUSIBLE'), route: part('Read Street', 'CONFIRMED', {replaced: true}), locality: part('Perris'), administrative_area_level_1: part('CA'), postal_code: part('92570')}, {granularity: 'ROUTE'}),
+  '2715 al norte de la 122 Drive': ok(place('2715', '122nd Drive', 'Perris', '92570', 'CA', {route: part('122nd Drive', 'CONFIRMED', {corrected: true})})),
+  '2715 122nd Drive': ok(place('2715', '122nd Drive', 'Perris', '92570')),
+  '350 5th Avenue': ok(place('350', '5th Avenue', 'Perris', '92570')),
   '400 Elm Street': ok(place('400', 'Elm Street', 'East Los Angeles', '90023')),
   '500 Ash Street': ok(place('500', 'Ash Street', 'Montebello', '90023')),
   '5600 Boulder Highway': ok(place('5600', 'Boulder Highway', 'Las Vegas', '89122', 'NV', {locality: part('Las Vegas', 'CONFIRMED', {replaced: true})}), {next: 'CONFIRM'}),
@@ -239,6 +242,19 @@ check(/200 Oak Street, Los Angeles, CA 91352\./.test(r), `left blank twice, ther
 await begin();
 r = await submit({zip: '91352', street: '100 Main Street', unit: ''}, ['unit']);
 check(READBACK.test(r) && /100 Main Street, Los Angeles, CA 91352\./.test(r), `a building Google does not flag completes with the unit blank [${r}]`);
+
+// 7. A numbered street with its ordinal: Google's correction is offered, and a caller who says one is not refused
+// (prod 2026-12-13 CA04f089: "2715 122nd Drive" failed the house-number check three times and the caller was transferred).
+await begin('es', true);
+await say('92570');
+r = await say('27 15 al norte de la 122 Drive');
+check(/¿Quiso decir 2715 122nd Drive\?/.test(r) && values().street === undefined, `Google's ordinal street is offered, not refused [${r}]`);
+await say('sí');
+check(values().street === '2715 122nd Drive', `YES takes it [${JSON.stringify(values())}]`);
+await begin();
+await say('92570');
+r = await say('350 5th Avenue');
+check(!/street number and street name/.test(r) && values().street === '350 5th Avenue', `an ordinal street said by the caller is taken [${r}] ${JSON.stringify(values())}`);
 
 assert.deepEqual(warnings, []); checks++;
 console.log(`Address validation: all ${checks} checks passed`);

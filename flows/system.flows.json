@@ -15690,7 +15690,7 @@
         "id": "address_street_malformed",
         "type": "CASE",
         "branches": {
-          "condition: !/^\\d{1,6}\\s+(?:\\d{1,3}\\s+)?[A-Za-z\\xC0-\\xFF]/.test(String(value))": {
+          "condition: !/^\\d{1,6}\\s+(?:\\d{1,3}(?:st|nd|rd|th)?\\s+)?[A-Za-z\\xC0-\\xFF]/i.test(String(value))": {
             "id": "address_street_invalid",
             "type": "SET",
             "variable": "noop",
@@ -15708,7 +15708,7 @@
         "id": "address_street_stop",
         "type": "CASE",
         "branches": {
-          "condition: !/^\\d{1,6}\\s+(?:\\d{1,3}\\s+)?[A-Za-z\\xC0-\\xFF]/.test(String(value))": {
+          "condition: !/^\\d{1,6}\\s+(?:\\d{1,3}(?:st|nd|rd|th)?\\s+)?[A-Za-z\\xC0-\\xFF]/i.test(String(value))": {
             "id": "address_street_invalid_end",
             "type": "END"
           },
