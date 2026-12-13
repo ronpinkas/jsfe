@@ -2746,13 +2746,21 @@
           },
           {
             "key": "no_phone",
-            "label": "no longer has that phone or number"
+            "label": "does not have that phone or cannot use it now (no longer has it, lost it, it is off or out of battery)"
+          },
+          {
+            "key": "later",
+            "label": "is busy right now (driving, at work) and will look for the code later"
           },
           {
             "key": "__agent",
             "label": "speak with a person (a live agent)"
           }
         ]
+      },
+      "otp_words": {
+        "type": "string",
+        "value": ""
       },
       "otp_offers": {
         "type": "array",
@@ -2979,10 +2987,16 @@
         "value": "answer_key === 'another_account' ? (cargo.authOtherAccount=String(answer_value || ''),true) : false"
       },
       {
+        "id": "otp_words",
+        "type": "SET",
+        "variable": "otp_words",
+        "value": "String(user_choice).replace(/['’]/g,' ')"
+      },
+      {
         "id": "otp_other_requested",
         "type": "SET",
         "variable": "wants_other_account",
-        "value": "other_account_given || !!(cargo.callerPreselected && normalized_otp_code.length !== 6 && ((cargo.authOptions && cargo.authOptions.other_whole_answer ? pickChoice(user_choice,[{key:'other',phrases:otp_phrases.other,exact:true}],false) === 'other' : matchesChoice(user_choice,otp_phrases.other)) || otp_phrases.other_alone.includes(user_choice.replace(/[.,!?¡¿]/g,'').trim())))"
+        "value": "other_account_given || !!(cargo.callerPreselected && normalized_otp_code.length !== 6 && (pickWholeChoice(otp_words,[{key:'other',phrases:otp_phrases.other}]) === 'other' || otp_phrases.other_alone.includes(user_choice.replace(/[.,!?¡¿]/g,'').trim())))"
       },
       {
         "id": "otp_tenant_answer",
@@ -3058,13 +3072,13 @@
             "toParent": true,
             "initializeDefaults": true
           },
-          "condition: email_too && normalized_otp_code.length !== 6 && (matchesChoice(user_choice,otp_phrases.resend) || matchesChoice(user_choice,otp_phrases.cannot_find) || matchesChoice(user_choice,otp_phrases.another_way) || matchesChoice(user_choice,otp_phrases.email) || matchesChoice(user_choice,otp_phrases.noPhone) || (function otpPhoneUnavailable(value) {\n   const text=String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[’]/g,\"'\");\n   return /\\b(?:no longer|cannot|can't|dont|don't|do not)\\s+(?:have(?:\\s+access\\s+to)?|access|use)\\b[^.!?]{0,70}\\b(?:phone|number|mobile|cellphone)\\b/.test(text)\n      || /\\b(?:ya\\s+no|no)\\s+(?:tengo|puedo\\s+(?:usar|acceder))\\b[^.!?]{0,70}\\b(?:telefono|numero|celular|movil)\\b/.test(text);\n})(user_choice))": {
+          "condition: email_too && normalized_otp_code.length !== 6 && (pickWholeChoice(otp_words,[{key:'resend',phrases:otp_phrases.resend}]) === 'resend' || pickWholeChoice(otp_words,[{key:'cannot_find',phrases:otp_phrases.cannot_find}]) === 'cannot_find' || pickWholeChoice(otp_words,[{key:'another_way',phrases:otp_phrases.another_way}]) === 'another_way' || pickWholeChoice(otp_words,[{key:'email',phrases:otp_phrases.email}]) === 'email' || pickWholeChoice(otp_words,[{key:'noPhone',phrases:otp_phrases.noPhone}]) === 'noPhone')": {
             "id": "otp_email_too",
             "type": "FLOW",
             "value": "send-otp-email-too",
             "callType": "call"
           },
-          "condition: !!cargo.otp_cell_number && normalized_otp_code.length !== 6 && matchesChoice(user_choice,otp_phrases.email)": {
+          "condition: !!cargo.otp_cell_number && normalized_otp_code.length !== 6 && pickWholeChoice(otp_words,[{key:'email',phrases:otp_phrases.email}]) === 'email'": {
             "id": "otp_use_email",
             "type": "FLOW",
             "value": "authenticate-user",
@@ -3096,7 +3110,7 @@
             "value": "switch-to-text",
             "callType": "reboot"
           },
-          "condition: matchesChoice(user_choice,otp_phrases.resend)": {
+          "condition: pickWholeChoice(otp_words,[{key:'resend',phrases:otp_phrases.resend}]) === 'resend'": {
             "id": "otp_resend",
             "type": "FLOW",
             "value": "resend-otp-code",
@@ -3105,19 +3119,19 @@
               "resend_reason": "requested"
             }
           },
-          "condition: matchesChoice(user_choice,otp_phrases.cannot_find)": {
+          "condition: pickWholeChoice(otp_words,[{key:'cannot_find',phrases:otp_phrases.cannot_find}]) === 'cannot_find'": {
             "id": "otp_cannot_find",
             "type": "SAY",
             "value": "{{otp_where}}",
             "value_es": "{{otp_where_es}}"
           },
-          "condition: matchesChoice(user_choice,otp_phrases.another_way)": {
+          "condition: pickWholeChoice(otp_words,[{key:'another_way',phrases:otp_phrases.another_way}]) === 'another_way'": {
             "id": "otp_no_other_way",
             "type": "SAY",
             "value": "{{otp_where}}",
             "value_es": "{{otp_where_es}}"
           },
-          "condition: matchesChoice(user_choice,otp_phrases.later)": {
+          "condition: pickWholeChoice(otp_words,[{key:'later',phrases:otp_phrases.later}]) === 'later'": {
             "id": "otp_later",
             "type": "SAY",
             "value": "No problem. Say TEXT and I'll continue with you by message so you can do this when you are free, or {{cargo.verb}} the code whenever you are ready.",
@@ -3141,7 +3155,7 @@
             "variable": "noop",
             "value": "true"
           },
-          "condition: matchesChoice(user_choice,otp_phrases.noPhone) || (function otpPhoneUnavailable(value) {\n   const text=String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[’]/g,\"'\");\n   return /\\b(?:no longer|cannot|can't|dont|don't|do not)\\s+(?:have(?:\\s+access\\s+to)?|access|use)\\b[^.!?]{0,70}\\b(?:phone|number|mobile|cellphone)\\b/.test(text)\n      || /\\b(?:ya\\s+no|no)\\s+(?:tengo|puedo\\s+(?:usar|acceder))\\b[^.!?]{0,70}\\b(?:telefono|numero|celular|movil)\\b/.test(text);\n})(user_choice)": {
+          "condition: pickWholeChoice(otp_words,[{key:'noPhone',phrases:otp_phrases.noPhone}]) === 'noPhone'": {
             "id": "otp_no_phone",
             "type": "FLOW",
             "value": "generic-retry-with-options",
@@ -3235,6 +3249,12 @@
             "value": "send-otp-email-too",
             "callType": "call"
           },
+          "condition: !no_code_given && otp_reply && otp_reply.key === 'email' && cargo.otpAltSent === true": {
+            "id": "otp_ranked_email_sent",
+            "type": "SAY",
+            "value": "{{otp_where}}",
+            "value_es": "{{otp_where_es}}"
+          },
           "condition: !no_code_given && otp_reply && otp_reply.key === 'email'": {
             "id": "otp_ranked_email",
             "type": "FLOW",
@@ -3314,6 +3334,12 @@
             "type": "SAY",
             "value": "I understand. We still need to secure access to your account.",
             "value_es": "Entiendo. Aún necesitamos asegurar el acceso a su cuenta."
+          },
+          "condition: !no_code_given && otp_reply && otp_reply.key === 'later'": {
+            "id": "otp_ranked_later",
+            "type": "SAY",
+            "value": "No problem. Say TEXT and I'll continue with you by message so you can do this when you are free, or {{cargo.verb}} the code whenever you are ready.",
+            "value_es": "No hay problema. Diga TEXTO y sigo con usted por mensaje para que lo haga cuando esté libre, o {{cargo.verb_es}} el código cuando pueda."
           },
           "condition: !no_code_given && otp_reply && otp_reply.key === '__agent'": {
             "id": "otp_ranked_agent",
@@ -15730,7 +15756,7 @@
         "id": "address_street_held",
         "type": "SET",
         "variable": "held",
-        "value": "!!(reading && reading.proposalResume && cargo.forms[form].data.check)"
+        "value": "(function streetHeld(state,values,reading) {\n   const c=state.data.check,cur=Object.assign({},state.values,values);\n   return !!(reading&&reading.proposalResume&&c&&c.place===String(cur.zip ?? '')+'|'+String(cur.city || cur.city_state || ''));\n})(cargo.forms[form],values,reading)"
       },
       {
         "id": "address_street_lookup",
@@ -15846,7 +15872,7 @@
         "id": "address_street_checked",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.inputCheck=(function streetCheck(state,values,verdict,value,reading,keys,unit) {\n   const data=state.data,said=String(value),cur=Object.assign({},state.values,values);\n   const derived=state.accepted?.city?.origin==='derived',cityInput=data.city_known===true;\n   const setCity=v=>{if(!v.city)return;if(cityInput){state.values.city=v.city;cur.city=v.city;}else{state.values.city_state=v.city+(v.state?', '+v.state:'');cur.city_state=state.values.city_state;}};\n   const units=v=>{data.units_needed=!!(v&&v.units_needed);};\n   // the city Google names, when the form has none yet: one of the ZIP code's listed names (accents, case, punctuation folded), or any city when it lists none\n   const fold=x=>String(x ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\n   const cityFrom=v=>{if(!v||!v.city||!cityInput||cur.city)return '';const list=data.city_choices || [];if(!list.length)return v.city;const hit=list.find(c=>fold(c.key)===fold(v.city));return hit?String(hit.key):'';};\n   const take=(v,street)=>{\n      data.validation=Object.assign({},v,{input:{street,city:String(cur.city || data.street_city || cur.city_state || ''),zip:String(cur.zip || '')}});\n      data.street={street:v.street,said:data.check?data.check.said:said,verified:v.verified,city:v.city};\n   };\n   // the staged version checked again while it waits for the caller (the proposal's refresh): the same question\n   if(reading&&reading.proposalResume&&!reading.proposalApproval&&data.check)return {ok:true,value:said,proposal:data.check.proposal};\n   // YES to Google's version (the proposal's revalidation): its street, city and ZIP code\n   if(reading&&reading.proposalApproval&&data.check){\n      const v=data.check.verdict;\n      if(v.city_replaced||derived&&v.city&&cur.city!==v.city)setCity(v);\n      if(v.zip_replaced&&v.zip){state.values.zip=v.zip;cur.zip=v.zip;}\n      data.street_city=cityFrom(v);take(v,said);units(v);data.check=null;\n      return {ok:true,value:said};\n   }\n   // the unit checked with the street, and whether Google confirmed it: the unit's own check and the form's check read it\n   data.check_unit=unit&&verdict&&verdict.street?{unit:String(unit),confirmed:verdict.unit_confirmed===true}:null;\n   data.check=null;data.street_city=cityFrom(verdict);data.check_street=verdict&&verdict.street?verdict.street:'';data.check_rid=verdict?verdict.response_id:'';\n   // Google could not be asked, found nothing or named no street: the form goes on as before\n   if(!verdict||!verdict.street){data.validation=null;units(null);return {ok:true,value:said};}\n   // a city the form derived from the ZIP code follows Google's, as it follows an exact street match\n   if(derived&&verdict.city&&cur.city!==verdict.city){state.values.city=verdict.city;cur.city=verdict.city;}\n   const ask=verdict.ask==='place'&&!verdict.zip_replaced&&derived?'':verdict.ask;\n   if(ask&&!data.check_declined){\n      const q=ask==='street'?['Did you mean '+verdict.street+'?','¿Quiso decir '+verdict.street+'?']\n         :ask==='street_unconfirmed'?['I could not confirm '+said+'. Is that right?','No pude confirmar '+said+'. ¿Es correcto?']\n         :verdict.zip_replaced?['The ZIP code for that address is '+verdict.zip+'. Is that right?','El código postal de esa dirección es '+verdict.zip+'. ¿Es correcto?']\n         :['That ZIP code is in '+verdict.city+'. Is that right?','Ese código postal está en '+verdict.city+'. ¿Es correcto?'];\n      const proposal={question:q[0]+' '+keys.en,question_es:q[1]+' '+keys.es,on_declined:'address-check-declined'};\n      data.check={kind:ask,said,verdict,proposal};\n      return {ok:true,value:ask==='street'?verdict.street:said,proposal};\n   }\n   // asked once and declined: the caller's words, not verified\n   if(ask){data.validation=null;data.street={street:said,said,verified:false,city:''};units(Object.assign({},verdict,{verified:false}));return {ok:true,value:said};}\n   take(verdict,said);units(verdict);\n   return {ok:true,value:said};\n})(cargo.forms[form],values,verdict,value,reading,({en:yesNoKeys('en',cargo),es:yesNoKeys('es',cargo)}),unit), true)"
+        "value": "(cargo.inputCheck=(function streetCheck(state,values,verdict,value,reading,keys,unit) {\n   const data=state.data,said=String(value),cur=Object.assign({},state.values,values);\n   const derived=state.accepted?.city?.origin==='derived',cityInput=data.city_known===true;\n   const setCity=v=>{if(!v.city)return;if(cityInput){state.values.city=v.city;cur.city=v.city;}else{state.values.city_state=v.city+(v.state?', '+v.state:'');cur.city_state=state.values.city_state;}};\n   const units=v=>{data.units_needed=!!(v&&v.units_needed);};\n   // the city Google names, when the form has none yet: one of the ZIP code's listed names (accents, case, punctuation folded), or any city when it lists none\n   const fold=x=>String(x ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\n   const cityFrom=v=>{if(!v||!v.city||!cityInput||cur.city)return '';const list=data.city_choices || [];if(!list.length)return v.city;const hit=list.find(c=>fold(c.key)===fold(v.city));return hit?String(hit.key):'';};\n   const take=(v,street)=>{\n      data.validation=Object.assign({},v,{input:{street,city:String(cur.city || data.street_city || cur.city_state || ''),zip:String(cur.zip || '')}});\n      data.street={street:v.street,said:data.check?data.check.said:said,verified:v.verified,city:v.city};\n   };\n   // the staged version checked again while it waits for the caller (the proposal's refresh): the same question, while\n   // the ZIP code and city it was checked with stand (prod 2026-12-13 CA746c1e: a ZIP corrected at the proposal kept\n   // asking about the street as checked in the old one)\n   const place=String(cur.zip ?? '')+'|'+String(cur.city || cur.city_state || '');\n   if(reading&&reading.proposalResume&&!reading.proposalApproval&&data.check&&data.check.place===place)return {ok:true,value:said,proposal:data.check.proposal};\n   // YES to Google's version (the proposal's revalidation): its street, city and ZIP code\n   if(reading&&reading.proposalApproval&&data.check){\n      const v=data.check.verdict;\n      if(v.city_replaced||derived&&v.city&&cur.city!==v.city)setCity(v);\n      if(v.zip_replaced&&v.zip){state.values.zip=v.zip;cur.zip=v.zip;}\n      data.street_city=cityFrom(v);take(v,said);units(v);data.check=null;\n      return {ok:true,value:said};\n   }\n   // the unit checked with the street, and whether Google confirmed it: the unit's own check and the form's check read it\n   data.check_unit=unit&&verdict&&verdict.street?{unit:String(unit),confirmed:verdict.unit_confirmed===true}:null;\n   data.check=null;data.street_city=cityFrom(verdict);data.check_street=verdict&&verdict.street?verdict.street:'';data.check_rid=verdict?verdict.response_id:'';\n   // Google could not be asked, found nothing or named no street: the form goes on as before\n   if(!verdict||!verdict.street){data.validation=null;units(null);return {ok:true,value:said};}\n   // a city the form derived from the ZIP code follows Google's, as it follows an exact street match\n   if(derived&&verdict.city&&cur.city!==verdict.city){state.values.city=verdict.city;cur.city=verdict.city;}\n   const ask=verdict.ask==='place'&&!verdict.zip_replaced&&derived?'':verdict.ask;\n   if(ask&&!data.check_declined){\n      const q=ask==='street'?['Did you mean '+verdict.street+'?','¿Quiso decir '+verdict.street+'?']\n         :ask==='street_unconfirmed'?['I could not confirm '+said+'. Is that right?','No pude confirmar '+said+'. ¿Es correcto?']\n         :verdict.zip_replaced?['The ZIP code for that address is '+verdict.zip+'. Is that right?','El código postal de esa dirección es '+verdict.zip+'. ¿Es correcto?']\n         :['That ZIP code is in '+verdict.city+'. Is that right?','Ese código postal está en '+verdict.city+'. ¿Es correcto?'];\n      const proposal={question:q[0]+' '+keys.en,question_es:q[1]+' '+keys.es,on_declined:'address-check-declined'};\n      data.check={kind:ask,said,verdict,proposal,place:String(cur.zip ?? '')+'|'+String(cur.city || cur.city_state || '')};\n      return {ok:true,value:ask==='street'?verdict.street:said,proposal};\n   }\n   // asked once and declined: the caller's words, not verified\n   if(ask){data.validation=null;data.street={street:said,said,verified:false,city:''};units(Object.assign({},verdict,{verified:false}));return {ok:true,value:said};}\n   take(verdict,said);units(verdict);\n   return {ok:true,value:said};\n})(cargo.forms[form],values,verdict,value,reading,({en:yesNoKeys('en',cargo),es:yesNoKeys('es',cargo)}),unit), true)"
       },
       {
         "id": "address_street_unit_question",

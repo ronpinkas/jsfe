@@ -30,7 +30,7 @@ async function at(answer,option,detected='Balance',extra={},ranked=true){
 }
 let r=await at('my code never showed up','choice:resend');
 assert.equal(r.s.cargo.testResends,1);assert.doesNotMatch(r.s.response,/Let me explain/);
-assert.deepEqual(r.offered.options.filter(o=>o.startsWith('choice:')),['choice:email','choice:where','choice:cannot_find','choice:another_way','choice:resend','choice:has_code','choice:no_phone','choice:__agent','choice:usecase:pay','choice:exit:payment_link'],'the step offers (another account only after a caller-ID preselection), the use cases, the declared exits');
+assert.deepEqual(r.offered.options.filter(o=>o.startsWith('choice:')),['choice:email','choice:where','choice:cannot_find','choice:another_way','choice:resend','choice:has_code','choice:no_phone','choice:later','choice:__agent','choice:usecase:pay','choice:exit:payment_link'],'the step offers (another account only after a caller-ID preselection), the use cases, the declared exits');
 assert.match(r.offered.choices.find(c=>c.key==='usecase:pay').label,/^states the reason for the call: The caller wants to make a payment\.$/,'a use case is labelled by its description, without its Not: list');
 console.log('PASS a resend said in other words resends');
 // "Aquí está" (owner 2026-11-23; prod 2026-11-22 11:48 ended verification as a third word miss): the caller has the code or is

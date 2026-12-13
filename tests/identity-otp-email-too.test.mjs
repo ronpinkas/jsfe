@@ -34,15 +34,19 @@ async function begin(language,voice,altEmail='robin@example.com'){
 const ok=(cond,msg)=>{assert.ok(cond,msg);checks++;};
 const W={en:{text:'Okay, I also sent a code to your email ro***@example.com.',voice:'Okay, I also sent a code to your email starting with r, o, at example.com.',also:/the 6-digit verification code you received at cell ending with (0000|0, 0, 0, 0) or at your email (ro\*\*\*@example\.com|starting with r, o, at example\.com)\./,where:/^I sent it by text message to the cell ending with (0000|0, 0, 0, 0), and I also sent a code to your email/},
    es:{text:'Muy bien, también le envié un código a su correo ro***@example.com.',voice:'Muy bien, también le envié un código a su correo que empieza con r, o, arroba example.com.',also:/el código de verificación de 6 dígitos que recibió en celular que termina con (0000|0, 0, 0, 0) o en su correo (ro\*\*\*@example\.com|que empieza con r, o, arroba example\.com)\./,where:/^Se lo envié por mensaje de texto al celular que termina con (0000|0, 0, 0, 0), y también le envié un código a su correo/}};
+const RANKED={"Let's try another way.":'choice:another_way',"I'm sorry, there's no code.":'choice:resend'};
 const SAID={en:["I can't find it.","Let's try another way.","Don't have it.","I'm sorry, there's no code."],es:['No lo encuentro.','¿Hay otra forma?','No me llegó.','No lo tengo.']};
 for(const lang of ['en','es'])for(const voice of [false,true]){
    const w=W[lang],tag=`${lang} ${voice?'call':'text'}`;
    for(const said of SAID[lang]){
+      // a sentence reaches the reply ranker (owner 2026-12-13: whole replies only); its verdict, measured live, is stubbed here
+      rankOption=RANKED[said] || 'answers';
       await begin(lang,voice);
       const r=await say(said);
       ok(r.startsWith(voice?w.voice:w.text)&&w.also.test(r),`${tag}: "${said}" emails a second code and says so, no question [${r}]`);
       ok(emails.length===1&&emails[0].to==='robin@example.com'&&emails[0].additional===true&&!s.cargo.testResends,`${tag}: one email, additional; no text resent (${JSON.stringify(emails)})`);
    }
+   rankOption='answers';
    // either code works afterwards
    await begin(lang,voice);await say(SAID[lang][0]);
    let r=await say('111111');ok(s.cargo.otpVerified===true&&/TEST verified/.test(r),`${tag}: the texted code still works [${r}]`);
@@ -70,7 +74,7 @@ const NO_PHONE={en:["I don't have that phone number anymore.",'I changed my numb
 for(const lang of ['en','es'])for(const voice of [false,true]){
    const w=W[lang],tag=`${lang} ${voice?'call':'text'}`;
    for(const [i,said] of NO_PHONE[lang].entries()){
-      rankOption=i===0?'answers':'choice:no_phone';
+      rankOption='choice:no_phone';   // said in a sentence, the ranker reads it (owner 2026-12-13)
       await begin(lang,voice);
       let r=await say(said);
       ok(r.startsWith(voice?w.voice:w.text)&&emails.length===1&&emails[0].to==='robin@example.com'&&emails[0].additional===true,`${tag}: "${said}" emails a second code and says so [${r}]`);
@@ -80,6 +84,22 @@ for(const lang of ['en','es'])for(const voice of [false,true]){
       // caller may still give an email, which starts a new challenge there (curacao-identity-recovery-1021)
       ok(!emails.length&&(lang==='es'?/el código no le puede llegar ahí\. Puede usar el correo electrónico de su cuenta\./:/the code can't reach you there\. You can use the email on your account instead\./).test(r)&&!/AGENTE?\b/.test(r),`${tag}: "${said}" with no email known: nothing sent, an email may be given [${r}]`);
    }
+   rankOption='answers';
+}
+// The email word once the code went to the email too names where the code is (prod 2026-12-13 CA56b10d: "Y en el correo
+// dice, 3 0" dropped the code for the contact question): the code is still asked, the reply to the ranker. Before the email
+// code, the same word still asks to use the email instead.
+for(const [lang,said] of [['es','Y en el correo dice, 3 0'],['en','And in the email it says, 3 0']]){
+   rankOption='choice:has_code';
+   await begin(lang,true);await say(SAID[lang][0]);
+   let r=await say(said);
+   ok(!/(phone or email|teléfono o correo)/.test(r)&&s.cargo.otpAltSent===true,`${lang}: "${said}" after the email code keeps the code question [${r}]`);
+   r=await say('222222');ok(s.cargo.otpVerified===true,`${lang}: and the emailed code still works [${r}]`);
+   // a sentence is the ranker's (owner 2026-12-13: whole replies only): its EMAIL asks for the email when no code went there
+   rankOption='choice:email';
+   await begin(lang,true,'');
+   r=await say(lang==='es'?'mándelo a mi correo':'send it to my email');
+   ok(/(phone or email|teléfono o correo)/.test(r),`${lang}: before any email code, EMAIL asks for the email [${r}]`);
    rankOption='answers';
 }
 console.log(`OTP email too: ${checks} checks passed`);
