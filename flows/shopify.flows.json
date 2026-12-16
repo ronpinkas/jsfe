@@ -2445,7 +2445,8 @@
             "responseRules": {
               "heard": "{{(language === 'es' ? 'Productos mostrados: ' : 'Products shown: ') + cargo.shopifyShown.map(function(p){return p.label;}).join('; ') + '. ' + (language === 'es' ? 'Puede preguntar por disponibilidad, precios o el producto más barato. Para consultar tiendas cercanas, diga el número del producto. Diga TEXTO para recibir los enlaces. O diga LISTO.' : 'You can ask about stock, prices, or the cheapest shown product. To check nearby stores, say the product number. Say TEXT to get the links. Or say DONE.')}}",
               "answers": "asks for a fact about one or more of the shown products, exactly as shown (whether in stock, a price, which is cheapest, nearby stores, details of the one with a given number), or picks one of them by number or name",
-              "none": "a general request for non-specific products (something cheaper, something else, other products, export products, algo más barato)"
+              "none": "a general request for non-specific products (something cheaper, something else, other products, export products, algo más barato)",
+              "new_request": "clearly asks for something other than products (a payment, an order, an account, a person to speak to, an unrelated question)"
             }
           },
           "default": {
@@ -6794,16 +6795,16 @@
         "type": "array",
         "value": [
           {
-            "key": "other",
-            "label": "asks something about this order that its status, delivery date, tracking or items cannot answer, or complains that it is late or taking too long: why it has not shipped or is late, it has been a week, they said it would come today, having to wait so long; a refund or money back; or a complaint, such as a package shown as delivered that never arrived, delivered to the wrong address, or missing items"
-          },
-          {
             "key": "done",
-            "label": "needs nothing else about this order: that is all, no more questions, thanks"
+            "label": "says they need nothing else about these orders (that is all, no more questions, thanks)"
           },
           {
             "key": "not_listed",
-            "label": "cannot find their order in this list: it is not there, not showing, none of these, or they mean another order that is not listed"
+            "label": "says their order is not in this list (it is not there, none of these, another order that is not listed)"
+          },
+          {
+            "key": "other",
+            "label": "asks something about an order that its status, delivery date, tracking or items cannot answer, or complains that it is late (why it has not shipped or is late, it has been a week, they said it would come today, a refund or money back, a package shown as delivered that never arrived, delivered to the wrong address, missing items)"
           }
         ]
       }
@@ -6922,7 +6923,12 @@
               "flow": "shopify-ql-order-question",
               "reason": "shopify_order_question_yield"
             },
-            "responseChoices": "order_other"
+            "responseChoices": "order_other",
+            "responseRules": {
+              "heard": "{{'Orders shown: ' + shown.map(function(o,i){var s={UNFULFILLED:'not shipped yet',OPEN:'not shipped yet',PARTIALLY_FULFILLED:'partly shipped',FULFILLED:'shipped',IN_PROGRESS:'being prepared',PENDING_FULFILLMENT:'being prepared',ON_HOLD:'on hold',SCHEDULED:'scheduled',REQUEST_DECLINED:'delayed'}[o.fulfillmentStatus] || 'processing';return (i+1)+'. Order '+o.orderNumber+', '+String(o.createdAt || '').slice(0,10)+', '+(o.cancelled?'cancelled':s)+', $'+((o.total || {}).amount || '')+', items: '+(o.items || []).map(function(x){return x.title;}).join(' / ');}).join('; ') + '. Say its number in the list, or ask what you would like to know: where it is, when it arrives, or what is in it. If a package is not in the list, say or enter its tracking number.'}}",
+              "answers": "picks one of the shown orders (by its number in the list, its order number, date, total or an item in it), or asks where an order is, when it arrives, what is in it, its status or details, or about picking it up, or gives a tracking number",
+              "new_request": "asks to cancel or change an order, or clearly asks for something other than these orders (a payment, an account, a product to buy, a person to speak to, an unrelated question)"
+            }
           },
           "default": {
             "id": "order_reply_other_skip",

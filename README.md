@@ -434,7 +434,7 @@ text is never offered. **Arguments in an unread answer** (jsfe 1.36): the asked 
 `exact`. A confirmation's exhausted attempts go to the `give-up` worker.
 
 **Rules questions (`responseRules`, jsfe 1.118.0, owner 2026-12-16):** a DISPATCH step may declare `responseRules:
-{ heard, answers, none? }` (interpolated). The ranker then gets the question the caller heard (`heard`, never the step's
+{ heard, answers, none?, new_request? }` (interpolated; `new_request`, jsfe 1.119.0, replaces the generic rule's words for this question). The ranker then gets the question the caller heard (`heard`, never the step's
 `responseContext`, which stays the extraction's context) and one rule per option, written as instructions in a fixed order,
 and answers with ONE selection (`buildReplyRankRules`): abort; the declared choices (`"If the latest message <label>, select
 <key>."`); `answers` (`"If the latest message <answers>, select answers."`); the choices marked `after_answers: true`;
@@ -442,7 +442,7 @@ new_request; irrelevant; `none` (`"If the latest message is <none>, or no rule a
 highest-rated option wins when it clears its cut; otherwise the result is `none`. `answers` is never a default here: a reply
 that fits no rule is `none`, the flows end as at a new request (with the step's `recovery`), no intent detection runs, and the
 host answers. Not with `responseReasonFor` or `responseShape`. First use: the Shopify product list's follow-up, whose
-`search` choice (`after_answers`, parameters `search_query`, `refinement`) asks for products that were not shown.
+`search` choice (`after_answers`, parameters `search_query`, `refinement`) asks for products that were not shown. The Shopify order list's follow-up (jsfe 1.119.0) declares its choices done, not_listed and other before `answers`, and its own `new_request` (cancel or change an order is one). The task line names no process: "The caller was asked the question below."
 
 **Reason questions (`responseReasonFor`, `response.reason_for`, jsfe 1.19.0):** a question that asks WHY the caller does
 not want something (a cancellation's reason) names that thing, and the ranker is offered only `answers` and

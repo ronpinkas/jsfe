@@ -229,24 +229,24 @@ export function buildReplyRank(input: string, conversation: ReplyTurn[], questio
  * default; the host answers `none`. Order: abort, the question's choices, answers, the choices marked after_answers,
  * new_request, irrelevant, none.
  */
-export interface ReplyRules { heard: string; answers: string; none?: string }
-export const RULES_TASK = 'A workflow asked the caller a question. Select what the caller\'s latest message does with it, by the rules below, in order: the first rule that applies decides.';
+export interface ReplyRules { heard: string; answers: string; none?: string; new_request?: string }
+export const RULES_TASK = 'The caller was asked the question below. Select what the caller\'s latest message does with it, by the rules below, in order: the first rule that applies decides.';
 const RULE_TEXT = {
   abort: 'If the latest message withdraws the request (never mind, forget it, cancel it, I no longer want it) and asks for nothing else, select abort.',
-  new_request: 'If the latest message clearly asks for something outside this question\'s subject (a payment, an order, an account, a person to speak to, an unrelated question), select new_request.',
+  new_request: 'If the latest message clearly asks for something this question is not about (a different service or action, a person to speak to, an unrelated question), select new_request.',
   irrelevant: 'If the latest message is a stray word or name, or an unfinished sentence, and asks for nothing, select irrelevant.',
 };
 const noneRule = (extra: string) => extra ? `If the latest message is ${extra}, or no rule above applies, select none.` : 'If no rule above applies, select none.';
 const choiceRule = (c: ReplyChoice) => `If the latest message ${c.label}, select ${c.key}.`;
 export function buildReplyRankRules(input: string, conversation: ReplyTurn[], rules: ReplyRules, choices: ReplyChoice[] = []): ReplyRankRequest {
-  const heard = String(rules.heard || '').trim(), answers = String(rules.answers || '').trim(), none = String(rules.none || '').trim();
+  const heard = String(rules.heard || '').trim(), answers = String(rules.answers || '').trim(), none = String(rules.none || '').trim(), newRequest = String(rules.new_request || '').trim();
   if (!heard || !answers) throw new Error('rank_reply: a rules question needs the question heard and its answers rule');
   const ordered: [ReplyOption, string, string][] = [
     ['abort', 'abort', RULE_TEXT.abort],
     ...choices.filter(c => !c.after_answers).map(c => [`${CHOICE_PREFIX}${c.key}` as ReplyOption, c.key, choiceRule(c)] as [ReplyOption, string, string]),
     ['answers', 'answers', `If the latest message ${answers}, select answers.`],
     ...choices.filter(c => c.after_answers).map(c => [`${CHOICE_PREFIX}${c.key}` as ReplyOption, c.key, choiceRule(c)] as [ReplyOption, string, string]),
-    ['new_request', 'new_request', RULE_TEXT.new_request],
+    ['new_request', 'new_request', newRequest ? `If the latest message ${newRequest}, select new_request.` : RULE_TEXT.new_request],
     ['irrelevant', 'irrelevant', RULE_TEXT.irrelevant],
     [NONE_OPTION, 'none', noneRule(none)],
   ];

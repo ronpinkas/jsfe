@@ -624,7 +624,7 @@ export interface FlowStep {
   responseChoices?: string; // Declared array variable of { key, label }: the ranker may pick one; responseVariable gets { key }.
   responseReasonFor?: string; // What the caller does not want (interpolated): the reply is ranked as the reason for not wanting it.
   responseConcern?: string; // What the process does (interpolated): offers the ranker `concern`.
-  responseRules?: { heard: string; answers: string; none?: string }; // A rules question (interpolated): the question heard, what answering it means, and what else is `none`; the ranker selects one rule, `none` goes to the host.
+  responseRules?: { heard: string; answers: string; none?: string; new_request?: string }; // A rules question (interpolated): the question heard, what answering it means, and what else is `none`; the ranker selects one rule, `none` goes to the host.
   responseShape?: string; // A frame variable: when it holds 'choice', the reply ranker asks one native choice among the options (a list question).
   responseConcernForm?: string; // A form instance (interpolated): its chain's user_description, rendered with that form's data and values in scope, offers `concern`.
   tool?: string;
@@ -7674,7 +7674,7 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
       // A rules question (responseRules): the question heard and the answers rule, interpolated; an empty one is a flow error.
       let rules: ReplyRules | null = null;
       if (step.responseRules) {
-        rules = { heard: interpolateMessage(step.responseRules.heard,frame.contextStack,frame.variables,engine).trim(), answers: interpolateMessage(step.responseRules.answers,frame.contextStack,frame.variables,engine).trim(), none: step.responseRules.none ? interpolateMessage(step.responseRules.none,frame.contextStack,frame.variables,engine).trim() : '' };
+        rules = { heard: interpolateMessage(step.responseRules.heard,frame.contextStack,frame.variables,engine).trim(), answers: interpolateMessage(step.responseRules.answers,frame.contextStack,frame.variables,engine).trim(), none: step.responseRules.none ? interpolateMessage(step.responseRules.none,frame.contextStack,frame.variables,engine).trim() : '', new_request: step.responseRules.new_request ? interpolateMessage(step.responseRules.new_request,frame.contextStack,frame.variables,engine).trim() : '' };
         if (!rules.heard || !rules.answers) { guardedRoutingFailed = true; throw new Error('Contextual response rules resolved empty'); }
       } else {
         // the generic reply ranker
