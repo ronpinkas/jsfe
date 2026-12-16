@@ -29,7 +29,7 @@ flowchart TD
    b4(["dispatch: intent detection"])
    class b4 endstep
    c3 -- "!candidate.invalidSelection && !/^(?:[1-5](?: please)?#124;yes#124;si#124;sí#124;stoc…" --> b4
-   n5["set noop"]
+   n5["set response"]
    c3 -- "else" --> n5
    DONE(["end (back to caller)"])
    class DONE endstep

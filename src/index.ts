@@ -38,8 +38,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 **/
 import { buildFlowStage, buildParameterStage, hasStageParameters } from './host/intent-stages.js';
 import type { IntentStageRequest } from './host/intent-stages.js';
-import { buildReplyRank, CHOICE_PREFIX } from './host/reply-rank.js';
-import type { ReplyRankRequest, ReplyOption, ReplyChoice } from './host/reply-rank.js';
+import { buildReplyRank, buildReplyRankRules, CHOICE_PREFIX } from './host/reply-rank.js';
+import type { ReplyRankRequest, ReplyOption, ReplyChoice, ReplyRules } from './host/reply-rank.js';
 
 /*
   // Deploy new version to NPM:
@@ -624,6 +624,7 @@ export interface FlowStep {
   responseChoices?: string; // Declared array variable of { key, label }: the ranker may pick one; responseVariable gets { key }.
   responseReasonFor?: string; // What the caller does not want (interpolated): the reply is ranked as the reason for not wanting it.
   responseConcern?: string; // What the process does (interpolated): offers the ranker `concern`.
+  responseRules?: { heard: string; answers: string; none?: string }; // A rules question (interpolated): the question heard, what answering it means, and what else is `none`; the ranker selects one rule, `none` goes to the host.
   responseShape?: string; // A frame variable: when it holds 'choice', the reply ranker asks one native choice among the options (a list question).
   responseConcernForm?: string; // A form instance (interpolated): its chain's user_description, rendered with that form's data and values in scope, offers `concern`.
   tool?: string;
@@ -3877,11 +3878,13 @@ async function detectFlowInTwoStages(input: string, engine: Engine, flows: FlowD
  * when the host says `answers` is the default because no option cleared its cut (`fallback: true`); an answer
  * without that flag (a text model's pick, or a host that does not send it) is a confident one.
  */
-async function rankReply(input: string, engine: Engine, question: string, choices: ReplyChoice[] = [], reasonFor = '', concern = '', shape: 'noul' | 'choice' = 'noul'): Promise<{ option: ReplyOption, confident: boolean, also: string[] }> {
+async function rankReply(input: string, engine: Engine, question: string, choices: ReplyChoice[] = [], reasonFor = '', concern = '', shape: 'noul' | 'choice' = 'noul', rules: ReplyRules | null = null): Promise<{ option: ReplyOption, confident: boolean, also: string[] }> {
   const { input: cleanInput, conversation } = buildDetectFlowRequest(input, engine.lastChatTurn, []);
-  const request = buildReplyRank(cleanInput, conversation, question, choices, { reasonFor, concern, shape });
+  const request = rules ? buildReplyRankRules(cleanInput, conversation, rules, choices) : buildReplyRank(cleanInput, conversation, question, choices, { reasonFor, concern, shape });
   const reply = parseStageReply(await fetchAiResponse(request.llm.system, request.llm.user, engine.aiCallback, engine.aiTimeOut, stageSchema('rank_reply', request.llm.schema), request));
-  const option = String(reply.option ?? '') as ReplyOption;
+  // A rules question's text-model schema names a choice by its key: the option is choice:<key>.
+  const said = String(reply.option ?? '');
+  const option = (rules && !request.options.includes(said as ReplyOption) && request.options.includes(`${CHOICE_PREFIX}${said}` as ReplyOption) ? `${CHOICE_PREFIX}${said}` : said) as ReplyOption;
   if (!request.options.includes(option)) throw new Error(`rank_reply: "${option.slice(0, 40)}" is not an offered option`);
   const confident = reply.fallback !== true;
   logger.info(`rank_reply: ${option}${confident ? '' : ' (default: no option cleared the cut)'} for ${JSON.stringify(cleanInput)}`);
@@ -3904,7 +3907,7 @@ function readResponseChoices(value: unknown): ReplyChoice[] {
     if (!key || keys.has(key)) throw new Error('Contextual response choices need unique nonempty keys');
     keys.add(key);
     if (choice?.parameters !== undefined && (!Array.isArray(choice.parameters) || !choice.parameters.length || choice.parameters.some((p: any) => !String(p?.name ?? '').trim() || !String(p?.description ?? '').trim()))) throw new Error(`Contextual response choice '${key}': parameters need a name and a description`);
-    return { key, label: String(choice?.label ?? '').trim() || key, ...(choice?.route === 'new_request' ? { route: 'new_request' as const } : {}), ...(choice?.parameters ? { parameters: choice.parameters.map((p: any) => ({ name: String(p.name), type: String(p.type || 'string'), description: String(p.description) })) } : {}) };
+    return { key, label: String(choice?.label ?? '').trim() || key, ...(choice?.route === 'new_request' ? { route: 'new_request' as const } : {}), ...(choice?.after_answers === true ? { after_answers: true } : {}), ...(choice?.parameters ? { parameters: choice.parameters.map((p: any) => ({ name: String(p.name), type: String(p.type || 'string'), description: String(p.description) })) } : {}) };
   });
 }
 
@@ -7668,7 +7671,15 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
       const reasonFor = declaration?.reasonFor ? interpolateMessage(declaration.reasonFor,frame.contextStack,frame.variables,engine).trim() : '';
       // A question whose process is described (a form's user_description) offers `concern`; empty offers nothing more.
       const concern = renderConcern(declaration, frame, engine);
-      try { ({ option, confident, also } = await rankReply(judgedInput,engine,question,choices,reasonFor,concern,declaration?.shape && frame.variables[declaration.shape] === 'choice' ? 'choice' : 'noul')); } catch (error) { guardedRoutingFailed = true; throw error; }
+      // A rules question (responseRules): the question heard and the answers rule, interpolated; an empty one is a flow error.
+      let rules: ReplyRules | null = null;
+      if (step.responseRules) {
+        rules = { heard: interpolateMessage(step.responseRules.heard,frame.contextStack,frame.variables,engine).trim(), answers: interpolateMessage(step.responseRules.answers,frame.contextStack,frame.variables,engine).trim(), none: step.responseRules.none ? interpolateMessage(step.responseRules.none,frame.contextStack,frame.variables,engine).trim() : '' };
+        if (!rules.heard || !rules.answers) { guardedRoutingFailed = true; throw new Error('Contextual response rules resolved empty'); }
+      } else {
+        // the generic reply ranker
+      }
+      try { ({ option, confident, also } = await rankReply(judgedInput,engine,question,choices,reasonFor,concern,declaration?.shape && frame.variables[declaration.shape] === 'choice' ? 'choice' : 'noul',rules)); } catch (error) { guardedRoutingFailed = true; throw error; }
       // A declared choice routed as a new request (route: 'new_request') leaves like one.
       const pickedChoice = option.startsWith(CHOICE_PREFIX) ? choices.find(c => CHOICE_PREFIX + c.key === option) : undefined;
       if (pickedChoice?.route === 'new_request') {
@@ -7751,6 +7762,14 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
         else { /* no typed response: the flow reads the reply itself */ }
         logger.info(`Contextual DISPATCH in '${frame.flowName}': the reply means nothing here; the flow continues`);
         return false;
+      } else if (option === 'none') {
+        // A rules question's reply that fits no rule (owner 2026-12-16): the host answers it, no flow is started, and the
+        // flows end as at a new request, with this step's recovery (a retained form is resumable).
+        ranked = 'none';
+        stampStepRecovery(step,frame,engine);
+        terminateForDispatch(frame,engine);
+        logger.info(`Contextual DISPATCH in '${frame.flowName}': the reply fits no rule; the host answers this turn`);
+        return true;
       } else if (option === 'abort') {
         // No recovery stamp: the caller chose to stop, so the host has nothing to resume or post-mortem. The generic reply
         // answers, never the global exit (owner 2026-11-11: a model's reading of a withdrawal is not the caller's EXIT).
@@ -9547,7 +9566,7 @@ export class WorkflowEngine implements Engine {
         try { validateContextualResponseStep(step,flowDef); } catch(error:any) { state.errors.push(`DISPATCH step \"${step.id}\" in flow \"${flowDef.name}\": ${error.message}`); }
         // DISPATCH always routes the turn's own input — no value. It may declare the ending of the
         // flows it ends (`outcome` / `reason`, kept only when no flow matches).
-        const extra = Object.keys(step).filter(k => !['id', 'type', 'outcome', 'reason', 'recovery', 'onResponse', 'responseContext', 'responseParameters', 'responseVariable', 'responseChoices', 'responseReasonFor', 'responseConcern', 'responseConcernForm', 'responseStay', 'responseShape', 'onNoIntent'].includes(k));
+        const extra = Object.keys(step).filter(k => !['id', 'type', 'outcome', 'reason', 'recovery', 'onResponse', 'responseContext', 'responseParameters', 'responseVariable', 'responseChoices', 'responseReasonFor', 'responseConcern', 'responseConcernForm', 'responseStay', 'responseShape', 'responseRules', 'onNoIntent'].includes(k));
         if (extra.length > 0) {
           state.errors.push(`DISPATCH step "${step.id}" in flow "${flowDef.name}" has invalid attribute(s) ${extra.map(k => `"${k}"`).join(', ')} - DISPATCH takes only "id", "outcome", "reason", "recovery", "onResponse" "responseContext", "responseParameters", "responseVariable", "responseChoices" and "onNoIntent"`);
         } else if (step.onResponse !== undefined && step.onResponse !== 'continue') {

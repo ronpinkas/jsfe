@@ -20,14 +20,17 @@
 
 export const REPLY_OPTIONS = ['answers', 'abort', 'new_request', 'irrelevant'] as const;
 /** The fixed options, or `choice:<key>` for a declared choice. */
-export type ReplyOption = typeof REPLY_OPTIONS[number] | 'concern' | `choice:${string}`;
+export type ReplyOption = typeof REPLY_OPTIONS[number] | 'concern' | 'none' | `choice:${string}`;
+/** A rules question's result when its message fits no rule, or no rule clears its cut: the host answers (owner 2026-12-16). */
+export const NONE_OPTION = 'none' as const;
 /** Offered when the question names what its process does (DISPATCH responseConcern, from a form's user_description). */
 export const CONCERN_OPTION = 'concern' as const;
 /** A choice the question offers: its key and the words that describe it to the ranker. */
 // route 'new_request': a pick of this choice is a new request, routed by intent detection (an exit the flow declares).
 // parameters: a pick of this choice also extracts these from the reply (intent stage 2), read as { key, arguments }.
 export interface ReplyChoiceParameter { name: string; type: string; description: string }
-export interface ReplyChoice { key: string; label: string; route?: 'new_request'; parameters?: ReplyChoiceParameter[] }
+// after_answers: in a rules question, this choice's rule follows the `answers` rule (a fact about what was shown wins over it).
+export interface ReplyChoice { key: string; label: string; route?: 'new_request'; parameters?: ReplyChoiceParameter[]; after_answers?: boolean }
 export const CHOICE_PREFIX = 'choice:';
 /** An open question's reply that clears no option is its answer (owner decision 2026-10-26). */
 export const REPLY_DEFAULT: ReplyOption = 'answers';
@@ -71,6 +74,8 @@ export interface ReplyRankRequest {
   reasonFor?: string;
   /** what the process does (the step's responseConcern): offers `concern` */
   concern?: string;
+  /** 'rules': instructions in order, one selection; `none` when nothing fits (buildReplyRankRules) */
+  mode?: 'rules';
   llm: { system: string; user: string; schema: Record<string, unknown> };
   systemOne: { state: Record<string, unknown>; questions: Record<string, unknown>; index: { id: string; option: ReplyOption; value?: string }[] };
 }
@@ -217,11 +222,58 @@ export function buildReplyRank(input: string, conversation: ReplyTurn[], questio
   };
 }
 
+/**
+ * A rules question (DISPATCH responseRules, owner 2026-12-16): the ranker gets the question the caller heard and one rule
+ * per option, written as instructions in a fixed order, and answers with ONE selection. `answers` is a rule of its own (the
+ * step's sentence for what answering this question means), so a reply that fits no rule is `none`, never an answer by
+ * default; the host answers `none`. Order: abort, the question's choices, answers, the choices marked after_answers,
+ * new_request, irrelevant, none.
+ */
+export interface ReplyRules { heard: string; answers: string; none?: string }
+export const RULES_TASK = 'A workflow asked the caller a question. Select what the caller\'s latest message does with it, by the rules below, in order: the first rule that applies decides.';
+const RULE_TEXT = {
+  abort: 'If the latest message withdraws the request (never mind, forget it, cancel it, I no longer want it) and asks for nothing else, select abort.',
+  new_request: 'If the latest message clearly asks for something outside this question\'s subject (a payment, an order, an account, a person to speak to, an unrelated question), select new_request.',
+  irrelevant: 'If the latest message is a stray word or name, or an unfinished sentence, and asks for nothing, select irrelevant.',
+};
+const noneRule = (extra: string) => extra ? `If the latest message is ${extra}, or no rule above applies, select none.` : 'If no rule above applies, select none.';
+const choiceRule = (c: ReplyChoice) => `If the latest message ${c.label}, select ${c.key}.`;
+export function buildReplyRankRules(input: string, conversation: ReplyTurn[], rules: ReplyRules, choices: ReplyChoice[] = []): ReplyRankRequest {
+  const heard = String(rules.heard || '').trim(), answers = String(rules.answers || '').trim(), none = String(rules.none || '').trim();
+  if (!heard || !answers) throw new Error('rank_reply: a rules question needs the question heard and its answers rule');
+  const ordered: [ReplyOption, string, string][] = [
+    ['abort', 'abort', RULE_TEXT.abort],
+    ...choices.filter(c => !c.after_answers).map(c => [`${CHOICE_PREFIX}${c.key}` as ReplyOption, c.key, choiceRule(c)] as [ReplyOption, string, string]),
+    ['answers', 'answers', `If the latest message ${answers}, select answers.`],
+    ...choices.filter(c => c.after_answers).map(c => [`${CHOICE_PREFIX}${c.key}` as ReplyOption, c.key, choiceRule(c)] as [ReplyOption, string, string]),
+    ['new_request', 'new_request', RULE_TEXT.new_request],
+    ['irrelevant', 'irrelevant', RULE_TEXT.irrelevant],
+    [NONE_OPTION, 'none', noneRule(none)],
+  ];
+  const options = ordered.map(o => o[0]);
+  const named = ordered.map(o => o[1]);
+  const schema = { type: 'object', additionalProperties: false, required: ['option'], properties: { option: { type: 'string', enum: named } } };
+  const task = `${RULES_TASK}\n\nThe question the caller heard:\n${heard}`;
+  const system = [task, '', ...ordered.map(o => o[2]), '', '<json-schema>', JSON.stringify(schema), '</json-schema>', '', 'Respond ONLY with valid JSON matching the schema. No other text.'].join('\n');
+  const criteria: Record<string, string> = {};
+  const index: { id: string; option: ReplyOption; value?: string }[] = [];
+  ordered.forEach((o, i) => { criteria[`o${i}`] = o[2]; index.push({ id: 'pick', option: o[0], value: `o${i}` }); });
+  return {
+    task: 'rank_reply', mode: 'rules', input, conversation, question: heard, options, ...(choices.length ? { choices } : {}),
+    llm: { system, user: conversationText(conversation, input), schema },
+    systemOne: {
+      state: { assistant_instructions: task, conversation: conversation.map(t => ({ role: t.role, content: t.content })), latest_message: input },
+      questions: { pick: { type: 'choice', criteria, instructions: 'Which rule applies first to the latest message?' } },
+      index,
+    },
+  };
+}
+
 /** A text model's answer as the canonical reply; throws when it names no offered option. */
 export function decodeReplyRankLlm(text: string, request: ReplyRankRequest): { option: ReplyOption } {
   const parsed = parseJsonObject(text);
   const said = String(parsed.option ?? '').trim().toLowerCase();
-  const option = request.options.find(o => o === said);
+  const option = request.options.find(o => o === said) ?? (request.mode === 'rules' ? request.options.find(o => o === `${CHOICE_PREFIX}${said}`) : undefined);
   if (!option) throw new Error(`rank_reply: "${said.slice(0, 40)}" is not an offered option`);
   return { option };
 }
@@ -237,6 +289,18 @@ export function decodeReplyRankSystemOne(
   { threshold = REPLY_YES_THRESHOLD, cuts = REPLY_CUTS }: { threshold?: number; cuts?: Partial<Record<ReplyOption, number>> } = {}
 ): { option: ReplyOption; also?: string[]; scores: Record<string, number>; fallback: boolean } {
   const scores: Record<string, number> = {};
+  if (request.mode === 'rules') {
+    // One selection: the highest-rated option, if it clears its own cut; otherwise none (the host answers).
+    for (const q of request.systemOne.index) {
+      const p = Number(answers?.[q.id]?.probabilities?.[q.value!]);
+      if (!Number.isFinite(p)) throw new Error(`System One: question ${q.id} unanswered`);
+      scores[q.option] = p;
+    }
+    const best = request.options.reduce((a, b) => (scores[b] > scores[a] ? b : a));
+    return scores[best] >= (cuts[best] ?? threshold) ? { option: best, scores, fallback: false } : { option: NONE_OPTION, scores, fallback: true };
+  } else {
+    // the independent questions below
+  }
   for (const q of request.systemOne.index) {
     // a list question's one choice: each option's probability is its score (the same cuts apply)
     const noul = Number(q.value !== undefined ? answers?.[q.id]?.probabilities?.[q.value] : answers?.[q.id]?.noul);

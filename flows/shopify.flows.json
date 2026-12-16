@@ -2341,6 +2341,23 @@
           {
             "key": "text",
             "label": "wants the links to the shown products sent by text message: TEXT, text for the links, text me the link, send them to my phone, texto para los enlaces"
+          },
+          {
+            "key": "search",
+            "label": "asks for products that were not shown: a different product, or the shown products in another color, size, feature or price range",
+            "after_answers": true,
+            "parameters": [
+              {
+                "name": "search_query",
+                "type": "string",
+                "description": "Product type, brand and features named by the caller, in the original language. Extract the product phrase from a question asking whether it is sold, its price or availability. Leave unset only when no product is named, such as a greeting or a reference to prior results; put changed constraints on prior products in refinement."
+              },
+              {
+                "name": "refinement",
+                "type": "string",
+                "description": "Changed color, size, budget or features for products previously shown, such as in white or under 200 dollars. Leave search_query empty when the caller refers to prior products rather than naming a new product."
+              }
+            ]
           }
         ]
       }
@@ -2424,7 +2441,12 @@
             ],
             "responseVariable": "response",
             "responseContext": "product follow-up for the search \"{{cargo.shopifyProducts.query}}\". The shown products are {{cargo.shopifyShown.map(function(p){return p.label;}).join(\"; \")}}. Asking which of these are in stock, their price, the cheapest, a listed ordinal or nearby stores is a response to this task. Questions about existing results continue and extract the specific asked fact and product_number: which ones are in stock / cuáles están disponibles, their price / cuánto cuesta, or cheapest / más barato. A different product OR a request to find another color, size, feature or budget continues this product task with a fresh search, extracting search_query for a named new product or refinement for changes to prior products. For example, those in white / esos en color blanco continues with refinement set to the changed color; it requires a fresh search. Unrelated requests go to their handler.",
-            "responseChoices": "pd_choices"
+            "responseChoices": "pd_choices",
+            "responseRules": {
+              "heard": "{{(language === 'es' ? 'Productos mostrados: ' : 'Products shown: ') + cargo.shopifyShown.map(function(p){return p.label;}).join('; ') + '. ' + (language === 'es' ? 'Puede preguntar por disponibilidad, precios o el producto más barato. Para consultar tiendas cercanas, diga el número del producto. Diga TEXTO para recibir los enlaces. O diga LISTO.' : 'You can ask about stock, prices, or the cheapest shown product. To check nearby stores, say the product number. Say TEXT to get the links. Or say DONE.')}}",
+              "answers": "asks for a fact about one or more of the shown products, exactly as shown (whether in stock, a price, which is cheapest, nearby stores, details of the one with a given number), or picks one of them by number or name",
+              "none": "a general request for non-specific products (something cheaper, something else, other products, export products, algo más barato)"
+            }
           },
           "default": {
             "id": "product_dialog_classify_skip",
@@ -2433,6 +2455,12 @@
             "value": "true"
           }
         }
+      },
+      {
+        "id": "product_dialog_search_pick",
+        "type": "SET",
+        "variable": "response",
+        "value": "response && response.key === 'search' ? Object.assign({asked:'results'}, response.arguments || {}) : response"
       },
       {
         "id": "product_dialog_valid",
@@ -5108,7 +5136,7 @@
         "id": "dk_question",
         "type": "SET",
         "variable": "question",
-        "value": "{{(cargo.orderAsk === 'track' ? 'Which order would you like to track? ' : cargo.orderAsk === 'delivery' ? 'Which order are you asking about? ' : cargo.orderAsk === 'items' || cargo.orderAsk === 'pickup' ? 'Which order are you asking about? ' : 'Hi ' + ((cargo.shopifyOrders.customer || {}).firstName || '') + '! ') + 'Here are your online orders:'}}\n\n{{cargo.shopifyOrders.orders.slice(0, cargo.voice ? 3 : 5).map((o, i) => `${i+1}. Order ${o.orderNumber}, ${o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-US', Object.assign({ month: 'long', day: 'numeric', timeZone: 'UTC' }, new Date(o.createdAt).getUTCFullYear() !== new Date().getUTCFullYear() ? { year: 'numeric' } : {})) : ''}, ${o.cancelled ? 'cancelled' : ({ UNFULFILLED: 'not shipped yet', OPEN: 'not shipped yet', PARTIALLY_FULFILLED: 'partly shipped', FULFILLED: 'shipped', IN_PROGRESS: 'being prepared', PENDING_FULFILLMENT: 'being prepared', ON_HOLD: 'on hold', SCHEDULED: 'scheduled', REQUEST_DECLINED: 'delayed', FULFILLMENT_NOT_REQUIRED: 'nothing to ship' }[o.fulfillmentStatus] || 'processing')}, ${(function orderMoney(total,language,voice,moneySpeech){\n const value=total && typeof total==='object' && !Array.isArray(total)?total.amount:undefined;\n if(typeof value!=='number' && (typeof value!=='string' || !/^\\d+(?:\\.\\d+)?$/.test(value.trim())))return '';\n const amount=Number(value);if(!Number.isFinite(amount) || amount<0)return '';\n const text=amount.toFixed(2),raw=total.currencyCode ?? total.currency;\n const currency=typeof raw==='string' && /^[A-Za-z]{3}$/.test(raw.trim())?raw.trim().toUpperCase():'';\n if(currency==='USD')return voice&&typeof moneySpeech==='function'?moneySpeech(text,language,true):'$'+text;\n return currency?currency+' '+text:text+(language==='es'?' (moneda no indicada)':' (currency not provided)');\n})(o.total,language,!!cargo.voice,amountToSpeech) || (language==='es'?'total no indicado':'total not provided')}`).join(cargo.voice ? '. ' : '\\n')}}\n\n{{cargo.verb.replace(/^./, c => c.toUpperCase())}} its number in the list, or ask what you would like to know: where it is, when it arrives, or what is in it.{{cargo.shopifyTrackingByNumber ? (cargo.voice ? ' If a package is not in the list, say or enter its tracking number.' : ' If a package is not in the list, type its tracking number.') : ''}}"
+        "value": "{{(cargo.orderAsk === 'track' ? 'Which order would you like to track? ' : cargo.orderAsk === 'delivery' ? 'Which order are you asking about? ' : cargo.orderAsk === 'items' || cargo.orderAsk === 'pickup' ? 'Which order are you asking about? ' : 'Hi ' + ((cargo.shopifyOrders.customer || {}).firstName || '') + '! ') + 'Here are your online orders:'}}\n\n{{cargo.shopifyOrders.orders.slice(0, cargo.voice ? 3 : 5).map((o, i) => `${i+1}. Order ${o.orderNumber}, ${o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-US', Object.assign({ month: 'long', day: 'numeric', timeZone: 'UTC' }, new Date(o.createdAt).getUTCFullYear() !== new Date().getUTCFullYear() ? { year: 'numeric' } : {})) : ''}, ${o.cancelled ? 'cancelled' : ({ UNFULFILLED: 'not shipped yet', OPEN: 'not shipped yet', PARTIALLY_FULFILLED: 'partly shipped', FULFILLED: 'shipped', IN_PROGRESS: 'being prepared', PENDING_FULFILLMENT: 'being prepared', ON_HOLD: 'on hold', SCHEDULED: 'scheduled', REQUEST_DECLINED: 'delayed', FULFILLMENT_NOT_REQUIRED: 'nothing to ship' }[o.fulfillmentStatus] || 'processing')}, ${(function orderMoney(total,language,voice,moneySpeech){\n const value=total && typeof total==='object' && !Array.isArray(total)?total.amount:undefined;\n if(typeof value!=='number' && (typeof value!=='string' || !/^\\d+(?:\\.\\d+)?$/.test(value.trim())))return '';\n const amount=Number(value);if(!Number.isFinite(amount) || amount<0)return '';\n const text=amount.toFixed(2),raw=total.currencyCode ?? total.currency;\n const currency=typeof raw==='string' && /^[A-Za-z]{3}$/.test(raw.trim())?raw.trim().toUpperCase():'';\n if(currency==='USD')return voice&&typeof moneySpeech==='function'?moneySpeech(text,language,true):'$'+text;\n return currency?currency+' '+text:text+(language==='es'?' (moneda no indicada)':' (currency not provided)');\n})(o.total,language,!!cargo.voice,amountToSpeech) || (language==='es'?'total no indicado':'total not provided')}`).join(cargo.voice ? '.\\n' : '\\n')}}\n\n{{cargo.verb.replace(/^./, c => c.toUpperCase())}} its number in the list, or ask what you would like to know: where it is, when it arrives, or what is in it.{{cargo.shopifyTrackingByNumber ? (cargo.voice ? ' If a package is not in the list, say or enter its tracking number.' : ' If a package is not in the list, type its tracking number.') : ''}}"
       },
       {
         "id": "dk_question_es",
