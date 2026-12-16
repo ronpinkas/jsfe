@@ -208,5 +208,14 @@ export function syncDeclaredSendables(cargo, flows) {
       } else {
          // nothing declared and nothing to remove: cargo is left as it was
       }
+      // The flow that takes a document SendCopy cannot send here (documentRequests: true, jsfe 1.120.0): the first one
+      const requests = (Array.isArray(flows) ? flows : []).find((flow) => flow?.documentRequests === true);
+      if (requests) {
+         cargo.documentRequestFlow = requests.id;
+      } else if (cargo.documentRequestFlow !== undefined) {
+         delete cargo.documentRequestFlow;
+      } else {
+         // none declared, none recorded
+      }
    }
 }

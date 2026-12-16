@@ -9,6 +9,7 @@ flowchart LR
    switch_to_text --> give_up["give-up"]
    live_agent_requested(["LiveAgentRequested · live-agent-requested"])
    send_copy(["SendCopy · send-copy"])
+   send_copy --> x__cargo_documentRequestFlow_[("#123;#123;cargo.documentRequestFlow#125;#125; (not in this checkout)")]
    send_copy --> ask_choice["ask-choice"]
    send_copy -.-> send_copy_destination_answer["send-copy-destination-answer"]
    send_copy --> ask_email["ask-email"]

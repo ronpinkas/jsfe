@@ -19758,6 +19758,11 @@
         "description": "true when what the user asks for, also when they only name it ('receipt of purchase', 'mi contrato'), is none of item's values: a document this conversation did not produce. false when they point to something said ('that', 'it') or it is one of item's values."
       },
       {
+        "name": "asked",
+        "type": "string",
+        "description": "When unavailable is true: the document the user asks for, in their words ('the receipt of my purchase', 'mi contrato'); empty otherwise."
+      },
+      {
         "name": "no_closing",
         "type": "boolean",
         "internal": true,
@@ -19773,6 +19778,18 @@
       "noop": {
         "type": "boolean",
         "value": false
+      },
+      "sc_asked": {
+        "type": "string",
+        "value": ""
+      },
+      "sc_req_medium": {
+        "type": "string",
+        "value": ""
+      },
+      "sc_req_destination": {
+        "type": "string",
+        "value": ""
       },
       "sc_items": {
         "type": "array",
@@ -20014,6 +20031,63 @@
         "type": "SET",
         "variable": "sc_doc_list",
         "value": "sc_items.map(function (i) { return (language === 'es' && i.label_es) || i.label; }).join(language === 'es' ? '; ' : '; ')"
+      },
+      {
+        "id": "sc_asked",
+        "type": "SET",
+        "variable": "sc_asked",
+        "value": "typeof asked === 'string' ? asked : ''"
+      },
+      {
+        "id": "sc_req_medium",
+        "type": "SET",
+        "variable": "sc_req_medium",
+        "value": "typeof medium === 'string' ? medium : ''"
+      },
+      {
+        "id": "sc_req_destination",
+        "type": "SET",
+        "variable": "sc_req_destination",
+        "value": "typeof destination === 'string' ? destination : ''"
+      },
+      {
+        "id": "sc_request",
+        "type": "CASE",
+        "branches": {
+          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true') && !!cargo.documentRequestFlow": {
+            "id": "sc_request_call",
+            "type": "FLOW",
+            "value": "{{cargo.documentRequestFlow}}",
+            "callType": "call",
+            "parameters": {
+              "document": "{{sc_asked}}",
+              "medium": "{{sc_req_medium}}",
+              "destination": "{{sc_req_destination}}"
+            }
+          },
+          "default": {
+            "id": "sc_request_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sc_request_end",
+        "type": "CASE",
+        "branches": {
+          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true') && !!cargo.documentRequestFlow": {
+            "id": "sc_request_done",
+            "type": "END"
+          },
+          "default": {
+            "id": "sc_request_end_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
       },
       {
         "id": "sc_offered",

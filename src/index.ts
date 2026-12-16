@@ -867,6 +867,7 @@ export interface FlowDefinition {
   safetyRevisionCompat?: string; // The earlier fingerprint revision of an unchanged declaration, accepted from a saved session.
   primary?: boolean; // Whether this flow is a primary entry point for users (default: false)
   channels?: ('voice' | 'text')[]; // Channels on which intent detection may start this primary (absent: every channel; owner 2026-12-08)
+  documentRequests?: boolean; // jsfe 1.120.0: SendCopy hands a document it cannot send here to this flow, called with {document, medium, destination} (the first such flow)
   sendable?: { key: string; label: string; label_es?: string; media?: ('text' | 'email')[] }; // Always sendable (SendCopy); this flow is its sender, called with {medium, destination, args}
   replaceTarget?: boolean; // A REPLACE step with toParent may return to this flow's waiting frame instead of adding another (default: false)
   loopBound?: string; // This flow is on a loop that a runtime limit ends: names the limit, for the flow-trap check (a test must drive it)
@@ -9413,6 +9414,9 @@ export class WorkflowEngine implements Engine {
     if (flowDef.sendable !== undefined) {
       const problem = sendableDeclarationError(flowDef.sendable);
       if (problem) state.errors.push(`Flow "${flowDef.name}": ${problem}`);
+    }
+    if (flowDef.documentRequests !== undefined && typeof flowDef.documentRequests !== 'boolean') {
+      state.errors.push(`Flow "${flowDef.name}": documentRequests must be true or false`);
     }
   }
 

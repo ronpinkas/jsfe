@@ -59,11 +59,12 @@ const sendCopy = defineWorker({
       { name: 'medium', type: 'string', enum: ['text', 'email'], description: "How the user asks to have it sent: text for a text message or SMS ('mensaje', 'texto'), email for an email ('correo')." },
       { name: 'destination', type: 'string', description: 'The phone number or email address the user gave to send it to, as given.' },
       { name: 'unavailable', type: 'boolean', description: "true when what the user asks for, also when they only name it ('receipt of purchase', 'mi contrato'), is none of item's values: a document this conversation did not produce. false when they point to something said ('that', 'it') or it is one of item's values." },
+      { name: 'asked', type: 'string', description: "When unavailable is true: the document the user asks for, in their words ('the receipt of my purchase', 'mi contrato'); empty otherwise." },
       { name: 'no_closing', type: 'boolean', internal: true, description: 'Internal: true when the calling flow continues the conversation itself, so no closing question is asked.' },
       { name: 'other_destination', type: 'boolean', description: "true when the user asks to send it to a different, new or other phone number or email than their own, without saying what it is ('another number', 'a different email', 'otro número', 'a mi otro correo'); false when they give the number or email, or name none." },
    ],
    variables: vars({
-      noop: false, sc_items: [], sc_offered: '', sc_what: '', sc_what_es: '', sc_key: '', sc_item: null, sc_last: null, sc_last_head: '', sc_offer_q: '', sc_offer_q_es: '', sc_doc_list: '', sc_email: '', sc_phone: '',
+      noop: false, sc_asked: '', sc_req_medium: '', sc_req_destination: '', sc_items: [], sc_offered: '', sc_what: '', sc_what_es: '', sc_key: '', sc_item: null, sc_last: null, sc_last_head: '', sc_offer_q: '', sc_offer_q_es: '', sc_doc_list: '', sc_email: '', sc_phone: '',
       sc_medium: '', sc_medium_q: '', sc_medium_q_es: '', sc_given: '', sc_other: false, sc_too_long: false, sc_media: [], sc_forced: '', sc_to: '', sc_subject: '', sc_content: '', sc_sent: false, sc_link: '', sc_on_file: '', sc_account_email: false, sc_email_q: '', sc_email_q_es: '', sc_read_back: false, sc_ask: false, sc_warning: '', sc_warning_es: '', sc_target: '', sc_confirm_q: '', sc_confirm_q_es: '',
    }),
    steps: [
@@ -81,6 +82,13 @@ const sendCopy = defineWorker({
       // a named thing this conversation does not hold is never swapped for the latest reply (owner 2026-12-12; prod 12-11 "send me the
       // receipt" of a past purchase was offered, and texted, the last answer): what can be sent is named, the registered documents
       // and the whole conversation, and the turn goes back to the assistant
+      set('sc_asked', 'sc_asked', "typeof asked === 'string' ? asked : ''"),
+      set('sc_req_medium', 'sc_req_medium', "typeof medium === 'string' ? medium : ''"),
+      set('sc_req_destination', 'sc_req_destination', "typeof destination === 'string' ? destination : ''"),
+      // a document this conversation does not hold goes to the tenant's document request flow when one declares documentRequests
+      // (owner 2026-12-16: a receipt of a purchase is requested as a CRM ticket); without one, what can be sent is named
+      when('sc_request', "!sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true') && !!cargo.documentRequestFlow", call('sc_request_call', '{{cargo.documentRequestFlow}}', { document: '{{sc_asked}}', medium: '{{sc_req_medium}}', destination: '{{sc_req_destination}}' })),
+      when('sc_request_end', "!sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true') && !!cargo.documentRequestFlow", end('sc_request_done')),
       when('sc_offered', "!sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')", set('sc_offered_set', 'sc_offered', "(function (l) { return l.length > 1 ? l.slice(0, -1).join(', ') + (language === 'es' ? ' o ' : ' or ') + l[l.length - 1] : l.join(''); })(sc_items.filter(function (i) { return i.kind === 'document' || i.kind === 'conversation'; }).map(function (i) { var t = (language === 'es' && i.label_es) || i.label; return /^[A-Z0-9]{2,}\\b/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1); }))")),
       when('sc_unavailable', "!sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')", say('sc_unavailable_say', "I can't send that from here.{{sc_offered ? ' I can send you ' + sc_offered + '.' : ''}}" + ANYTHING_ELSE, 'No puedo enviarle eso desde aquí.{{sc_offered ? \' Puedo enviarle \' + sc_offered + \'.\' : \'\'}}' + ANYTHING_ELSE_ES)),
       when('sc_unavailable_end', "!sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')", end('sc_unavailable_done', { outcome: 'unresolved', reason: 'not_sendable' })),
