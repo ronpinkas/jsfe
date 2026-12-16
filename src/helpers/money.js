@@ -13,7 +13,7 @@ export function validateMoneyOptions(options) {
 const NUMERIC_MONEY=/^(?:\$\s*)?(?:\d{1,3}(?:[,.]\d{3})+|\d+)(?:[.,]\d{1,2})?(?:\s*(?:dollars?|d[oó]lar(?:es)?|bucks?|\$))?(?:\s*(?:and|con|y)\s*(?:un\s*)?\d{1,2}(?:\s*(?:cents?|centavos?))?)?$|^\d{1,2}\s*(?:cents?|centavos?)$|^(?:\$\s*)?(?:\d{1,3}(?:[,.]\d{3})+|\d+)[.,]\d{2}\s*(?:cents?|centavos?)$|^(?:\$\s*)?(?:\d|\d{3,})\s+\d{2}$/i;
 // A payment said as a noun is the same instruction: 'pago de 100 dólares', 'un pago de', 'a payment of' (owner 2026-11-18: at the
 // recovery offer 'Pago de 100 dólares.' was asked whether 100 was the card's expiration date).
-const PAYMENT_PREFIX=/^(?:(?:(?:i (?:want to|would like to|will) |i['’]d like to |i['’]ll )?make )?(?:a )?payment(?: of)?|(?:i (?:want to|would like to|can|am able to|will) |i['’]d like to )?pay|(?:quiero |quisiera |puedo |s[ií] puedo |voy a )?(?:pagar|abonar)|(?:no,?\s+)?make it|(?:(?:quiero |quisiera |voy a )?hacer )?(?:un )?(?:pago|abono)(?: de)?)\s*(?=\$|\d|[a-záéíóúüñ])/i;
+const PAYMENT_PREFIX=/^(?:(?:(?:i (?:want to|wanted to|would like to|will) |i['’]d like to |i['’]ll )?make )?(?:a )?payment(?: of)?|(?:i (?:want to|wanted to|would like to|can|am able to|will) |i['’]d like to )?pay|(?:quiero |quer[ií]a |quisiera |puedo |s[ií] puedo |voy a )?(?:pagar|abonar)|(?:no,?\s+)?make it|(?:(?:quiero |quer[ií]a |quisiera |voy a )?hacer )?(?:un )?(?:pago|abono)(?: de)?)\s*(?=\$|\d|[a-záéíóúüñ])/i;
 // The field named with its value ("100 amount", "the amount is 100", "monto 100"): the amount, said as such.
 // 'la suma de 220 dólares' (owner 2026-11-25; prod 2026-11-24 12:45 got the security-code hint) and 'the sum of'.
 const AMOUNT_LABEL_PREFIX=/^(?:(?:the|el|la)\s+)?(?:amount|sum|monto|cantidad|suma)(?:\s+(?:is|of|es|de))?[:\s]+(?=\$|\d)/i;
