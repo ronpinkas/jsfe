@@ -28,63 +28,54 @@ flowchart TD
    n3["set di_keys, di_differ, di_shown, di_shown_es, di_choices, di_value, di_q…"]
    b2 --> n3
    c1 -- "else" --> n3
-   c4{"case"}
-   n3 --> c4
-   b5[["call ask-choice di_prompt"]]
-   class b5 flowstep
-   c4 -- "di_differ" --> b5
+   n4[["call ask-choice di_prompt"]]
+   class n4 flowstep
+   n3 --> n4
+   n5["set assignment_side_effect, di_pick"]
+   n4 --> n5
    c6{"case"}
-   b5 --> c6
-   c4 -- "else" --> c6
-   b7[["call ask-choice di_prompt"]]
-   class b7 flowstep
-   c6 -- "!di_differ" --> b7
-   n8["set assignment_side_effect, di_pick"]
+   n5 --> c6
+   b7["set assignment_side_effect"]
+   c6 -- "di_pick" --> b7
+   n8["set di_words"]
    b7 --> n8
    c6 -- "else" --> n8
    c9{"case"}
    n8 --> c9
-   b10["set assignment_side_effect"]
-   c9 -- "di_pick" --> b10
-   n11["set di_words"]
-   b10 --> n11
-   c9 -- "else" --> n11
-   c12{"case"}
-   n11 --> c12
-   b13(["dispatch: intent detection"])
-   class b13 endstep
-   c12 -- "!di_pick && di_words #gt;= 3 && !di_must" --> b13
-   c14{"case"}
-   c12 -- "else" --> c14
-   b15["set di_misses"]
-   c14 -- "!di_pick" --> b15
-   c16{"case"}
-   b15 --> c16
-   c14 -- "else" --> c16
-   b17(["dispatch: intent detection"])
-   class b17 endstep
-   c16 -- "!di_pick && di_misses #gt;= 2 && !di_must" --> b17
-   c18{"case"}
-   c16 -- "else" --> c18
-   b19(["replace → disambiguate-input"])
-   class b19 endstep
-   c18 -- "!di_pick" --> b19
+   b10(["dispatch: intent detection"])
+   class b10 endstep
+   c9 -- "!di_pick && di_words #gt;= 3 && !di_must" --> b10
+   c11{"case"}
+   c9 -- "else" --> c11
+   b12["set di_misses"]
+   c11 -- "!di_pick" --> b12
+   c13{"case"}
+   b12 --> c13
+   c11 -- "else" --> c13
+   b14(["dispatch: intent detection"])
+   class b14 endstep
+   c13 -- "!di_pick && !di_must" --> b14
+   c15{"case"}
+   c13 -- "else" --> c15
+   b16(["replace → disambiguate-input"])
+   class b16 endstep
+   c15 -- "!di_pick" --> b16
+   c17{"case"}
+   c15 -- "else" --> c17
+   b18[["call collect-input-accept"]]
+   class b18 flowstep
+   c17 -- "di_pick" --> b18
+   n19["set di_next, di_rest"]
+   b18 --> n19
+   c17 -- "else" --> n19
    c20{"case"}
-   c18 -- "else" --> c20
-   b21[["call collect-input-accept"]]
-   class b21 flowstep
-   c20 -- "di_pick" --> b21
-   n22["set di_next, di_rest"]
-   b21 --> n22
-   c20 -- "else" --> n22
-   c23{"case"}
-   n22 --> c23
-   b24(["replace → disambiguate-input"])
-   class b24 endstep
-   c23 -- "di_next.length #gt; 0" --> b24
+   n19 --> c20
+   b21(["replace → disambiguate-input"])
+   class b21 endstep
+   c20 -- "di_next.length #gt; 0" --> b21
    DONE(["end (back to caller)"])
    class DONE endstep
-   c23 -- "else" --> DONE
+   c20 -- "else" --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

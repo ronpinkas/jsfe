@@ -346,12 +346,12 @@ export function formInitialReadings(state, supplied = {},cargo={}) {
          continue;
       }
       if (!own(supplied,input.name)||!hasFormValue(supplied[input.name])||!input.profile)continue;
-      // An amount the model extracted at activation is taken only where the caller said it, read from the caller's words
-      // (owner 2026-11-18): not said, the form asks for it. A value the host or a flow passed is read as given.
+      // An amount the model extracted at activation is read from where the caller said it (owner 2026-11-18); not found there,
+      // the model's value is taken (owner 2026-12-17: never refused; the payment confirms it). A value the host or a flow passed is read as given.
       const said=String(supplied.userInput||'');
       const extracted=Array.isArray(supplied.__extracted_arguments)&&supplied.__extracted_arguments.includes(input.name);
       const grounded=extracted&&input.profile.kind==='amount'&&said.trim()&&typeof supplied[input.name]!=='object'?groundAmount(said,supplied[input.name]):undefined;
-      if(grounded===null)continue;
+      // if(grounded===null)continue; // until 2026-12-17
       const value=grounded?grounded.text:supplied[input.name];
       // Said with its money word ("$300", "300 dollars"): the caller stated this amount, so an option the request was only
       // read as (Jev's "monthly" for "each month") never makes it a question (owner 2026-12-12, prod 12-11 ced4b3b0).

@@ -7,7 +7,7 @@
 
 - **Parameters:** 
   - `form_instance`: form_instance
-- **Calls:** [ask-choice](ask-choice.md) (call), [collect-geocoded-address](collect-geocoded-address.md) (replace)
+- **Calls:** [ask-choice](ask-choice.md) (call), [collect-input-accept](collect-input-accept.md) (call), [collect-geocoded-address](collect-geocoded-address.md) (replace)
 - **Tools:** none
 - **Called by:** [collect-geocoded-address](collect-geocoded-address.md)
 
@@ -21,11 +21,17 @@ flowchart TD
    n1[["call ask-choice part_question"]]
    class n1 flowstep
    n0 --> n1
-   n2["set part"]
+   n2["set part, part_hits"]
    n1 --> n2
-   n3(["replace → collect-geocoded-address"])
-   class n3 endstep
-   n2 --> n3
+   c3{"case"}
+   n2 --> c3
+   b4[["call collect-input-accept"]]
+   class b4 flowstep
+   c3 -- "part_hits.length #gt; 0" --> b4
+   n5(["replace → collect-geocoded-address"])
+   class n5 endstep
+   b4 --> n5
+   c3 -- "else" --> n5
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

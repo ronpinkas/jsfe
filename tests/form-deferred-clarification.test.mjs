@@ -10,14 +10,14 @@ const quiet={info(){},debug(){},warn(){},error(){}};
 let checks=0;const test=async(name,fn)=>{await fn();checks++;console.log('PASS '+name);};
 const selection={name:'selection',exclusive:true,label:'payment',question:'An amount or an option?',question_es:'¿Un monto o una opción?',
  any_of:[{name:'amount',label:'amount',label_es:'monto',profile:{kind:'amount',min:1}},
-  {name:'option',label:'payment option',label_es:'opción de pago',profile:{kind:'choice',choices:[{key:'monthly',phrases:['monthly','1500']},{key:'full',phrases:['full balance']}]}}]};
-let rankPick=null;
+  {name:'option',label:'payment option',label_es:'opción de pago',profile:{kind:'choice',choices:[{key:'monthly',phrases:['monthly','1500','75']},{key:'full',phrases:['full balance']}]}}]};
+let rankPick=null,extracted=null;
 function fixture(){
  const form=defineForm({id:'pay',name:'Pay',primary:true,description:'Make a payment',contract:{summary:'Make a payment'},stop:'cargo.stopPay',
   inputs:[{name:'account',label:'account',profile:{kind:'choice',choices:[{key:'50',phrases:['50']},{key:'51',phrases:['51']}]},question:'Which account?',question_es:'¿Qué cuenta?'},selection],
   after:[{id:'pay-done',type:'SET',variable:'noop',value:'(cargo.paid=cargo.forms[form_instance].values,true)'}]});
  const ranked=[];
- const ai=async(system,user,schema,r)=>{if(r&&r.task==='rank_reply'){ranked.push({input:r.input,options:r.options});const o=(typeof rankPick==='function'?rankPick(r.input,r.options):null)||'answers';return JSON.stringify({option:o});}return JSON.stringify({flowName:'None',parameters:{}});};
+ const ai=async(system,user,schema,r)=>{if(r&&r.task==='extract_parameters')return JSON.stringify({parameters:extracted||{}});if(r&&r.task==='rank_reply'){ranked.push({input:r.input,options:r.options});const o=(typeof rankPick==='function'?rankPick(r.input,r.options):null)||'answers';return JSON.stringify({option:o});}return JSON.stringify({flowName:'None',parameters:{}});};
  const engine=new WorkflowEngine(quiet,ai,linkFormSchemas([...FLOWS,form]),[],STANDARD_FUNCTIONS,{},false,'en');engine.disableCommands();
  let session=engine.initSession('synthetic',crypto.randomUUID(),'en');session.cargo.voice=false;
  return {ranked,get session(){return session;},set(k,v){session.cargo[k]=v;},
@@ -75,6 +75,23 @@ await test('a reply in words that restates a value goes to the reply ranker, nev
 await test('the label alone still picks: PAYMENT OPTION',async()=>{
  const t=fixture();await t.say('pay 1500 monthly',conflict);await t.say('51');await t.say('PAYMENT OPTION');
  assert.deepEqual(t.session.cargo.paid,{account:'51',option:'monthly'},JSON.stringify(t.session.cargo.paid));assert.equal(t.ranked.length,0);
+});
+await test('one value read two ways: a whole key or label picks; any other reply goes to the ranker, which extracts the value it states (prod 12-16 17:11)',async()=>{
+ // Owner 2026-12-17: every matcher is tight lexical, else the reply ranker with all its options and argument extraction. Prod CA130fbb:
+ // "Monto de la cuenta, 50 50 215 dólares." at "¿50 es su monto o su subcuenta?" was picked by the label word "monto" inside the
+ // sentence and the $215 it named was dropped. ('75' is both an amount and the monthly option's phrase.)
+ const at=async()=>{const t=fixture();await t.say('pay',{});await t.say('51');assert.match(await t.say('75'),/^Is 75 your amount or your payment option\?/);return t;};
+ const run=async(said,pick,args)=>{const t=await at();rankPick=pick?(i,o)=>o.find(x=>x==='choice:'+pick||x===pick):null;extracted=args||null;try{await t.say(said);}finally{rankPick=null;extracted=null;}return t;};
+ let t=await run('Amount, 215 dollars.','r0',{amount:'215'});
+ assert.equal(t.ranked.length,1,'the ranker read it');assert.deepEqual(t.session.cargo.paid,{account:'51',amount:'215'},JSON.stringify(t.session.cargo.paid));
+ t=await run('Amount, 215 dollars.','r0',{amount:'999'});
+ assert.deepEqual(t.session.cargo.paid,{account:'51',amount:'999'},'the extracted amount is taken even when the words do not show it (owner 2026-12-17; the payment confirms it): '+JSON.stringify(t.session.cargo.paid));
+ for(const said of ['Monto, doscientos quince.','Amount, two hundred fifteen.','Monto de la cuenta, 50 50 215 dólares.']){
+  t=await run(said,'r0',{amount:'215'});assert.deepEqual(t.session.cargo.paid,{account:'51',amount:'215'},said+' '+JSON.stringify(t.session.cargo.paid));}
+ t=await run('Amount, 215 dollars.',null,null);
+ assert.equal(t.session.cargo.paid,undefined,'no pick: nothing taken '+JSON.stringify(t.session.cargo.paid));
+ for(const [said,paid] of [['Amount.',{account:'51',amount:'75'}],['1',{account:'51',amount:'75'}],['Payment option.',{account:'51',option:'monthly'}]]){
+  t=await run(said,null,null);assert.deepEqual(t.session.cargo.paid,paid,said+' '+JSON.stringify(t.session.cargo.paid));assert.equal(t.ranked.length,0,said+': lexical, no ranker');}
 });
 await test('a value given at the question settles a kept conflict: never asked later, even after a reset',()=>{
  const cargo={};const id=openFormInstance(cargo,'pay-unit',[{name:'account',profile:{kind:'text'}},selection]);

@@ -72,7 +72,7 @@ await test('a confirmation: confirm.rank_parameters read the amount and the form
  let session=engine.initSession('synthetic',crypto.randomUUID(),'en');session.cargo.voice=false;
  const say=async(content,start)=>{session=JSON.parse(JSON.stringify(await engine.updateActivity({role:'user',content,...(start?{start:{flow:'pay',arguments:{amount:'25'}}}:{})},session)));return session.response||'';};
  assert.match(await say('start',true),/Pay 25 dollars/);
- cfg.args={amount:'40'};assert.match(await say('well actually the usual one please'),/Pay 25 dollars/,'an amount not said: confirmed as it was');assert.deepEqual(calls,['rank_reply','extract_parameters']);
+ cfg.args={amount:'40'};assert.match(await say('well actually the usual one please'),/Pay 40 dollars/,'an amount the caller\'s words do not show is taken, and confirmed (owner 2026-12-17: never refused)');assert.deepEqual(calls,['rank_reply','extract_parameters']);
  assert.match(await say('well actually the usual one, so 40'),/Pay 40 dollars/,'said: read from the caller (lexically, the amount is invited)');
  cfg.args={};assert.match(await say('hmm let me think'),/Pay 40 dollars/,'nothing extracted: asked again');
  assert.throws(()=>defineForm({id:'bad',name:'Bad',description:'b',contract:{summary:'b'},inputs:[{name:'amount',profile:{kind:'amount'}}],confirm:{question:'q',rank_parameters:[{name:'x'}]}}),/rank_parameters must list/);
@@ -97,13 +97,19 @@ await test("an argument answering the picked option's exclusive group replaces t
  assert.match(await say('start',true),/Due or another/);
  const r=await say('I would like to pay something else, like 40');assert.match(r,/ 40\?$/,r);assert.doesNotMatch(r,/option or/i);
 });
-await test('an amount the caller did not say is not taken: asked again (owner 2026-11-18)',async()=>{
+// Owner 2026-12-17: an extracted amount is never refused for not being found in the caller's words (that check refused correct
+// amounts); the payment confirms every amount. Until 2026-12-17 (owner 2026-11-18) both cases below were refused.
+await test('an amount the caller\'s words do not show is taken (owner 2026-12-17)',async()=>{
  const t=fixture({method:methodInput({invites:['amount']}),args:{amount:'30 dollars'}});await t.say('start',true);
- const r=await t.say('the usual payment, like last time');assert.equal(t.values.amount,undefined);assert.match(r,/Card or link/);
+ const r=await t.say('the usual payment, like last time');assert.equal(Number(t.values.amount),30);assert.match(r,/Card or link/);
 });
-await test('a piece of a number said is not an amount (prod 2026-11-17 CA3a7c: "43, 4, 97" proposed as $43)',async()=>{
+await test('a piece of a number said is taken as the model read it (prod 2026-11-17 CA3a7c; owner 2026-12-17: the payment confirms it)',async()=>{
  const t=fixture({method:methodInput({invites:['amount']}),args:{amount:'43'}});await t.say('start',true);
- const r=await t.say('43, 4, 97. Ya?');assert.equal(t.values.amount,undefined);assert.match(r,/Card or link/);
+ const r=await t.say('43, 4, 97. Ya?');assert.equal(Number(t.values.amount),43);assert.match(r,/Card or link/);
+});
+await test('two amounts said: a value the words do not show never overrides the one they read ("100 119 dollars": 119 with its money word; owner 2026-12-17)',async()=>{
+ const t=fixture({method:methodInput({invites:['amount']}),args:{amount:'119',amount_candidate:'100'}});await t.say('start',true);
+ const r=await t.say('I want to pay 100 119 dollars.');assert.equal(Number(t.values.amount),119,r);
 });
 await test("the caller's money word is kept: read from the caller's words, not the model's",async()=>{
  const t=fixture({method:methodInput({invites:['amount']}),args:{amount_candidate:'2'}});await t.say('start',true);

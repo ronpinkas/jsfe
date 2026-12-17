@@ -11,7 +11,8 @@ const loader=W('load-fact',[S('loaded',"(cargo.info={balance:17},true)")]);
 const catalog={subject:'test',source:{flow:'load-fact',result:'cargo.info',refresh:'per_turn'},facts:[],menu:{question:'Choose NO, PAY or a fact.',question_es:'Diga NO, PAGAR o un dato.',choices:[{key:'more_help',words:['no'],exact:true,flow:'neutral-action'},{key:'pay',words:['pay','pagar'],exact:true,flow:'neutral-action'}],done:{words:['no thanks','no gracias','done','nada'],say:'TERMINAL',say_es:'TERMINADO'}}};
 async function run(answers,provides,language='en'){
  const warnings=[],logger={info(){},debug(){},error(){},warn(...args){warnings.push(args.join(' '));}};
- const engine=new WorkflowEngine(logger,async()=>JSON.stringify({flowName:'None',parameters:{}}),linkFormSchemas([...FLOWS,action,loader]),[],STANDARD_FUNCTIONS,{},false,language);engine.disableCommands();
+ // a reply no phrase picks reaches the reply ranker (owner 2026-12-17); here it picks nothing
+ const engine=new WorkflowEngine(logger,async(_s,_u,_j,r)=>JSON.stringify(r?.task==='rank_reply'?{option:'answers'}:{flowName:'None',parameters:{}}),linkFormSchemas([...FLOWS,action,loader]),[],STANDARD_FUNCTIONS,{},false,language);engine.disableCommands();
  let session=engine.initSession('provider-menu',crypto.randomUUID(),language);session.cargo.info={balance:17};session.cargo.verb='type';session.cargo.verb_es='escriba';
  session=await engine.updateActivity({role:'user',content:'begin',start:{flow:'provider-menu',arguments:{provides}}},session);
  const responses=[];for(const content of answers){session=structuredClone(await engine.updateActivity({role:'user',content},structuredClone(session)));responses.push(session.response||'');}

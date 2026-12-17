@@ -860,7 +860,7 @@ export const FLOWS = [
     "name": "RankChoiceReply",
     "version": "1.0.0",
     "scope": "isolated",
-    "description": "Worker: rank an answer no reader matched over a question's declared choices and return the pick as cargo.rankedChoice ('' when none). insist: only the declared choices are offered and a new request is not taken (a withdrawal still ends the flows); otherwise a person is offered too and a new request leaves. firm: the 'yes' choice is never offered.",
+    "description": "Worker: rank an answer no reader matched over a question's declared choices and return the pick as cargo.rankedChoice ('' when none), and the arguments extracted for a picked choice that declares parameters as cargo.rankedArguments (null otherwise). insist: only the declared choices are offered and a new request is not taken (a withdrawal still ends the flows); otherwise a person is offered too and a new request leaves. firm: the 'yes' choice is never offered.",
     "parameters": [
       {
         "name": "question",
@@ -875,7 +875,7 @@ export const FLOWS = [
       {
         "name": "choices",
         "type": "array",
-        "description": "[{key, label?, phrases}] as ask-choice takes them"
+        "description": "[{key, label?, phrases, parameters?}] as ask-choice takes them; a choice's parameters ([{name, type?, description}]) are extracted when the ranker picks it"
       },
       {
         "name": "insist",
@@ -920,7 +920,7 @@ export const FLOWS = [
         "id": "rc_reset",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "cargo.rankedChoice = ''"
+        "value": "(cargo.rankedChoice = '', cargo.rankedArguments = null, true)"
       },
       {
         "id": "rc_question",
@@ -938,7 +938,7 @@ export const FLOWS = [
         "id": "rc_choices",
         "type": "SET",
         "variable": "rc_ranked",
-        "value": "(Array.isArray(choices) ? choices : []).filter(function(c,i,all){return c && c.key !== undefined && !((firm === true || firm === 'true') && String(c.key) === 'yes') && all.findIndex(function(o){return o && String(o.key) === String(c.key);}) === i;}).map(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p !== String(c.key);}).slice(0,6);return {key:String(c.key),label:String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key))};}).concat(rc_stay ? [] : [{key:'__agent',label:'speak with a person (a live agent)'}])"
+        "value": "(Array.isArray(choices) ? choices : []).filter(function(c,i,all){return c && c.key !== undefined && !((firm === true || firm === 'true') && String(c.key) === 'yes') && all.findIndex(function(o){return o && String(o.key) === String(c.key);}) === i;}).map(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p !== String(c.key);}).slice(0,6);return Object.assign({key:String(c.key),label:String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key))},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters.map(function(p){return {name:String(p.name),type:String(p.type || 'string'),description:String(p.description)};})} : {});}).concat(rc_stay ? [] : [{key:'__agent',label:'speak with a person (a live agent)'}])"
       },
       {
         "id": "rc_clear",
@@ -959,7 +959,7 @@ export const FLOWS = [
         "id": "rc_take",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "cargo.rankedChoice = reply && reply.key !== undefined && rc_ranked.some(function(c){return c.key === String(reply.key);}) ? String(reply.key) : ''"
+        "value": "(cargo.rankedChoice = reply && reply.key !== undefined && rc_ranked.some(function(c){return c.key === String(reply.key);}) ? String(reply.key) : '', cargo.rankedArguments = cargo.rankedChoice && reply.arguments && typeof reply.arguments === 'object' ? reply.arguments : null, true)"
       }
     ]
   }

@@ -104,7 +104,7 @@ flowchart LR
 | [contact-misread](contact-misread.md) | steps | Ask the contact question again after an answer that is no contact, then offer the common retry menu at the third miss in a row. |
 | [validate-us-phone](validate-us-phone.md) | steps | Validator: a US or Canada phone number, 10 digits or 11 starting with 1 (validatePhone); normalizes to its 10 digits. The phone reader alon… |
 | [validate-credit-card](validate-credit-card.md) | steps | Form validator: the security code has the length of the card brand, 4 digits for American Express (34, 37) and 3 for every other brand. Par… |
-| [rank-choice-reply](rank-choice-reply.md) | steps | Worker: rank an answer no reader matched over a question's declared choices and return the pick as cargo.rankedChoice ('' when none). insis… |
+| [rank-choice-reply](rank-choice-reply.md) | steps | Worker: rank an answer no reader matched over a question's declared choices and return the pick as cargo.rankedChoice ('' when none), and t… |
 | [send-copy-destination-answer](send-copy-destination-answer.md) | steps | Worker: answer_key 'email' when the answer holds an email address, 'text' when it is a phone number, else nothing. |
 | [transfer-to-line](transfer-to-line.md) | steps | Worker: offer to connect the caller with the tenant's department `line` (a key of cargo.transferLines). On a call inside its hours YES sets… |
 | [address-street-accepted](address-street-accepted.md) | steps | After the street: the city Google named fills a missing city; otherwise the city is asked. |

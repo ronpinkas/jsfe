@@ -334,23 +334,32 @@ export function groundAmount(utterance, value) {
 }
 /**
  * A model's argument read as the caller's answer (the reply ranker's extracted parameters, a picked correction's fields):
- * a value for an AMOUNT input is taken only where the caller said it (groundAmount), and read from those words, so its
- * money word and its whole number are the caller's; any other input is read from the value, as before. `utterance` is the
+ * a value for an AMOUNT input is read from where the caller said it (groundAmount), so its money word and its whole number
+ * are the caller's; not found there, the model's value is taken (owner 2026-12-17: never refused; the payment confirms it).
+ * Any other input is read from the value, as before. `utterance` is the
  * caller's whole answer, kept on every reading for the field's validator.
  */
 export function readArgument(said, utterance, candidates, current, choiceKey = '') {
    const read = readFormAnswer(said, candidates, current, choiceKey, []);
    const kindOf = (h) => ((candidates || []).find((c) => c.form === h.form && c.name === h.name)?.profile || {}).kind;
    if (!String(utterance ?? '').trim()) return read; else { /* the caller's words are known */ }
+   const unread = [];
    const ground = (h) => {
       if (kindOf(h) !== 'amount') return [{ ...h, utterance: asText(utterance) }]; else { /* an amount: the caller's words decide */ }
       const g = groundAmount(utterance, h.value);
-      if (!g) return []; else { /* said */ }
+      // if (!g) return []; else { /* said */ } // until 2026-12-17
+      // Not found in the caller's words: the model's value is taken (owner 2026-12-17: grounding refused correct amounts, e.g.
+      // "Monto, doscientos quince." with 215 extracted; the payment confirms every amount). Found: read from those words, as before.
+      // (unsaid: it yields to another argument found in the caller's words that read as no single value: `unread`.)
+      if (!g) return [{ ...h, utterance: asText(utterance), unsaid: true }]; else { /* said: read from the caller's words */ }
       const again = readFormAnswer(g.text, candidates, { form: h.form, name: h.name }, choiceKey, []).hits.filter((x) => x.form === h.form && x.name === h.name);
+      // Found in the caller's words, which read as no single value ('100 119 dólares'): recorded, so a value the words do not show yields.
+      if (!again.length) unread.push({ form: h.form, name: h.name }); else { /* read */ }
       return again.map((x) => ({ ...x, raw: g.text, utterance: asText(utterance) }));
    };
-   const ungrounded = read.hits.filter((h) => kindOf(h) === 'amount' && !groundAmount(utterance, h.value)).map((h) => ({ form: h.form, name: h.name, value: h.value, rule: 'not_said' }));
-   return { ...read, hits: read.hits.flatMap(ground), ambiguous: read.ambiguous.flatMap(ground), refused: [...(read.refused || []), ...ungrounded] };
+   // const ungrounded = read.hits.filter((h) => kindOf(h) === 'amount' && !groundAmount(utterance, h.value)).map((h) => ({ form: h.form, name: h.name, value: h.value, rule: 'not_said' })); // until 2026-12-17
+   const hits = read.hits.flatMap(ground), ambiguous = read.ambiguous.flatMap(ground);
+   return { ...read, hits, ambiguous, unread };
 }
 export function readFormAnswer(answer,candidates,current,choiceKey,questions=[]) {
    const raw=asText(answer),parts=raw.split(/([?;\n]|\b(?:and|y)\b)/i),asked=[];

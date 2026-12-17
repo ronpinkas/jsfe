@@ -1,4 +1,4 @@
-/** provides.menu.whole_phrases: a fact's phrase answers only as the whole reply. A phrase inside a sentence goes to the reply
+/** provides.menu (whole phrases unless whole_phrases: false): a fact's phrase answers only as the whole reply. A phrase inside a sentence goes to the reply
  * ranker, offered what the menu's reader accepts; a pick is taken with the facts it also clears; no pick is the host's, without
  * intent detection; a new request goes to intent detection. The stub scores through the real decoder and only what was offered. */
 import assert from 'node:assert/strict';
@@ -19,7 +19,7 @@ const catalog=(whole=true,unanswered=false)=>({subject:'account',source:{flow:'l
   {key:'duedate',description:'when the next payment is due',phrases:['due date'],path:'duedate',say:'DUE {value}',say_es:'VENCE {value}',public:true},
   {key:'limit',phrases:['credit limit'],path:'limit',say:'LIMIT {value}',say_es:'LIMITE {value}',public:true},
   {key:'summary',description:'never offered: no phrases',path:'balance',say:'SUMMARY',say_es:'RESUMEN',public:true}],
- menu:{...(whole?{whole_phrases:true}:{}),...(unanswered?{unanswered:{asked:['other'],choice:'pay',question:'Sorry, I cannot answer that. Pay now?',question_es:'Lo siento. ¿Pagar ahora?'}}:{}),question:'What next? Say PAY.',question_es:'¿Qué sigue? Diga PAGAR.',
+ menu:{...(whole===true?{whole_phrases:true}:whole==='default'?{}:{whole_phrases:false}),...(unanswered?{unanswered:{asked:['other'],choice:'pay',question:'Sorry, I cannot answer that. Pay now?',question_es:'Lo siento. ¿Pagar ahora?'}}:{}),question:'What next? Say PAY.',question_es:'¿Qué sigue? Diga PAGAR.',
   choices:[{key:'pay',exact:true,label:'make a payment now',phrases:['1','pay'],flow:'pay-flow'}],done:{phrases:['done'],say:'BYE',say_es:'ADIOS'}}});
 async function run(reply,scores,{whole=true,detect='None',language='en'}={}){
  const calls=[];let offered=null,labels=null;
@@ -66,11 +66,19 @@ await test('a new request goes to intent detection',async()=>{
  const t=await run('raise my credit limit',{new_request:0.9},{detect:'Other'});
  assert.ok(t.calls.includes('detect_flow')||t.calls.length>1,JSON.stringify(t.calls));assert.equal(t.session.cargo.other,true);assert.match(t.response,/OTHER/);
 });
-await test('a reply with no phrase is a plain DISPATCH to intent detection, without the ranker',async()=>{
- const t=await run('cancel everything',{},{detect:'Other'});assert.ok(!t.calls.includes('rank_reply'));assert.equal(t.session.cargo.other,true);
+// Owner 2026-12-17: a reply with words no phrase picked goes to the ranker too (until 2026-12-17 straight to intent detection).
+await test('a reply with no phrase goes to the ranker; its new request is routed by intent detection',async()=>{
+ const t=await run('cancel everything',{new_request:0.9},{detect:'Other'});assert.ok(t.calls.includes('rank_reply'),JSON.stringify(t.calls));assert.equal(t.session.cargo.other,true);
 });
-await test('without the attribute a phrase inside a sentence still answers: the default is unchanged',async()=>{
+await test('whole_phrases: false: a reply with no phrase is a plain DISPATCH to intent detection, without the ranker',async()=>{
+ const t=await run('cancel everything',{},{detect:'Other',whole:false});assert.ok(!t.calls.includes('rank_reply'));assert.equal(t.session.cargo.other,true);
+});
+// Owner 2026-12-17: whole phrases are the default; whole_phrases: false keeps a phrase anywhere (until 2026-12-17 that was the default).
+await test('whole_phrases: false: a phrase inside a sentence still answers, without the ranker',async()=>{
  const t=await run('why did my balance go up',{},{whole:false});assert.deepEqual(t.calls,[]);assert.match(t.response,/BALANCE/);
+});
+await test('no attribute: a phrase inside a sentence goes to the ranker (the default since 2026-12-17)',async()=>{
+ const t=await run('why did my balance go up',{'choice:fact:balance':0.9},{whole:'default'});assert.ok(t.calls.includes('rank_reply'),JSON.stringify(t.calls));assert.match(t.response,/BALANCE/);
 });
 await test('Spanish asks the Spanish question',async()=>{
  const t=await run('por qué my balance subió',{'choice:fact:balance':0.9},{language:'es'});assert.match(t.response,/SALDO/);
@@ -98,9 +106,9 @@ async function back(reply,scores,asked,next){
 await test('a question the ranker sent back to its own provider: sorry and the offer, not the facts again',async()=>{const t=await back('why did my balance go up',{new_request:.9},'balance');assert.match(t.first,/cannot answer that/);assert.match(t.first,/Pay now\? (?:Type YES, or type NO|Press 1 or say YES, or press 2 or say NO)\./,'the offer names its keys (owner 2026-11-14)');assert.doesNotMatch(t.first,/BALANCE/);});
 await test('yes runs the offered action',async()=>{const t=await back('why did my balance go up',{new_request:.9},'balance','yes please');assert.equal(t.session.cargo.paid,true);});
 await test('no returns to the menu',async()=>{const t=await back('why did my balance go up',{new_request:.9},'balance','no');assert.match(t.second,/What next/);assert.equal(t.session.cargo.paid,undefined);});
-await test('no phrase: a catch-all from intent detection is unanswered, a named fact is answered',async()=>{
- const a=await back('tell me more',{},'other');assert.match(a.first,/cannot answer that/);
- const b=await back('when do I owe it',{},'duedate');assert.match(b.first,/DUE/);assert.doesNotMatch(b.first,/cannot answer/);
+await test('no phrase, read by the ranker as a new request: a catch-all from intent detection is unanswered, a named fact is answered',async()=>{
+ const a=await back('tell me more',{new_request:.9},'other');assert.match(a.first,/cannot answer that/);
+ const b=await back('when do I owe it',{new_request:.9},'duedate');assert.match(b.first,/DUE/);assert.doesNotMatch(b.first,/cannot answer/);
 });
 await test('the mark lasts one question: answered, it is gone',async()=>{const t=await back('why did my balance go up',{new_request:.9},'balance','no');assert.equal(t.session.cargo.providerAsked,undefined);});
 console.log(`provider-menu-ranked: ${checks} tests`);

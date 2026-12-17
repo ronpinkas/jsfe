@@ -603,7 +603,7 @@ const rankedDispatch=(id,reason,stay=false,parameters='',shape='')=>({...yieldDi
 // (DISPATCH responseConcernForm: the engine renders it). The ranker is offered `concern` only then; a concern says the rendered
 // description, how to cancel, and the question again, with no attempt.
 const concernRoute=(id,input)=>[WHEN(id,'reply && reply.concern === true',SIDE(`${id}_line`,`(cargo.forms[form].concernText=String(reply.concern_text || ''),cargo.forms[form].feedback=cargo.forms[form].feedback || {},cargo.forms[form].feedback[${input}]='concern',true)`)),WHEN(`${id}_end`,'reply && reply.concern === true',END(`${id}_done`))];
-// A provider menu's fact named inside a longer sentence (provides.menu.whole_phrases): the phrase does not decide, the ranker
+// A provider menu's fact named inside a longer sentence (unless provides.menu.whole_phrases is false): the phrase does not decide, the ranker
 // does. It is offered every choice the menu's reader accepts. The result is cargo.providerReply: { key, also? }, key '' when no
 // choice was picked (the menu then hands the turn to the host, which holds the account in its user context).
 const readProviderReply={
@@ -628,17 +628,21 @@ const RANK_ARGUMENTS_JS=`(function(){
  var values=reply && reply.key!==undefined ? (reply.arguments || {}) : (reply || {});
  var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0] || {};
  var group=Array.isArray(spec.any_of) ? spec.any_of.map(function(i){return i.name;}) : null;
- var hits=[],ambiguous=[];
+ var hits=[],ambiguous=[],unread=[];
  declared.forEach(function(p){
   var said=String(values[p.name]===undefined || values[p.name]===null ? '' : values[p.name]).trim();
   if(!said)return;
   var target=p.reads ? {form:form,name:p.reads} : group ? {form:form,names:group} : {form:form,name:input};
   var read=enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, said), chain, form, target.names || [target.name], input);
   read.hits.forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});
-  ambiguous=ambiguous.concat(read.ambiguous);
+  ambiguous=ambiguous.concat(read.ambiguous);unread=unread.concat(read.unread || []);
  });
  var conflict=hits.some(function(h){return hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)!==String(h.value);});});
- return conflict ? {hits:[],ambiguous:[],conflict:true} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false};
+ // A value the model gave that the caller's words do not show yields to those words read two ways ('100 119 dólares'): the caller is asked
+ // which (owner 2026-12-17, with taking such a value at all).
+ var unsure=hits.some(function(h){return h.unsaid===true && ambiguous.concat(unread).some(function(a){return a.form===h.form && a.name===h.name;});});
+ // return conflict ? {hits:[],ambiguous:[],conflict:true} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false}; // until 2026-12-17
+ return conflict ? {hits:[],ambiguous:[],conflict:true} : unsure ? {hits:[],ambiguous:ambiguous,conflict:false} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false};
 })()`;
 const readFormChoice={
  id:'read-form-choice',name:'ReadFormChoice',version:'1.6.0',scope:'isolated',description:'Rank an unreadable answer to a choice question and take the offered option it picks, or a request for a person or for text; otherwise ask again. A withdrawal or a new request leaves with saved form progress.',
@@ -825,7 +829,10 @@ const disambiguate = {
       SET('di_values_differ','di_differ',"!readings.every(function (r) { return r.option === true; }) && readings.some(function (r) { var a = String(r.raw || r.value), b = String(readings[0].raw || readings[0].value), da = a.replace(/\\D/g, ''), db = b.replace(/\\D/g, ''); return da && db ? da !== db : a.trim().toLowerCase() !== b.trim().toLowerCase(); })"),
       SET('di_show','di_shown',"readings.map(function (r) { if (r.pii) { return ''; } else if (r.profile && r.profile.kind === 'choice') { var c = (r.profile.choices || []).filter(function (x) { return x.key === String(r.value); })[0] || {}; return String(c.label || ''); } else { return String(r.raw || r.value); } })"),
       SET('di_show_es','di_shown_es',"readings.map(function (r, i) { if (r.pii) { return ''; } else if (r.profile && r.profile.kind === 'choice') { var c = (r.profile.choices || []).filter(function (x) { return x.key === String(r.value); })[0] || {}; return String(c.label_es || c.label || ''); } else { return di_shown[i]; } })"),
-      SET('di_build', 'di_choices', "readings.map(function (r, i) { var own = String(r.label + ' ' + r.label_es).toLowerCase().split(/\\s+/).filter(function (w) { return w.length > 3 && !readings.some(function (o, j) { return j !== i && String(o.label + ' ' + o.label_es).toLowerCase().split(/\\s+/).indexOf(w) > -1; }); }); return di_differ ? { key: 'r' + i, label: r.label + (di_shown[i] ? ' ' + di_shown[i] : ''), phrases: [di_keys[i], r.label, r.label_es], exact: true } : { key: 'r' + i, phrases: [di_keys[i], r.label, r.label_es].concat(own) }; })"),
+      SET('di_build', 'di_choices', "readings.map(function (r, i) { var own = String(r.label + ' ' + r.label_es).toLowerCase().split(/\\s+/).filter(function (w) { return w.length > 3 && !readings.some(function (o, j) { return j !== i && String(o.label + ' ' + o.label_es).toLowerCase().split(/\\s+/).indexOf(w) > -1; }); }); var params = r.option === true || r.pii ? {} : { parameters: [{ name: r.name, type: 'string', description: 'The ' + r.label + ' (' + r.label_es + ') the reply states for itself, exactly as said, when it states one' }] }; return Object.assign(di_differ ? { key: 'r' + i, label: r.label + (di_shown[i] ? ' ' + di_shown[i] : ''), phrases: [di_keys[i], r.label, r.label_es], exact: true } : { key: 'r' + i, phrases: [di_keys[i], r.label, r.label_es].concat(own), exact: true }, params); })"),
+      // Every choice here is EXACT: only a whole key, label or label word picks (owner 2026-12-17: tight lexical parser, else the
+      // reply goes on; prod 12-16 17:11 CA130fbb "Monto de la cuenta, 50 50 215 dólares." at "¿50 es su monto o su subcuenta?" was
+      // picked by "monto" inside the sentence and the $215 it named was dropped). Until 2026-12-17 the same-value choices matched anywhere.
       SET('di_said', 'di_value', "readings[0].pii ? '' : String(readings[0].value)"),
       // Options of ONE input (a phrase two choices share) are asked by name: "Do you mean A or B?". The value is a choice key, never words to say.
       SET('di_question', 'di_q', "(di_differ ? 'Do you mean ' + readings.map(function (r, i) { return 'your ' + r.label + (di_shown[i] ? ' (' + di_shown[i] + ')' : ''); }).join(' or ') : readings.every(function (r) { return r.option === true; }) ? 'Do you mean ' + readings.map(function (r) { return r.label; }).join(' or ') : (di_value ? 'Is ' + di_value + ' your ' : 'Is that your ') + readings.map(function (r) { return r.label; }).join(' or your ')) + '? ' + readings.map(function (r, i) { return (cargo.voice ? 'Press ' + di_keys[i] + ' or say ' : (i ? String(cargo.verb || 'type') : String(cargo.verb || 'type').charAt(0).toUpperCase() + String(cargo.verb || 'type').slice(1)) + ' ') + r.label.toUpperCase(); }).join(', ') + '.'"),
@@ -837,15 +844,25 @@ const disambiguate = {
       SET('di_prompt_es','di_prompt_es',"formInputPrompt(cargo,di_form,di_input,{question:di_q,question_es:di_q_es},{},'es')"),
       SIDE('di_feedback_consumed','consumeFormFeedback(cargo,di_form,di_input)'),
       // different values: an unmatched reply is the reply ranker's (accept_other would hand it back unread)
-      WHEN('di_ask_ranked','di_differ',FLOW('di_ask_values', 'ask-choice', 'call', { question: '{{di_prompt}}', question_es: '{{di_prompt_es}}', choices: '{{di_choices}}', digits: { min: 1, max: 1 }, rank: 'insist' })),
-      WHEN('di_ask_plain','!di_differ',FLOW('di_ask', 'ask-choice', 'call', { question: '{{di_prompt}}', question_es: '{{di_prompt_es}}', choices: '{{di_choices}}', accept_other: true, digits: { min: 1, max: 1 } })),
+      // Tight lexical, else the reply ranker over every choice, each with its own input to extract (owner 2026-12-17): a reply that
+      // answers with a value ("Monto, 215 dólares.") is read with that value. Until 2026-12-17 one value read two ways had no ranker:
+      // WHEN('di_ask_plain','!di_differ',FLOW('di_ask', 'ask-choice', 'call', { question: '{{di_prompt}}', question_es: '{{di_prompt_es}}', choices: '{{di_choices}}', accept_other: true, digits: { min: 1, max: 1 } })),
+      SIDE('di_args_clear','(cargo.rankedArguments = null, true)'),
+      FLOW('di_ask_values', 'ask-choice', 'call', { question: '{{di_prompt}}', question_es: '{{di_prompt_es}}', choices: '{{di_choices}}', digits: { min: 1, max: 1 }, rank: 'insist' }),
       SIDE('di_answered','answerResetsFormReplays(cargo,di_form)'),
       SET('di_picked', 'di_pick', "/^r\\d+$/.test(String(cargo.choice || '')) ? [readings[Number(String(cargo.choice).slice(1))]] : null"),
+      // The ranker's argument for the picked input is read by the form's own reader (readArgument, which grounds an amount in the
+      // caller's words; owner 2026-12-17: amounts are the one value checked, and they are confirmed). None leaves the pick as it was.
+      SET('di_argument', 'di_pick', "di_pick && cargo.rankedArguments ? (function (r) { var said = String(cargo.rankedArguments[r.name] === undefined || cargo.rankedArguments[r.name] === null ? '' : cargo.rankedArguments[r.name]).trim(); if (!said) { return di_pick; } else { var chain = formInputChain(cargo.forms, r.form, cargo), target = { form: r.form, name: r.name }, hit = enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, said), chain, r.form, [r.name], r.name).hits.filter(function (h) { return h.form === r.form && h.name === r.name; })[0]; return hit ? [Object.assign({}, hit, { origin: 'rank_argument', argument: r.name })] : di_pick; } })(di_pick[0]) : di_pick"),
+      SIDE('di_args_done','(cargo.rankedArguments = null, true)'),
       WHEN('di_understood','di_pick',SIDE('di_clear_misses','clearFormMisses(cargo,di_form,di_input)')),
       SET('di_word_count','di_words',"String(cargo.choiceText || '').split(/\\s+/).filter(function(w){return /[a-záéíóúüñ]/i.test(w);}).length"),
       WHEN('di_context','!di_pick && di_words >= 3 && !di_must',yieldDispatch('di_context_yield','di_form',"'ambiguity_not_resolved'")),
       WHEN('di_miss','!di_pick',SET('di_miss_count','di_misses','missFormInput(cargo,di_form,di_input)')),
-      WHEN('di_exhausted','!di_pick && di_misses >= 2 && !di_must',yieldDispatch('di_misses_yield','di_form',"'ambiguity_misses_exhausted'")),
+      // The ranked ask has already asked again once (rank 'insist': its second miss returns no pick), so no pick means two misses:
+      // the question is left at once unless the form must be completed (owner 2026-12-17; before, this worker asked again on top of it).
+      // WHEN('di_exhausted','!di_pick && di_misses >= 2 && !di_must',yieldDispatch('di_misses_yield','di_form',"'ambiguity_misses_exhausted'")), // until 2026-12-17
+      WHEN('di_exhausted','!di_pick && !di_must',yieldDispatch('di_misses_yield','di_form',"'ambiguity_misses_exhausted'")),
       WHEN('di_retry','!di_pick',FLOW('di_retry_question','disambiguate-input','replace',{readings:'{{readings}}',hits:[],remaining:'{{remaining}}'})),
       WHEN('di_store_pick', 'di_pick', FLOW('di_store_pick_flow', 'collect-input-accept', 'call', { hits: '{{di_pick}}' })),
       SET('di_remaining_first','di_next','Array.isArray(remaining) && remaining.length ? remaining[0] : []'),
@@ -1098,7 +1115,10 @@ const provideQueuedData={
 // the menu's choices, built where the expression can see pd_menu (FLOW parameters are paths only)
 provideData.variables.pd_menu_choices = { type: 'array', value: [] };
 provideData.steps.splice(provideData.steps.findIndex((s) => s.id === 'pd_menu_q'), 0,
-   SET('pd_menu_build', 'pd_menu_choices', "pd_menu.map(function (m, i) { return { key: m.key, phrases: [pd_mkeys[i], m.label || m.key, m.label_es || ''].filter(Boolean) }; })"));
+   // SET('pd_menu_build', 'pd_menu_choices', "pd_menu.map(function (m, i) { return { key: m.key, phrases: [pd_mkeys[i], m.label || m.key, m.label_es || ''].filter(Boolean) }; })")); // until 2026-12-17
+   // Exact (owner 2026-12-17: every matcher tight lexical, else the reply ranker, which this ask has, rank 'open'): a label word
+   // inside a sentence no longer picks a fact; the ranker reads the sentence.
+   SET('pd_menu_build', 'pd_menu_choices', "pd_menu.map(function (m, i) { return { key: m.key, phrases: [pd_mkeys[i], m.label || m.key, m.label_es || ''].filter(Boolean), exact: true }; })"));
 
 // provider-menu: what next, after an answer — the catalog's actions, another fact, or done (owner MENU-1016 shape)
 
@@ -1128,7 +1148,7 @@ const providerUnanswered = {
 
 const providerMenu = {
    id: 'provider-menu', name: 'ProviderMenu', version: '1.2.0', scope: 'isolated',
-   description: "Worker: after a provider answered, offer its menu (provides.menu: question(_voice)(_es) with {verb} / {name}; choices [{ key, phrases, flow, exact, set }]; done { phrases, say(_es) }). A fact or set named by its words is answered and the menu comes back (menu.whole_phrases: only when the phrase is the whole reply; a phrase inside a sentence goes to the reply ranker, whose no-pick is the host's); an action runs its flow (replace) after setting its `set` cargo fields; done says goodbye. Other phrases: DISPATCH. No phrases: asked once more, then 'anything else?'. Params: provides, retry.",
+   description: "Worker: after a provider answered, offer its menu (provides.menu: question(_voice)(_es) with {verb} / {name}; choices [{ key, phrases, flow, exact, set }]; done { phrases, say(_es) }). A fact or set named by its words is answered and the menu comes back (only when the phrase is the whole reply, unless menu.whole_phrases is false; a phrase inside a sentence goes to the reply ranker, whose no-pick is the host's); an action runs its flow (replace) after setting its `set` cargo fields; done says goodbye. Other phrases: DISPATCH. No phrases: asked once more, then 'anything else?'. Params: provides, retry.",
    parameters: [{ name: 'provides', type: 'object', description: 'The provider catalog' }, { name: 'retry', type: 'string', description: "'1' on the re-ask" }],
    variables: vars({ retry: '', pm_q: '', pm_q_es: '', pm_choices: [], pm_key: '', pm_keys: [], pm_contained:false, pm_also: [], pm_close:false, pm_flow: '', pm_bye: '', pm_bye_es: '', pm_who: '', pm_sorry: '', pm_sorry_es: '' }),
    steps: [
@@ -1141,9 +1161,15 @@ const providerMenu = {
       // after courtesy stripping ("no"). Resolve only that overlap; fact ownership and the
       // existing reserved done fallback retain their normal behavior.
       SET('pm_take', 'pm_key', "(function(){var key=String(cargo.choice || '');if(key.indexOf('fact:')===0)return pickProviderQuestion(cargo.choiceText,pm_choices.filter(function(c){return c.key.indexOf('fact:')===0;}));if(key.indexOf('act:')===0 && provides.menu.done && pickChoice(cargo.choiceText,[{key:'terminal:done',phrases:provides.menu.done.phrases ?? provides.menu.done.words,exact:true}],true)==='terminal:done')return 'done';return key;})()"),
-      SET('pm_contained_check', 'pm_contained', "provides.menu.whole_phrases === true && pm_key.indexOf('fact:') === 0 && pickChoice(cargo.choiceText, pm_choices.filter(function (c) { return c.key === pm_key; }).map(function (c) { return { key: c.key, phrases: c.phrases, exact: true }; }), false) !== pm_key"),
-      // Who asked: provide-data knows the reply came back from this menu (same words, this turn), and whether the ranker read it.
-      SIDE('pm_mark_reply', "(provides.menu.unanswered ? cargo.providerAsked = { subject: String(provides.subject || ''), input: String(cargo.choiceText || ''), ranked: pm_contained } : null, true)"),
+      // A fact phrase picks only as the whole reply, inside a sentence the ranker decides: the default since 2026-12-17 (owner: every
+      // matcher tight lexical, else the reply ranker); a menu declaring whole_phrases: false keeps the phrase anywhere. Until 2026-12-17
+      // only whole_phrases: true did: "provides.menu.whole_phrases === true && …"
+      // A reply with words that no phrase picked goes to the ranker too (owner 2026-12-17: tight lexical, else the reply ranker with
+      // every option); until 2026-12-17 it went straight to the host's intent detection.
+      SET('pm_contained_check', 'pm_contained', "provides.menu.whole_phrases !== false && (pm_key === 'other' && /[a-záéíóúüñ]/i.test(String(cargo.choiceText || '')) || pm_key.indexOf('fact:') === 0 && pickChoice(cargo.choiceText, pm_choices.filter(function (c) { return c.key === pm_key; }).map(function (c) { return { key: c.key, phrases: c.phrases, exact: true }; }), false) !== pm_key)"),
+      // Who asked: provide-data knows the reply came back from this menu (same words, this turn), and whether the ranker read a menu
+      // phrase in it (a reply with no phrase the ranker read is not that: intent detection's fact is answered).
+      SIDE('pm_mark_reply', "(provides.menu.unanswered ? cargo.providerAsked = { subject: String(provides.subject || ''), input: String(cargo.choiceText || ''), ranked: pm_contained && pm_key !== 'other' } : null, true)"),
       WHEN('pm_rank', 'pm_contained', FLOW('pm_read_reply', 'read-provider-reply', 'call', { question: '{{pm_q}}', question_es: '{{pm_q_es}}', choices: '{{pm_choices}}' })),
       SET('pm_ranked_also', 'pm_also', "pm_contained ? ((cargo.providerReply || {}).also || []) : []"),
       SET('pm_ranked_key', 'pm_key', "pm_contained ? String((cargo.providerReply || {}).key || '') : pm_key"),

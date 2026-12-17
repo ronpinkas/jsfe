@@ -3,12 +3,12 @@
 <!-- generated:start -->
 **RankChoiceReply** · `rank-choice-reply` · version 1.0.0 · worker (called by other flows) · steps · isolated scope
 
-> Worker: rank an answer no reader matched over a question's declared choices and return the pick as cargo.rankedChoice ('' when none). insist: only the declared choices are offered and a new request is not taken (a withdrawal still ends the flows); otherwise a person is offered too and a new request leaves. firm: the 'yes' choice is never offered.
+> Worker: rank an answer no reader matched over a question's declared choices and return the pick as cargo.rankedChoice ('' when none), and the arguments extracted for a picked choice that declares parameters as cargo.rankedArguments (null otherwise). insist: only the declared choices are offered and a new request is not taken (a withdrawal still ends the flows); otherwise a person is offered too and a new request leaves. firm: the 'yes' choice is never offered.
 
 - **Parameters:** 
   - `question`: The question (English)
   - `question_es`: The question (Spanish)
-  - `choices`: [{key, label?, phrases}] as ask-choice takes them
+  - `choices`: [{key, label?, phrases, parameters?}] as ask-choice takes them; a choice's parameters ([{name, type?, description}]) are extracted when the ranker picks it
   - `insist`: Only the declared choices; a new request stays
   - `firm`: Never offer 'yes'
 - **Calls:** no other flow

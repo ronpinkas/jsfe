@@ -11,7 +11,7 @@ const functions={
  'geocode-street':async()=>({status:'OK',results:[{address_components:[component('22','22',['street_number']),component('Elm Street','Elm St',['route']),component('90015','90015',['postal_code'])],types:['street_address'],geometry:{location_type:'ROOFTOP'},partial_match:false,formatted_address:'22 Elm St, Los Angeles, CA 90015, USA'}]})
 };
 function setup(flows,startId,{language,voice,fns=functions}){
- const warnings=[];const engine=new WorkflowEngine({info(){},debug(){},error(){},warn(...args){warnings.push(args.join(' '));}},async(system,user)=>/voice input cleaner/.test(system)?String(user):'{"flowName":"None"}',linkFormSchemas([...FLOWS,...flows]),tools,{...STANDARD_FUNCTIONS,...fns},{},false,language);engine.disableCommands();
+ const warnings=[];const engine=new WorkflowEngine({info(){},debug(){},error(){},warn(...args){warnings.push(args.join(' '));}},async(system,user)=>/voice input cleaner/.test(system)?(String(user).match(/User's voice response: "(.*)"\n/)||[,String(user)])[1]:'{"flowName":"None"}',linkFormSchemas([...FLOWS,...flows]),tools,{...STANDARD_FUNCTIONS,...fns},{},false,language);engine.disableCommands();
  let session=engine.initSession('test',crypto.randomUUID(),language);session.cargo.voice=voice;
  return {warnings,say:async(content,start=false)=>{session=JSON.parse(JSON.stringify(await engine.updateActivity({role:'user',content,...(start?{start:{flow:startId}}:{})},JSON.parse(JSON.stringify(session)))));return String(session.response||'');}};
 }

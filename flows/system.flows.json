@@ -9072,7 +9072,7 @@
         "id": "di_build",
         "type": "SET",
         "variable": "di_choices",
-        "value": "readings.map(function (r, i) { var own = String(r.label + ' ' + r.label_es).toLowerCase().split(/\\s+/).filter(function (w) { return w.length > 3 && !readings.some(function (o, j) { return j !== i && String(o.label + ' ' + o.label_es).toLowerCase().split(/\\s+/).indexOf(w) > -1; }); }); return di_differ ? { key: 'r' + i, label: r.label + (di_shown[i] ? ' ' + di_shown[i] : ''), phrases: [di_keys[i], r.label, r.label_es], exact: true } : { key: 'r' + i, phrases: [di_keys[i], r.label, r.label_es].concat(own) }; })"
+        "value": "readings.map(function (r, i) { var own = String(r.label + ' ' + r.label_es).toLowerCase().split(/\\s+/).filter(function (w) { return w.length > 3 && !readings.some(function (o, j) { return j !== i && String(o.label + ' ' + o.label_es).toLowerCase().split(/\\s+/).indexOf(w) > -1; }); }); var params = r.option === true || r.pii ? {} : { parameters: [{ name: r.name, type: 'string', description: 'The ' + r.label + ' (' + r.label_es + ') the reply states for itself, exactly as said, when it states one' }] }; return Object.assign(di_differ ? { key: 'r' + i, label: r.label + (di_shown[i] ? ' ' + di_shown[i] : ''), phrases: [di_keys[i], r.label, r.label_es], exact: true } : { key: 'r' + i, phrases: [di_keys[i], r.label, r.label_es].concat(own), exact: true }, params); })"
       },
       {
         "id": "di_said",
@@ -9129,59 +9129,25 @@
         "value": "consumeFormFeedback(cargo,di_form,di_input)"
       },
       {
-        "id": "di_ask_ranked",
-        "type": "CASE",
-        "branches": {
-          "condition: di_differ": {
-            "id": "di_ask_values",
-            "type": "FLOW",
-            "value": "ask-choice",
-            "callType": "call",
-            "parameters": {
-              "question": "{{di_prompt}}",
-              "question_es": "{{di_prompt_es}}",
-              "choices": "{{di_choices}}",
-              "digits": {
-                "min": 1,
-                "max": 1
-              },
-              "rank": "insist"
-            }
-          },
-          "default": {
-            "id": "di_ask_ranked_skip",
-            "type": "SET",
-            "variable": "noop",
-            "value": "true"
-          }
-        }
+        "id": "di_args_clear",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "(cargo.rankedArguments = null, true)"
       },
       {
-        "id": "di_ask_plain",
-        "type": "CASE",
-        "branches": {
-          "condition: !di_differ": {
-            "id": "di_ask",
-            "type": "FLOW",
-            "value": "ask-choice",
-            "callType": "call",
-            "parameters": {
-              "question": "{{di_prompt}}",
-              "question_es": "{{di_prompt_es}}",
-              "choices": "{{di_choices}}",
-              "accept_other": true,
-              "digits": {
-                "min": 1,
-                "max": 1
-              }
-            }
+        "id": "di_ask_values",
+        "type": "FLOW",
+        "value": "ask-choice",
+        "callType": "call",
+        "parameters": {
+          "question": "{{di_prompt}}",
+          "question_es": "{{di_prompt_es}}",
+          "choices": "{{di_choices}}",
+          "digits": {
+            "min": 1,
+            "max": 1
           },
-          "default": {
-            "id": "di_ask_plain_skip",
-            "type": "SET",
-            "variable": "noop",
-            "value": "true"
-          }
+          "rank": "insist"
         }
       },
       {
@@ -9195,6 +9161,18 @@
         "type": "SET",
         "variable": "di_pick",
         "value": "/^r\\d+$/.test(String(cargo.choice || '')) ? [readings[Number(String(cargo.choice).slice(1))]] : null"
+      },
+      {
+        "id": "di_argument",
+        "type": "SET",
+        "variable": "di_pick",
+        "value": "di_pick && cargo.rankedArguments ? (function (r) { var said = String(cargo.rankedArguments[r.name] === undefined || cargo.rankedArguments[r.name] === null ? '' : cargo.rankedArguments[r.name]).trim(); if (!said) { return di_pick; } else { var chain = formInputChain(cargo.forms, r.form, cargo), target = { form: r.form, name: r.name }, hit = enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, said), chain, r.form, [r.name], r.name).hits.filter(function (h) { return h.form === r.form && h.name === r.name; })[0]; return hit ? [Object.assign({}, hit, { origin: 'rank_argument', argument: r.name })] : di_pick; } })(di_pick[0]) : di_pick"
+      },
+      {
+        "id": "di_args_done",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "(cargo.rankedArguments = null, true)"
       },
       {
         "id": "di_understood",
@@ -9267,7 +9245,7 @@
         "id": "di_exhausted",
         "type": "CASE",
         "branches": {
-          "condition: !di_pick && di_misses >= 2 && !di_must": {
+          "condition: !di_pick && !di_must": {
             "id": "di_misses_yield",
             "type": "DISPATCH",
             "outcome": "{{formConversationOutcome(cargo,di_form,'ambiguity_misses_exhausted',false,\"resume\").outcome}}",
@@ -10714,7 +10692,7 @@
         "id": "pd_menu_build",
         "type": "SET",
         "variable": "pd_menu_choices",
-        "value": "pd_menu.map(function (m, i) { return { key: m.key, phrases: [pd_mkeys[i], m.label || m.key, m.label_es || ''].filter(Boolean) }; })"
+        "value": "pd_menu.map(function (m, i) { return { key: m.key, phrases: [pd_mkeys[i], m.label || m.key, m.label_es || ''].filter(Boolean), exact: true }; })"
       },
       {
         "id": "pd_menu_q",
@@ -12297,7 +12275,7 @@
     "name": "ProviderMenu",
     "version": "1.2.0",
     "scope": "isolated",
-    "description": "Worker: after a provider answered, offer its menu (provides.menu: question(_voice)(_es) with {verb} / {name}; choices [{ key, phrases, flow, exact, set }]; done { phrases, say(_es) }). A fact or set named by its words is answered and the menu comes back (menu.whole_phrases: only when the phrase is the whole reply; a phrase inside a sentence goes to the reply ranker, whose no-pick is the host's); an action runs its flow (replace) after setting its `set` cargo fields; done says goodbye. Other phrases: DISPATCH. No phrases: asked once more, then 'anything else?'. Params: provides, retry.",
+    "description": "Worker: after a provider answered, offer its menu (provides.menu: question(_voice)(_es) with {verb} / {name}; choices [{ key, phrases, flow, exact, set }]; done { phrases, say(_es) }). A fact or set named by its words is answered and the menu comes back (only when the phrase is the whole reply, unless menu.whole_phrases is false; a phrase inside a sentence goes to the reply ranker, whose no-pick is the host's); an action runs its flow (replace) after setting its `set` cargo fields; done says goodbye. Other phrases: DISPATCH. No phrases: asked once more, then 'anything else?'. Params: provides, retry.",
     "parameters": [
       {
         "name": "provides",
@@ -12380,7 +12358,7 @@
         "type": "object",
         "value": {
           "version": 1,
-          "summary": "Worker: after a provider answered, offer its menu (provides.menu: question(_voice)(_es) with {verb} / {name}; choices [{ key, phrases, flow, exact, set }]; done { phrases, say(_es) }). A fact or set named by its words is answered and the menu comes back (menu.whole_phrases: only when the phrase is the whole reply; a phrase inside a sentence goes to the reply ranker, whose no-pick is the host's); an action runs its flow (replace) after setting its `set` cargo fields; done says goodbye. Other phrases: DISPATCH. No phrases: asked once more, then 'anything else?'. Params: provides, retry.",
+          "summary": "Worker: after a provider answered, offer its menu (provides.menu: question(_voice)(_es) with {verb} / {name}; choices [{ key, phrases, flow, exact, set }]; done { phrases, say(_es) }). A fact or set named by its words is answered and the menu comes back (only when the phrase is the whole reply, unless menu.whole_phrases is false; a phrase inside a sentence goes to the reply ranker, whose no-pick is the host's); an action runs its flow (replace) after setting its `set` cargo fields; done says goodbye. Other phrases: DISPATCH. No phrases: asked once more, then 'anything else?'. Params: provides, retry.",
           "parametersFrom": "parameters",
           "role": "worker",
           "requires": [
@@ -12449,13 +12427,13 @@
         "id": "pm_contained_check",
         "type": "SET",
         "variable": "pm_contained",
-        "value": "provides.menu.whole_phrases === true && pm_key.indexOf('fact:') === 0 && pickChoice(cargo.choiceText, pm_choices.filter(function (c) { return c.key === pm_key; }).map(function (c) { return { key: c.key, phrases: c.phrases, exact: true }; }), false) !== pm_key"
+        "value": "provides.menu.whole_phrases !== false && (pm_key === 'other' && /[a-záéíóúüñ]/i.test(String(cargo.choiceText || '')) || pm_key.indexOf('fact:') === 0 && pickChoice(cargo.choiceText, pm_choices.filter(function (c) { return c.key === pm_key; }).map(function (c) { return { key: c.key, phrases: c.phrases, exact: true }; }), false) !== pm_key)"
       },
       {
         "id": "pm_mark_reply",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "(provides.menu.unanswered ? cargo.providerAsked = { subject: String(provides.subject || ''), input: String(cargo.choiceText || ''), ranked: pm_contained } : null, true)"
+        "value": "(provides.menu.unanswered ? cargo.providerAsked = { subject: String(provides.subject || ''), input: String(cargo.choiceText || ''), ranked: pm_contained && pm_key !== 'other' } : null, true)"
       },
       {
         "id": "pm_rank",
@@ -16040,6 +16018,14 @@
               "postal code",
               "código postal",
               "codigo postal"
+            ],
+            "exact": true,
+            "parameters": [
+              {
+                "name": "zip",
+                "type": "string",
+                "description": "The corrected 5-digit ZIP code (código postal) the reply states, exactly as said, when it states one"
+              }
             ]
           },
           {
@@ -16050,7 +16036,8 @@
               "2",
               "city",
               "ciudad"
-            ]
+            ],
+            "exact": true
           },
           {
             "key": "street",
@@ -16060,6 +16047,14 @@
               "3",
               "street",
               "calle"
+            ],
+            "exact": true,
+            "parameters": [
+              {
+                "name": "street",
+                "type": "string",
+                "description": "The corrected street address, with its house number (dirección de la calle, con su número) the reply states, exactly as said, when it states one"
+              }
             ]
           },
           {
@@ -16074,6 +16069,14 @@
               "apartamento",
               "unidad",
               "departamento"
+            ],
+            "exact": true,
+            "parameters": [
+              {
+                "name": "unit",
+                "type": "string",
+                "description": "The corrected apartment or unit number (número de apartamento o unidad) the reply states, exactly as said, when it states one"
+              }
             ]
           },
           {
@@ -16087,7 +16090,8 @@
               "all of it",
               "todo",
               "toda"
-            ]
+            ],
+            "exact": true
           }
         ]
       },
@@ -16098,6 +16102,10 @@
       "part_question_es": {
         "type": "string",
         "value": ""
+      },
+      "part_hits": {
+        "type": "array",
+        "value": []
       },
       "contract": {
         "type": "object",
@@ -16145,6 +16153,12 @@
         "value": "'¿Qué parte está mal: 1 el código postal, 2 la ciudad, 3 la calle, o 4 el apartamento? O '+channelVerb('es',cargo)+' TODO para empezar de nuevo.'"
       },
       {
+        "id": "address_retry_args_clear",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(cargo.rankedArguments=null,true)"
+      },
+      {
         "id": "address_retry_part_ask",
         "type": "FLOW",
         "value": "ask-choice",
@@ -16167,6 +16181,33 @@
         "type": "SET",
         "variable": "noop",
         "value": "(part==='all' ? (resetFormInputs(cargo,form_instance,['zip','city','city_state','street','unit']),cargo.forms[form_instance].data={retry:true,need_city:false}) : resetFormInputs(cargo,form_instance,[part==='city' ? (cargo.forms[form_instance].data.city_choice ? 'city' : 'city_state') : part]),part!=='city' && part!=='unit' ? (cargo.forms[form_instance].data.check_declined=false,cargo.forms[form_instance].data.unit_retry=false) : null,true)"
+      },
+      {
+        "id": "address_retry_args",
+        "type": "SET",
+        "variable": "part_hits",
+        "value": "(function(a){var said=a && ['zip','street','unit'].indexOf(part)>=0 ? String(a[part] === undefined || a[part] === null ? '' : a[part]).trim() : '';cargo.rankedArguments=null;if(!said)return [];var chain=formInputChain(cargo.forms,form_instance,cargo),target={form:form_instance,name:part};return enrichFormMatches(readArgument(said,cargo.choiceText,chain,target,said),chain,form_instance,[part],part).hits.filter(function(h){return h.form===form_instance && h.name===part;}).map(function(h){return Object.assign({},h,{origin:'rank_argument',argument:part});});})(cargo.rankedArguments)"
+      },
+      {
+        "id": "address_retry_prefill",
+        "type": "CASE",
+        "branches": {
+          "condition: part_hits.length > 0": {
+            "id": "address_retry_prefill_accept",
+            "type": "FLOW",
+            "value": "collect-input-accept",
+            "parameters": {
+              "hits": "{{part_hits}}"
+            },
+            "callType": "call"
+          },
+          "default": {
+            "id": "address_retry_prefill_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
       },
       {
         "id": "address_retry",
@@ -18219,7 +18260,7 @@
         "id": "choice_args",
         "type": "SET",
         "variable": "args",
-        "value": "(function(){\n var own=(choices || []).concat(others || []).filter(function(c){return String(c.key)===String(reply && reply.key || '');})[0];\n var declared=reply && reply.key!==undefined ? (own && Array.isArray(own.parameters) ? own.parameters : []) : params;\n var values=reply && reply.key!==undefined ? (reply.arguments || {}) : (reply || {});\n var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0] || {};\n var group=Array.isArray(spec.any_of) ? spec.any_of.map(function(i){return i.name;}) : null;\n var hits=[],ambiguous=[];\n declared.forEach(function(p){\n  var said=String(values[p.name]===undefined || values[p.name]===null ? '' : values[p.name]).trim();\n  if(!said)return;\n  var target=p.reads ? {form:form,name:p.reads} : group ? {form:form,names:group} : {form:form,name:input};\n  var read=enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, said), chain, form, target.names || [target.name], input);\n  read.hits.forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});\n  ambiguous=ambiguous.concat(read.ambiguous);\n });\n var conflict=hits.some(function(h){return hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)!==String(h.value);});});\n return conflict ? {hits:[],ambiguous:[],conflict:true} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false};\n})()"
+        "value": "(function(){\n var own=(choices || []).concat(others || []).filter(function(c){return String(c.key)===String(reply && reply.key || '');})[0];\n var declared=reply && reply.key!==undefined ? (own && Array.isArray(own.parameters) ? own.parameters : []) : params;\n var values=reply && reply.key!==undefined ? (reply.arguments || {}) : (reply || {});\n var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0] || {};\n var group=Array.isArray(spec.any_of) ? spec.any_of.map(function(i){return i.name;}) : null;\n var hits=[],ambiguous=[],unread=[];\n declared.forEach(function(p){\n  var said=String(values[p.name]===undefined || values[p.name]===null ? '' : values[p.name]).trim();\n  if(!said)return;\n  var target=p.reads ? {form:form,name:p.reads} : group ? {form:form,names:group} : {form:form,name:input};\n  var read=enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, said), chain, form, target.names || [target.name], input);\n  read.hits.forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});\n  ambiguous=ambiguous.concat(read.ambiguous);unread=unread.concat(read.unread || []);\n });\n var conflict=hits.some(function(h){return hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)!==String(h.value);});});\n // A value the model gave that the caller's words do not show yields to those words read two ways ('100 119 dólares'): the caller is asked\n // which (owner 2026-12-17, with taking such a value at all).\n var unsure=hits.some(function(h){return h.unsaid===true && ambiguous.concat(unread).some(function(a){return a.form===h.form && a.name===h.name;});});\n // return conflict ? {hits:[],ambiguous:[],conflict:true} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false}; // until 2026-12-17\n return conflict ? {hits:[],ambiguous:[],conflict:true} : unsure ? {hits:[],ambiguous:ambiguous,conflict:false} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false};\n})()"
       },
       {
         "id": "choice_args_clear",
@@ -20214,6 +20255,24 @@
         }
       },
       {
+        "id": "sc_offer_args_clear",
+        "type": "CASE",
+        "branches": {
+          "condition: !sc_item": {
+            "id": "sc_offer_args_clear_set",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "cargo.rankedArguments = null"
+          },
+          "default": {
+            "id": "sc_offer_args_clear_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "sc_offer",
         "type": "CASE",
         "branches": {
@@ -20230,6 +20289,13 @@
                   "key": "yes",
                   "phrases": [
                     "1"
+                  ],
+                  "parameters": [
+                    {
+                      "name": "medium",
+                      "type": "string",
+                      "description": "The words the reply uses for how to send it (text message or email), exactly as said, when it says"
+                    }
                   ]
                 },
                 {
@@ -20271,6 +20337,30 @@
             "value": "true"
           }
         }
+      },
+      {
+        "id": "sc_offer_medium",
+        "type": "CASE",
+        "branches": {
+          "condition: !!sc_item && cargo.choice === 'yes' && !!cargo.rankedArguments && typeof cargo.rankedArguments.medium === 'string'": {
+            "id": "sc_offer_medium_set",
+            "type": "SET",
+            "variable": "medium",
+            "value": "(function (said, reply) { said = said.trim(); var m = said ? pickChoice(said, [{ key: 'text', phrases: [\"text\",\"texto\",\"sms\",\"message\",\"text message\",\"mensaje\",\"mensaje de texto\"] }, { key: 'email', phrases: [\"email\",\"e-mail\",\"mail\",\"correo\",\"correo electrónico\",\"correo electronico\",\"email address\"] }], false) : ''; return m === 'text' || m === 'email' ? m : (typeof medium === 'string' ? medium : ''); })(String(cargo.rankedArguments.medium), String(cargo.choiceText || ''))"
+          },
+          "default": {
+            "id": "sc_offer_medium_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sc_offer_args_done",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "cargo.rankedArguments = null"
       },
       {
         "id": "sc_offer_no",
@@ -20571,7 +20661,8 @@
                     "text message",
                     "mensaje",
                     "mensaje de texto"
-                  ]
+                  ],
+                  "exact": true
                 },
                 {
                   "key": "email",
@@ -20584,7 +20675,8 @@
                     "correo electrónico",
                     "correo electronico",
                     "email address"
-                  ]
+                  ],
+                  "exact": true
                 }
               ],
               "digits": {
@@ -21721,7 +21813,7 @@
     "name": "RankChoiceReply",
     "version": "1.0.0",
     "scope": "isolated",
-    "description": "Worker: rank an answer no reader matched over a question's declared choices and return the pick as cargo.rankedChoice ('' when none). insist: only the declared choices are offered and a new request is not taken (a withdrawal still ends the flows); otherwise a person is offered too and a new request leaves. firm: the 'yes' choice is never offered.",
+    "description": "Worker: rank an answer no reader matched over a question's declared choices and return the pick as cargo.rankedChoice ('' when none), and the arguments extracted for a picked choice that declares parameters as cargo.rankedArguments (null otherwise). insist: only the declared choices are offered and a new request is not taken (a withdrawal still ends the flows); otherwise a person is offered too and a new request leaves. firm: the 'yes' choice is never offered.",
     "parameters": [
       {
         "name": "question",
@@ -21736,7 +21828,7 @@
       {
         "name": "choices",
         "type": "array",
-        "description": "[{key, label?, phrases}] as ask-choice takes them"
+        "description": "[{key, label?, phrases, parameters?}] as ask-choice takes them; a choice's parameters ([{name, type?, description}]) are extracted when the ranker picks it"
       },
       {
         "name": "insist",
@@ -21796,7 +21888,7 @@
         "id": "rc_reset",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "cargo.rankedChoice = ''"
+        "value": "(cargo.rankedChoice = '', cargo.rankedArguments = null, true)"
       },
       {
         "id": "rc_question",
@@ -21814,7 +21906,7 @@
         "id": "rc_choices",
         "type": "SET",
         "variable": "rc_ranked",
-        "value": "(Array.isArray(choices) ? choices : []).filter(function(c,i,all){return c && c.key !== undefined && !((firm === true || firm === 'true') && String(c.key) === 'yes') && all.findIndex(function(o){return o && String(o.key) === String(c.key);}) === i;}).map(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p !== String(c.key);}).slice(0,6);return {key:String(c.key),label:String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key))};}).concat(rc_stay ? [] : [{key:'__agent',label:'speak with a person (a live agent)'}])"
+        "value": "(Array.isArray(choices) ? choices : []).filter(function(c,i,all){return c && c.key !== undefined && !((firm === true || firm === 'true') && String(c.key) === 'yes') && all.findIndex(function(o){return o && String(o.key) === String(c.key);}) === i;}).map(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p !== String(c.key);}).slice(0,6);return Object.assign({key:String(c.key),label:String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key))},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters.map(function(p){return {name:String(p.name),type:String(p.type || 'string'),description:String(p.description)};})} : {});}).concat(rc_stay ? [] : [{key:'__agent',label:'speak with a person (a live agent)'}])"
       },
       {
         "id": "rc_clear",
@@ -21835,7 +21927,7 @@
         "id": "rc_take",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "cargo.rankedChoice = reply && reply.key !== undefined && rc_ranked.some(function(c){return c.key === String(reply.key);}) ? String(reply.key) : ''"
+        "value": "(cargo.rankedChoice = reply && reply.key !== undefined && rc_ranked.some(function(c){return c.key === String(reply.key);}) ? String(reply.key) : '', cargo.rankedArguments = cargo.rankedChoice && reply.arguments && typeof reply.arguments === 'object' ? reply.arguments : null, true)"
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"

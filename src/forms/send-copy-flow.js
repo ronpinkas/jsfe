@@ -97,14 +97,20 @@ const sendCopy = defineWorker({
       // the question is built here: a FLOW call's parameters interpolate values, never expressions
       when('sc_offer_q', '!sc_item', set('sc_offer_q_set', 'sc_offer_q', "'Should I send you my last answer: \"' + sc_last_head + '\"? ' + yesNoKeys('en', cargo)")),
       when('sc_offer_q_es', '!sc_item', set('sc_offer_q_es_set', 'sc_offer_q_es', "'¿Le envío mi última respuesta: \"' + sc_last_head + '\"? ' + yesNoKeys('es', cargo)")),
+      when('sc_offer_args_clear', '!sc_item', effect('sc_offer_args_clear_set', 'cargo.rankedArguments = null')),
+      // A YES that also says how to send it ("Sí, por correo") is read by the ranker, which extracts those words (owner 2026-12-17:
+      // the reply ranker gets argument extraction): the medium is then not asked again.
       when('sc_offer', '!sc_item', call('sc_offer_ask', 'ask-choice', {
          question: '{{sc_offer_q}}',
          question_es: '{{sc_offer_q_es}}',
-         choices: [{ key: 'yes', phrases: ['1'] }, { key: 'no', phrases: ['2'] }],
+         choices: [{ key: 'yes', phrases: ['1'], parameters: [{ name: 'medium', type: 'string', description: 'The words the reply uses for how to send it (text message or email), exactly as said, when it says' }] }, { key: 'no', phrases: ['2'] }],
          digits: { min: 1, max: 1 },
          rank: 'insist',
       })),
       when('sc_offer_read', '!sc_item', set('sc_offer_pick', 'sc_item', "cargo.choice === 'yes' ? sc_last : null")),
+      // the medium words the ranker extracted, read by the medium question's own words; anything else leaves the medium to be asked
+      when('sc_offer_medium', "!!sc_item && cargo.choice === 'yes' && !!cargo.rankedArguments && typeof cargo.rankedArguments.medium === 'string'", set('sc_offer_medium_set', 'medium', `(function (said, reply) { said = said.trim(); var m = said ? pickChoice(said, [{ key: 'text', phrases: ${JSON.stringify(TEXT_WORDS.filter((w) => !/^\d$/.test(w)))} }, { key: 'email', phrases: ${JSON.stringify(EMAIL_WORDS.filter((w) => !/^\d$/.test(w)))} }], false) : ''; return m === 'text' || m === 'email' ? m : (typeof medium === 'string' ? medium : ''); })(String(cargo.rankedArguments.medium), String(cargo.choiceText || ''))`)),
+      effect('sc_offer_args_done', 'cargo.rankedArguments = null'),
       when('sc_offer_no', '!sc_item', say('sc_offer_no_say', "Okay. Tell me what you'd like me to send, for example: text me my balance.", 'De acuerdo. Dígame qué quiere que le envíe, por ejemplo: envíeme mi saldo por mensaje.')),
       when('sc_offer_no_end', '!sc_item', end('sc_offer_no_done')),
 
@@ -138,7 +144,8 @@ const sendCopy = defineWorker({
       when('sc_ask_medium', '!sc_medium', call('sc_ask_medium_call', 'ask-choice', {
          question: '{{sc_medium_q}}',
          question_es: '{{sc_medium_q_es}}',
-         choices: [{ key: 'text', phrases: TEXT_WORDS }, { key: 'email', phrases: EMAIL_WORDS }],
+         // exact (owner 2026-12-17: tight lexical, else the ranker): "I don't have email, text me" is the ranker's, not a word match
+         choices: [{ key: 'text', phrases: TEXT_WORDS, exact: true }, { key: 'email', phrases: EMAIL_WORDS, exact: true }],
          digits: { min: 1, max: 1 },
          rank: 'insist',
          answer_precheck: 'send-copy-destination-answer',

@@ -232,7 +232,7 @@ export function generateFlowDocs({ sets, root, check = false, hostRun = {}, log 
    // What a provider's menu opted into: both change what the caller hears, and neither shows in the chart.
    function providerMenuNotes(menu) {
       const notes = [];
-      if (menu && menu.whole_phrases) { notes.push('- menu `whole_phrases`: a fact\'s phrase inside a sentence goes to the reply ranker; a fact pick also answers every fact that cleared 0.6'); } else { /* not opted in */ }
+      if (menu && menu.whole_phrases !== false) { notes.push('- menu: a fact\'s phrase inside a sentence goes to the reply ranker; a fact pick also answers every fact that cleared 0.6'); } else { /* whole_phrases: false, a phrase anywhere picks */ }
       const u = menu && menu.unanswered;
       if (u) { notes.push(`- menu \`unanswered\`: a question with no fact, back from this menu${u.asked ? ' (asked: ' + u.asked.join(', ') + ')' : ''}, says "${u.question}"${u.question_es ? ' / "' + u.question_es + '"' : ''}; yes runs menu choice \`${u.choice}\`, no returns to the menu`); } else { /* not opted in */ }
       return notes;
