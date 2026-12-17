@@ -770,6 +770,12 @@ a failure (`success: false`, or a non-zero `error`): `Tool <id> answered a failu
 runs of four or more masked. Such a result is not an exception, so nothing else reports it, notably an HTTP
 tool whose `acceptStatus` turns a 4xx into an answer. The result is delivered unchanged.
 
+A host deadline (since 1.121.0), `engine.toolTimeLeft = () => ms` (default `null`): read when each tool call and each retry
+starts, it returns the milliseconds a tool may still take (net of what the host keeps for the rest of the turn), or `null` for
+no bound. A declared `timeout` longer than that is shortened to it; at 0 or less the tool is not called (a call that cannot
+finish could still take effect remotely) and not retried, and the step's `onFail` runs. The call is still recorded in
+`lastTurnToolCalls`. A clock that throws or returns a non-number leaves the declared timeout, with a warning.
+
 A scheduled outage (since 1.46.0), `engine.scheduledOutage = { windows: [{ start, end, message, message_es? }], flows: [ids],
 tools: [ids] }` (default `null`): while a window is open, a flow in `flows` does not start and a tool in `tools` is not
 called (a flow already running reaches it and stops there); every flow ends, each transaction failed, and the turn's reply

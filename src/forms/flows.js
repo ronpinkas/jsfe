@@ -645,7 +645,7 @@ const RANK_ARGUMENTS_JS=`(function(){
  return conflict ? {hits:[],ambiguous:[],conflict:true} : unsure ? {hits:[],ambiguous:ambiguous,conflict:false} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false};
 })()`;
 const readFormChoice={
- id:'read-form-choice',name:'ReadFormChoice',version:'1.6.0',scope:'isolated',description:'Rank an unreadable answer to a choice question and take the offered option it picks, or a request for a person or for text; otherwise ask again. A withdrawal or a new request leaves with saved form progress.',
+ id:'read-form-choice',name:'ReadFormChoice',version:'1.6.1',scope:'isolated',description:'Rank an unreadable answer to a choice question and take the offered option it picks, or a request for a person or for text; otherwise ask again. A withdrawal or a new request leaves with saved form progress.',
  parameters:[{name:'form',type:'string'},{name:'input',type:'string'},{name:'question',type:'string'},{name:'question_es',type:'string'},{name:'choices',type:'array'},{name:'firm',type:'string'}],
  variables:vars({question:'',question_es:'',choices:[],firm:'',asked:'',ranked:[],reply:null,picked:'',chain:null,reading:null,others:[],owner:null,stay:false,params:[],rank_params:[],args:null,none_label:'',shape:''}),
  steps:[SET('choice_asked','asked',"language === 'es' && question_es ? question_es : question"),
@@ -679,7 +679,10 @@ const readFormChoice={
   WHEN('choice_none_wordless','!picked && !'+HAS_WORD_JS,SIDE('choice_wordless_miss','(missFormInput(cargo,form,input),true)')),
   WHEN('choice_none_end','!picked',END('choice_none_done')),
   SIDE('choice_take',"(cargo.choice=picked,cargo.choiceText=picked,true)"),
-  SET('choice_read','reading',"owner ? enrichFormMatches(readFormAnswer(picked, chain, owner, picked, []), chain, form, [owner.name], owner.name) : enrichFormMatches(readFormAnswer(picked, chain, { form: form, name: input }, picked, []), chain, form, [input], input)"),
+  // SET('choice_read','reading',"owner ? enrichFormMatches(readFormAnswer(picked, chain, owner, picked, []), chain, form, [owner.name], owner.name) : enrichFormMatches(readFormAnswer(picked, chain, { form: form, name: input }, picked, []), chain, form, [input], input)"), // until 2026-12-17
+  // A pick that fills another input than the one asked is out of order, as the word reader marks it, so it is acknowledged
+  // (owner 2026-11-02; prod 2026-12-17 CAea0ffd: "Ingresar tarjeta nueva." at the sub-account question was kept silently).
+  SET('choice_read','reading',"(function(asked){var r=readFormAnswer(picked, chain, asked, picked, []);var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0];var own=[input].concat(((spec || {}).any_of || []).map(function(i){return i.name;}));var moved=(r.hits || []).filter(function(h){return !(h.form===form && own.indexOf(h.name)>=0);}).map(function(h){return {form:h.form,name:h.name,rule:'out_of_order'};});return moved.length ? enrichFormMatches(Object.assign({},r,{decisions:(r.decisions || []).concat(moved)}), chain, form, own, input) : enrichFormMatches(r, chain, form, [asked.name], asked.name);})(owner || { form: form, name: input })"),
   // a picked choice's arguments are read after it, so the choice is applied first
   // an argument that answers the option's own exclusive group replaces it: the more specific answer ('other amount', $100)
   SET('choice_read_args','reading',"Object.assign({},reading,{hits:reading.hits.length ? (function(hits,args){var groupOf=function(h){var st=cargo.forms[h.form];var g=st && (st.specs || []).filter(function(s){return s.exclusive && Array.isArray(s.any_of) && s.any_of.some(function(i){return i.name===h.name;});})[0];return g ? h.form+'.'+g.name : '';};return hits.filter(function(h){var g=groupOf(h);return !(g && args.some(function(a){return groupOf(a)===g;}));}).concat(args);})(reading.hits,args.hits) : reading.hits})"),

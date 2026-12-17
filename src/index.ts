@@ -6128,6 +6128,33 @@ function generateSimpleFallbackArgs(schema: any, input: any): any {
   return args;
 }
 
+/**
+ * How long one tool call may take: its declared timeout, bounded by the time the host says is left (engine.toolTimeLeft;
+ * owner 2026-12-17: a tool never runs past the host's deadline, so the turn that called it is still answered and saved).
+ * Read when each call or retry starts. No time left: the tool is NOT started, since a call that cannot finish could still
+ * take effect remotely with nobody told; the throw is the call's failure (onFail), and it is never retried.
+ */
+function toolTimeout(engine: Engine, declared: number, toolName: string): number {
+  let left: number | null = null;
+  try {
+    left = engine && typeof engine.toolTimeLeft === 'function' ? engine.toolTimeLeft() : null;
+  } catch (error: any) {
+    // The host's clock failed: the declared timeout stands, as with no clock, and the failure is visible.
+    logger.warn(`Tool ${toolName}: engine.toolTimeLeft failed (${error?.message}); its declared timeout applies`);
+    left = null;
+  }
+  if (typeof left !== 'number' || !Number.isFinite(left)) {
+    return declared;
+  } else if (left <= 0) {
+    logger.warn(`Tool ${toolName} not called: no time left before the host's deadline`);
+    throw new Error(`Tool ${toolName} not called: no time left before the host's deadline`);
+  } else if (left < declared) {
+    logger.info(`Tool ${toolName} given ${Math.floor(left)}ms of its ${declared}ms: the time left before the host's deadline`);
+    return Math.floor(left);
+  } else {
+    return declared;
+  }
+}
 async function callTool(engine: Engine, tool: any, args: any, userId: string = 'anonymous', transactionId: string | null = null): Promise<any> {
   // Recorded BEFORE the try, so every attempt is visible to the host — including one that
   // throws or times out, which may still have taken effect remotely. This is the single
@@ -6155,7 +6182,8 @@ async function callTool(engine: Engine, tool: any, args: any, userId: string = '
       }
 
       // Apply timeout if configured
-      const timeout = tool.implementation.timeout || 5000;
+      // const timeout = tool.implementation.timeout || 5000; // until 2026-12-17
+      const timeout = toolTimeout(engine, tool.implementation.timeout || 5000, String(tool.name ?? tool.id));
       let timeoutId: NodeJS.Timeout | undefined;
       const timeoutPromise = new Promise((_, reject) => {
         timeoutId = setTimeout(() => reject(new Error(`Tool execution timeout after ${timeout}ms - ${tool.implementation.function}`)), timeout);
@@ -6546,11 +6574,13 @@ async function callHttpTool(tool: any, args: any, userId: string = 'anonymous', 
     }
 
     // === EXECUTE REQUEST WITH TIMEOUT AND RETRIES ===
-    const timeout = implementation.timeout || 20000;
+    // const timeout = implementation.timeout || 20000; // until 2026-12-17
     const maxRetries = implementation.retries || 0;
 
     // Unconditional retry logic
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      // Each attempt's timeout is read when it starts, outside the try: no time left ends the call without a retry.
+      const timeout = toolTimeout(engine, implementation.timeout || 20000, String(tool.name ?? tool.id));
       try {
         logger.info(`HTTP ${method} ${finalUrl} (attempt ${attempt + 1}/${maxRetries + 1})`);
 
@@ -8269,6 +8299,12 @@ export class WorkflowEngine implements Engine {
    * non-zero `error`), with the tool and its message, digit runs masked. Diagnostic only.
    */
   public logToolFailures: boolean = false;
+  /**
+   * Opt-in (default null, no bound): returns the milliseconds a tool call may still take before the host's deadline, already
+   * net of the time the host keeps for the rest of the turn; null when it has no deadline. Read when each tool call (and each
+   * retry) starts: a declared `timeout` longer than this is shortened to it, and at 0 or less the tool is not called.
+   */
+  public toolTimeLeft: (() => number | null) | null = null;
   private _scheduledOutage: ScheduledOutage | null = null;
   /** A scheduled outage (validateScheduledOutage); null is none. Assigning a malformed one throws. */
   public get scheduledOutage(): ScheduledOutage | null { return this._scheduledOutage; }

@@ -17963,7 +17963,7 @@
   {
     "id": "read-form-choice",
     "name": "ReadFormChoice",
-    "version": "1.6.0",
+    "version": "1.6.1",
     "scope": "isolated",
     "description": "Rank an unreadable answer to a choice question and take the offered option it picks, or a request for a person or for text; otherwise ask again. A withdrawal or a new request leaves with saved form progress.",
     "parameters": [
@@ -18418,7 +18418,7 @@
         "id": "choice_read",
         "type": "SET",
         "variable": "reading",
-        "value": "owner ? enrichFormMatches(readFormAnswer(picked, chain, owner, picked, []), chain, form, [owner.name], owner.name) : enrichFormMatches(readFormAnswer(picked, chain, { form: form, name: input }, picked, []), chain, form, [input], input)"
+        "value": "(function(asked){var r=readFormAnswer(picked, chain, asked, picked, []);var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0];var own=[input].concat(((spec || {}).any_of || []).map(function(i){return i.name;}));var moved=(r.hits || []).filter(function(h){return !(h.form===form && own.indexOf(h.name)>=0);}).map(function(h){return {form:h.form,name:h.name,rule:'out_of_order'};});return moved.length ? enrichFormMatches(Object.assign({},r,{decisions:(r.decisions || []).concat(moved)}), chain, form, own, input) : enrichFormMatches(r, chain, form, [asked.name], asked.name);})(owner || { form: form, name: input })"
       },
       {
         "id": "choice_read_args",
