@@ -13002,7 +13002,7 @@
         "id": "vb_take",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "(vb_relevant !== true ? ignored.push(vb_h) : vb_ready !== true ? pending.push(Object.assign({}, vb_h, {outcome:'pending'})) : vb_candidate.ok === true ? (vb_proposal_ok === true ? accepted.push(Object.assign({}, vb_candidate, { outcome: vb_outcome })) : null) : rejected.push(Object.assign({}, vb_candidate, { outcome: 'rejected' })), true)"
+        "value": "(vb_relevant !== true ? ignored.push(vb_h) : vb_ready !== true ? pending.push(Object.assign({}, vb_h, {outcome:'pending'})) : vb_candidate.ok === true ? (vb_proposal_ok === true ? accepted.push(Object.assign({}, vb_candidate, { outcome: vb_outcome })) : vb_h.fromPending && cargo.forms[vb_h.form] && cargo.forms[vb_h.form].pending ? delete cargo.forms[vb_h.form].pending[vb_h.name] : null) : rejected.push(Object.assign({}, vb_candidate, { outcome: 'rejected' })), true)"
       },
       {
         "id": "vb_next",
@@ -14803,11 +14803,20 @@
             ],
             "profile": {
               "kind": "pattern",
-              "regex": "(?:\\bapartment|\\bapartamento|\\bdepartamento|\\bapt\\.?|\\bunit|\\bunidad|#)\\s*([\\w-]+)",
+              "regex": "(?:(?:\\b(?:apartment|apartamento|departamento|apt\\.?|unit|unidad)|#)\\s*|^\\s*(?=(?:[A-Za-z]|(?=[A-Za-z0-9-]*(?:\\s[A-Za-z0-9-]*)?\\d)[A-Za-z0-9-]{1,8}(?:\\s(?=[A-Za-z0-9-]{1,4}\\s*$)[A-Za-z0-9-]{1,4})?)\\s*$))((?:[A-Za-z]|(?=[A-Za-z0-9-]*(?:\\s[A-Za-z0-9-]*)?\\d)[A-Za-z0-9-]{1,8}(?:\\s(?=[A-Za-z0-9-]{1,4}\\s*$)[A-Za-z0-9-]{1,4})?))(?![\\w-])(?!(?<=(?:^|[^\\w-])[A-Za-z])\\s+[A-Za-z\\xC0-\\xFF])",
               "group": 1,
               "spoken_digits": true,
-              "accept_other": true
+              "out_of_order": {
+                "regex": "(?:\\b(?:apartment|apartamento|departamento|apt\\.?|unit|unidad)|#)\\s*((?:[A-Za-z]|(?=[A-Za-z0-9-]*(?:\\s[A-Za-z0-9-]*)?\\d)[A-Za-z0-9-]{1,8}(?:\\s(?=[A-Za-z0-9-]{1,4}\\s*$)[A-Za-z0-9-]{1,4})?))(?![\\w-])(?!(?<=(?:^|[^\\w-])[A-Za-z])\\s+[A-Za-z\\xC0-\\xFF])"
+              }
             },
+            "rank_parameters": [
+              {
+                "name": "unit",
+                "reads": "unit",
+                "description": "the apartment or unit number alone, such as 4 or 12B"
+              }
+            ],
             "question_from": "unit_question",
             "question": "Is there an apartment or unit number? {{channelVerb('en', cargo, true)}} the number, or NONE.",
             "question_es": "¿Hay un número de apartamento o unidad? {{channelVerb('es', cargo, true)}} el número, o NINGUNO.",
@@ -15810,7 +15819,7 @@
         "id": "address_street_unit",
         "type": "SET",
         "variable": "unit",
-        "value": "(function streetUnit(state,values,reading) {\n   const norm=x=>String(x ?? '').replace(/^(apartment|apartamento|departamento|apt\\.?|unit|unidad|#)\\s*/i,'').replace(/[.,#:]+/g,' ').replace(/\\s+/g,' ').trim();\n   const shaped=u=>/^[A-Za-z]$/.test(u)||/\\d/.test(u)&&/^[A-Za-z0-9-]{1,8}(?:\\s[A-Za-z0-9-]{1,4})?$/.test(u)?u:'';\n   const given=Object.assign({},state.values,values).unit;\n   if(given)return shaped(norm(given));\n   const spec=(state.specs || []).find(x=>x.name==='unit'),profile=spec&&spec.profile,raw=String(reading&&reading.raw || '');\n   if(!raw||!profile||!profile.regex)return '';\n   const m=new RegExp(profile.regex,'i').exec(raw);\n   return m?shaped(norm(m[profile.group || 0])):'';\n})(cargo.forms[form],values,reading)"
+        "value": "(function streetUnit(state,values,reading) {\n   const norm=x=>String(x ?? '').replace(/^(apartment|apartamento|departamento|apt\\.?|unit|unidad|#)\\s*/i,'').replace(/[.,#:]+/g,' ').replace(/\\s+/g,' ').trim();\n   const shaped=u=>/^[A-Za-z]$/.test(u)||/\\d/.test(u)&&/^[A-Za-z0-9-]{1,8}(?:\\s[A-Za-z0-9-]{1,4})?$/.test(u)?u:'';\n   const given=Object.assign({},state.values,values).unit;\n   if(given)return shaped(norm(given));\n   const spec=(state.specs || []).find(x=>x.name==='unit'),profile=spec&&spec.profile,raw=String(reading&&reading.raw || '');\n   if(!raw||!profile||!profile.regex)return '';\n   // const m=new RegExp(profile.regex,'i').exec(raw); // until 2026-12-18\n   const m=new RegExp(profile.out_of_order&&profile.out_of_order.regex||profile.regex,'i').exec(raw);   // a unit inside another answer: after its word\n   return m?shaped(norm(m[profile.group || 0])):'';\n})(cargo.forms[form],values,reading)"
       },
       {
         "id": "address_street_line",
@@ -22535,7 +22544,7 @@
         "id": "address_unit_pre",
         "type": "SET",
         "variable": "pre",
-        "value": "(function unitPrecheck(data,value) {\n   const u=String(value).replace(/^(apartment|apartamento|departamento|apt\\.?|unit|unidad|#)\\s*/i,'').replace(/[.,#:]+/g,' ').replace(/\\s+/g,' ').trim();\n   if(!(/^[A-Za-z]$/.test(u)||/\\d/.test(u)&&/^[A-Za-z0-9-]{1,8}(?:\\s[A-Za-z0-9-]{1,4})?$/.test(u)))\n      return {ok:false,message:\"That doesn't look like an apartment number.\",message_es:'Eso no parece un número de apartamento.'};\n   if(data.check_unit&&data.check_unit.unit===u)return {ok:true,value:String(value),check:true,known:true,confirmed:data.check_unit.confirmed,unit:u};\n   return data.check_street?{ok:true,value:String(value),check:true,unit:u}:{ok:true,value:String(value)};\n})(cargo.forms[form].data,value)"
+        "value": "(function unitPrecheck(data,value,shape=UNIT_SHAPE) {\n   const u=String(value).replace(/^(apartment|apartamento|departamento|apt\\.?|unit|unidad|#)\\s*/i,'').replace(/[.,#:]+/g,' ').replace(/\\s+/g,' ').trim();\n   // if(!(/^[A-Za-z]$/.test(u)||/\\d/.test(u)&&/^[A-Za-z0-9-]{1,8}(?:\\s[A-Za-z0-9-]{1,4})?$/.test(u))) // until 2026-12-18\n   if(!new RegExp('^'+shape+'$').test(u))\n      return {ok:false,message:\"That doesn't look like an apartment number.\",message_es:'Eso no parece un número de apartamento.'};\n   if(data.check_unit&&data.check_unit.unit===u)return {ok:true,value:String(value),check:true,known:true,confirmed:data.check_unit.confirmed,unit:u};\n   return data.check_street?{ok:true,value:String(value),check:true,unit:u}:{ok:true,value:String(value)};\n})(cargo.forms[form].data,value,\"(?:[A-Za-z]|(?=[A-Za-z0-9-]*(?:\\\\s[A-Za-z0-9-]*)?\\\\d)[A-Za-z0-9-]{1,8}(?:\\\\s(?=[A-Za-z0-9-]{1,4}\\\\s*$)[A-Za-z0-9-]{1,4})?)\")"
       },
       {
         "id": "address_unit_line",

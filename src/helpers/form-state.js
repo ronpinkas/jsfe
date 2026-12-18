@@ -342,7 +342,10 @@ export function formInitialReadings(state, supplied = {},cargo={}) {
    // predecessors by the common batch, so a new controller is never hidden by its old committed value.
    for (const group of state.specs || []) for (const input of group.any_of || [group]) {
       if(own(supplied,input.name)&&supplied[input.name]===null&&input.declinable===true){
-         hits.push({...input,label:input.label||input.name,label_es:input.label_es||input.label||input.name,form:state.id,value:null,declined:true,invalid:false,known:formDeclined(input,state.values),current:true,origin:'activation',raw:'',utterance:String(supplied.userInput||'')});
+         // hits.push({...input,label:input.label||input.name,label_es:input.label_es||input.label||input.name,form:state.id,value:null,declined:true,invalid:false,known:formDeclined(input,state.values),current:true,origin:'activation',raw:'',utterance:String(supplied.userInput||'')}); // until 2026-12-18
+         // A "none" never runs the input's validator, at activation as in an answer (enrichFormMatches; owner 2026-12-18, prod 12-17
+         // 66c0b5c0: a null unit ran the unit validator and said "That doesn't look like an apartment number.").
+         hits.push({...input,validator:'',label:input.label||input.name,label_es:input.label_es||input.label||input.name,form:state.id,value:null,declined:true,invalid:false,known:formDeclined(input,state.values),current:true,origin:'activation',raw:'',utterance:String(supplied.userInput||'')});
          continue;
       }
       if (!own(supplied,input.name)||!hasFormValue(supplied[input.name])||!input.profile)continue;

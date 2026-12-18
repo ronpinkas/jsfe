@@ -5,7 +5,7 @@
 // form exactly as before. Synthetic geocoder and validation answers.
 import assert from 'node:assert/strict';
 import {WorkflowEngine} from '../dist/index.js';
-import {FLOWS, linkFormSchemas, projectForm, parseFormSubmission, formSubmissionReaders} from '../dist/forms/index.js';
+import {FLOWS, defineForm, linkFormSchemas, projectForm, parseFormSubmission, formSubmissionReaders} from '../dist/forms/index.js';
 import {STANDARD_FUNCTIONS} from '../dist/helpers/index.js';
 import {unitPrecheck} from '../dist/helpers/address.js';
 
@@ -175,17 +175,20 @@ check(READBACK.test(r) && /200 Oak Street Apt 12, Los Angeles, CA 91352\./.test(
 await say('yes');
 check(session.cargo.address?.unit_verified === true, `its unit verified [${JSON.stringify(session.cargo.address)}]`);
 
-// 4. A unit answer holds a unit number or letter.
+// 4. A unit answer holds a unit number or letter; a sentence or a word is not read as one and goes to the reply ranker (owner
+// 2026-12-18; this file's ranker answers "answers", so the question is asked again).
 await begin('es');
 await say('91352'); await say('200 Oak Street');
 r = await say('Ok. ¿Te hablaré latina?');
-check(/^Eso no parece un número de apartamento\. Este edificio tiene apartamentos\./.test(r) && values().unit === undefined, `a sentence is not a unit [${r}] ${JSON.stringify(values())}`);
+// check(/^Eso no parece un número de apartamento\. Este edificio tiene apartamentos\./.test(r) && values().unit === undefined, `a sentence is not a unit [${r}] ${JSON.stringify(values())}`); // until 2026-12-18
+check(/no le entendí\. Este edificio tiene apartamentos\./.test(r) && values().unit === undefined, `a sentence is not a unit [${r}] ${JSON.stringify(values())}`);
 r = await say('es');
-check(/^Eso no parece un número de apartamento\./.test(r) && values().unit === undefined, `nor a word [${r}]`);
+// check(/^Eso no parece un número de apartamento\./.test(r) && values().unit === undefined, `nor a word [${r}]`); // until 2026-12-18
+check(/no le entendí\. Este edificio tiene apartamentos\./.test(r) && values().unit === undefined, `nor a word [${r}]`);
 r = await say('Apt B');
 check(/200 Oak Street Apt B, Los Angeles, CA 91352\./.test(r), `"Apt B" is unit B [${r}]`);
-for (const said of ['3036 E', 'B', '12', '4', 'F108', 'No. 5']) check(unitPrecheck({}, said, {current: true}).ok === true, `"${said}" is a unit`);
-for (const said of ['Ok. ¿Te hablaré latina?', 'es', 'Ok', 'sala', 'Ninguno', 'I live in 4 with my mom']) check(unitPrecheck({}, said, {current: true}).ok === false, `"${said}" is not a unit`);
+for (const said of ['3036 E', 'B', '12', '4', 'F108', 'No. 5']) check(unitPrecheck({}, said).ok === true, `"${said}" is a unit`);
+for (const said of ['Ok. ¿Te hablaré latina?', 'es', 'Ok', 'sala', 'Ninguno', 'I live in 4 with my mom']) check(unitPrecheck({}, said).ok === false, `"${said}" is not a unit`);
 
 // 5. A unit Google leaves unconfirmed is asked once more, then kept as given.
 await begin();
@@ -281,6 +284,27 @@ await say('8091 Skye Salman Avenue');
 r = await say('90680');
 check(!/No pude confirmar/.test(r) && values().zip === '90680' && values().city !== 'Waters', `a street the new ZIP code finds is not asked about as before [${r}] ${JSON.stringify(values())}`);
 stantonFound = false;
+
+// The whole address carried in at activation, and Google proposes a change: the street is geocoded and checked once, and its
+// proposal is asked (owner 2026-12-18; prod 2026-12-17 66c0b5c0: the pending street was re-validated every pass, 20 calls each
+// until the rate limit). A null unit is the answer "none": no unit validator runs and no unit message is said.
+{
+  const owner = defineForm({id: 'address-owner', name: 'AddressOwner', description: 'Collect an address.', contract: {summary: 'Owned address input'}, parameters: [{name: 'address', type: 'object', description: 'The address'}], inputs: [{name: 'address', form: 'collect-geocoded-address'}]});
+  const calls = {'geocode-street': 0, 'validate-address': 0};
+  const seeded = new WorkflowEngine({info(){}, debug(){}, error(){}, warn: m => warnings.push(String(m))}, ai, linkFormSchemas([...FLOWS, GIVE_UP, owner]), tools,
+    {...STANDARD_FUNCTIONS, 'geocode-zip': async a => ZIP[(String((a && a.components) || a).match(/\d{5}/) || [])[0]] || null, 'geocode-street': async () => (calls['geocode-street']++, null), 'validate-address': async a => (calls['validate-address']++, validate(a))}, {}, false, 'en');
+  seeded.disableCommands();
+  let s = seeded.initSession('test', crypto.randomUUID(), 'en'); s.cargo.voice = false; failing = false;
+  s = await seeded.updateActivity({role: 'user', content: 'change my address', start: {flow: 'address-owner', arguments: {address: {street: '501 Reading Way', zip: '92570', city: 'Perris', unit: null}}}}, s);
+  r = flat(s.response);
+  check(/^Did you mean 501 Read Street\? Type YES, or type NO\.$/.test(r), `the seeded street's proposal is asked [${r}]`);
+  check(calls['geocode-street'] === 1 && calls['validate-address'] === 1, `one geocode and one validation [${JSON.stringify(calls)}]`);
+  const state = Object.values(s.cargo.forms).find(f => f.definition === 'collect-geocoded-address');
+  check(Object.hasOwn(state.values, 'unit') && state.values.unit === null && !state.pending?.street, `unit none, the street no longer pending [${JSON.stringify(state.values)}]`);
+  s = await seeded.updateActivity({role: 'user', content: 'yes'}, s);
+  r = flat(s.response);
+  check(/^Your new address is 501 Read Street, Perris, CA 92570\. Is that correct\?/.test(r) && calls['validate-address'] === 1, `YES reads back Google's street, no unit question [${r}] ${JSON.stringify(calls)}`);
+}
 
 assert.deepEqual(warnings, []); checks++;
 console.log(`Address validation: all ${checks} checks passed`);

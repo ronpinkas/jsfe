@@ -2,7 +2,7 @@
 // ranker's "none", and on the card by leaving the field blank. Definition-time checks, condition and re-answer.
 import assert from 'node:assert/strict';
 import {WorkflowEngine} from '../dist/index.js';
-import {FLOWS, projectForm, parseFormSubmission, formSubmissionReaders} from '../dist/forms/index.js';
+import {FLOWS, defineForm, linkFormSchemas, projectForm, parseFormSubmission, formSubmissionReaders} from '../dist/forms/index.js';
 import {STANDARD_FUNCTIONS, saysNoValue} from '../dist/helpers/index.js';
 
 const quiet = {info(){}, warn(){}, debug(){}, error(){}};
@@ -99,6 +99,27 @@ for (const [language, said] of [['en', "I don't have one"], ['es', 'No tengo uni
   s = await engine.updateActivity({role: 'user', content: 'none'}, s);
   const unit = projectForm(s)?.fields.find(field => field.name === 'unit');
   assert.ok(unit && unit.filled === true && unit.declined === true && unit.value === undefined, 'declined is shown as answered with no value'); checks++;
+}
+
+// A null given at activation is the answer "none" and never runs the input's validator (owner 2026-12-18; prod 2026-12-17
+// 66c0b5c0: the system address form's null unit said "That doesn't look like an apartment number."). The real address form.
+{
+  const component = (long_name, short_name, types) => ({long_name, short_name, types});
+  const tools = ['geocode-zip', 'geocode-street', 'validate-address'].map(id => ({id, name: id, description: 'Synthetic ' + id, parameters: {type: 'object', properties: {components: {type: 'string'}, address: {type: 'string'}, previous_response_id: {type: 'string'}}}, implementation: {type: 'local', function: id, retries: 0}}));
+  const geo = {'validate-address': async () => ({status: 'not_found'}),
+    'geocode-zip': async () => ({status: 'OK', results: [{address_components: [component('90015', '90015', ['postal_code']), component('Los Angeles', 'Los Angeles', ['locality']), component('California', 'CA', ['administrative_area_level_1']), component('United States', 'US', ['country'])]}]}),
+    'geocode-street': async () => ({status: 'OK', results: [{address_components: [component('22', '22', ['street_number']), component('Elm Street', 'Elm St', ['route']), component('90015', '90015', ['postal_code'])], types: ['street_address'], geometry: {location_type: 'ROOFTOP'}, partial_match: false, formatted_address: '22 Elm St, Los Angeles, CA 90015, USA'}]})};
+  const owner = defineForm({id: 'address-owner', name: 'AddressOwner', description: 'Collect an address.', contract: {summary: 'Owned address input'}, parameters: [{name: 'address', type: 'object', description: 'The address'}], inputs: [{name: 'address', form: 'collect-geocoded-address'}]});
+  for (const language of ['en', 'es']) {
+    const engine = new WorkflowEngine(quiet, ai, linkFormSchemas([...FLOWS, owner]), tools, {...STANDARD_FUNCTIONS, ...geo}, {}, false, language); engine.disableCommands();
+    let s = engine.initSession('test', crypto.randomUUID(), language); s.cargo.voice = false;
+    s = await engine.updateActivity({role: 'user', content: 'change my address', start: {flow: 'address-owner', arguments: {address: {street: '22 Elm St', zip: '90015', city: 'Los Angeles', unit: null}}}}, s);
+    const state = Object.values(s.cargo.forms).find(f => f.definition === 'collect-geocoded-address');
+    assert.ok(Object.hasOwn(state.values, 'unit') && state.values.unit === null, `${language}: the null unit is "none" ${JSON.stringify(state.values)}`);
+    assert.doesNotMatch(String(s.response), /apartment number|número de apartamento/, `${language}: no unit message [${s.response}]`);
+    assert.match(String(s.response), language === 'es' ? /22 Elm Street, Los Angeles, CA 90015\. ¿Es correcta\?/ : /22 Elm Street, Los Angeles, CA 90015\. Is that correct\?/, `${language}: read back [${s.response}]`);
+    checks++;
+  }
 }
 
 console.log(`declinable: all ${checks} checks passed`);

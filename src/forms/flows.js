@@ -543,7 +543,10 @@ const validateBatch = {
       SET('vb_proposal_gate','vb_proposal_ok','vb_candidate.declined === true || vb_relevant !== true || vb_ready !== true || !vb_candidate.ok || vb_known ? true : stageFormProposal(cargo,vb_candidate,formProposalDescriptor(vb_proposal,vb_proposal && vb_proposal.prepare ? cargo.proposalCheck : undefined))'),
 
       {...SET('vb_proposal_gate_valid','noop',"typeof vb_proposal_ok === 'boolean'"),requireTrue:true},
-      SIDE('vb_take',"(vb_relevant !== true ? ignored.push(vb_h) : vb_ready !== true ? pending.push(Object.assign({}, vb_h, {outcome:'pending'})) : vb_candidate.ok === true ? (vb_proposal_ok === true ? accepted.push(Object.assign({}, vb_candidate, { outcome: vb_outcome })) : null) : rejected.push(Object.assign({}, vb_candidate, { outcome: 'rejected' })), true)"),
+      // SIDE('vb_take',"(vb_relevant !== true ? ignored.push(vb_h) : vb_ready !== true ? pending.push(Object.assign({}, vb_h, {outcome:'pending'})) : vb_candidate.ok === true ? (vb_proposal_ok === true ? accepted.push(Object.assign({}, vb_candidate, { outcome: vb_outcome })) : null) : rejected.push(Object.assign({}, vb_candidate, { outcome: 'rejected' })), true)"), // until 2026-12-18
+      // A pending reading whose validator staged a proposal leaves the queue: the proposal holds it and is asked next (owner 2026-12-18;
+      // prod 12-17 web 66c0b5c0: replayed every pass, it geocoded and validated the street 20 times, up to the rate limit).
+      SIDE('vb_take',"(vb_relevant !== true ? ignored.push(vb_h) : vb_ready !== true ? pending.push(Object.assign({}, vb_h, {outcome:'pending'})) : vb_candidate.ok === true ? (vb_proposal_ok === true ? accepted.push(Object.assign({}, vb_candidate, { outcome: vb_outcome })) : vb_h.fromPending && cargo.forms[vb_h.form] && cargo.forms[vb_h.form].pending ? delete cargo.forms[vb_h.form].pending[vb_h.name] : null) : rejected.push(Object.assign({}, vb_candidate, { outcome: 'rejected' })), true)"),
       FLOW('vb_next','validate-input-batch','replace',{hits:'{{vb_rest}}',accepted:'{{accepted}}',rejected:'{{rejected}}',pending:'{{pending}}',ignored:'{{ignored}}'}),
    ],
 };

@@ -79,7 +79,8 @@ export function streetUnit(state,values,reading) {
    if(given)return shaped(norm(given));
    const spec=(state.specs || []).find(x=>x.name==='unit'),profile=spec&&spec.profile,raw=String(reading&&reading.raw || '');
    if(!raw||!profile||!profile.regex)return '';
-   const m=new RegExp(profile.regex,'i').exec(raw);
+   // const m=new RegExp(profile.regex,'i').exec(raw); // until 2026-12-18
+   const m=new RegExp(profile.out_of_order&&profile.out_of_order.regex||profile.regex,'i').exec(raw);   // a unit inside another answer: after its word
    return m?shaped(norm(m[profile.group || 0])):'';
 }
 /** Whether a proposal's refresh keeps the staged check: only while the ZIP code and city it was checked with stand. */
@@ -173,11 +174,16 @@ export function unitQuestion(data,building) {
    data.unit_question=data.units_needed?building.en:data.unit_question_plain;data.unit_question_es=data.units_needed?building.es:data.unit_question_plain_es;
    return true;
 }
+/** A unit number or letter: one letter alone, or a 1-8 character token with a digit and an optional short second part ("3036 E",
+ * "F108", "B"). The second part is taken only where the answer ends, so the unit input's pattern reads "2" in "Apt 2 Los Angeles".
+ * The one statement of the shape: unitPrecheck and the unit input's pattern (forms/address-flows.js) both read it. */
+export const UNIT_SHAPE='(?:[A-Za-z]|(?=[A-Za-z0-9-]*(?:\\s[A-Za-z0-9-]*)?\\d)[A-Za-z0-9-]{1,8}(?:\\s(?=[A-Za-z0-9-]{1,4}\\s*$)[A-Za-z0-9-]{1,4})?)';
 /** A unit answer, before Google is asked: a unit number or letter ("3036 E", "B", "F108", never a sentence or a word), and
- * whether Google should check it (a "none" never reaches a validator). */
-export function unitPrecheck(data,value) {
+ * whether Google should check it (a "none" never reaches a validator). A flow expression passes `shape` (UNIT_SHAPE): it sees no module scope. */
+export function unitPrecheck(data,value,shape=UNIT_SHAPE) {
    const u=String(value).replace(/^(apartment|apartamento|departamento|apt\.?|unit|unidad|#)\s*/i,'').replace(/[.,#:]+/g,' ').replace(/\s+/g,' ').trim();
-   if(!(/^[A-Za-z]$/.test(u)||/\d/.test(u)&&/^[A-Za-z0-9-]{1,8}(?:\s[A-Za-z0-9-]{1,4})?$/.test(u)))
+   // if(!(/^[A-Za-z]$/.test(u)||/\d/.test(u)&&/^[A-Za-z0-9-]{1,8}(?:\s[A-Za-z0-9-]{1,4})?$/.test(u))) // until 2026-12-18
+   if(!new RegExp('^'+shape+'$').test(u))
       return {ok:false,message:"That doesn't look like an apartment number.",message_es:'Eso no parece un número de apartamento.'};
    if(data.check_unit&&data.check_unit.unit===u)return {ok:true,value:String(value),check:true,known:true,confirmed:data.check_unit.confirmed,unit:u};
    return data.check_street?{ok:true,value:String(value),check:true,unit:u}:{ok:true,value:String(value)};
