@@ -53,8 +53,14 @@ function cardinal(words) {
 }
 /** [{value,start,end}] covers the entire currency phrase, including a connected cents clause.
  * Only readings containing actual cardinal words are returned; existing numeric parsing retains ownership of digits. */
+/** A money answer with speech-to-text's commas removed between words: a comma or semicolon with a word on both sides, spaces
+ * aside, is a space. One next to a number stays, because there it separates ('pagar cuenta 01, treinta dólares', 'subcuenta 62,
+ * 50 centavos', '1,234.56'). Same length, so a reading's start and end still index the answer (owner 2026-12-17; prod CA4fe323:
+ * '96 dólares, con 92 centavos' did not join its cents and $96.00 was charged). */
+export const moneyText=value=>String(value ?? '').replace(/(?<=\p{L}\s*)[,;](?=\s*\p{L})/gu,' ');
 export function scanSpokenMoney(answer) {
-   const raw=String(answer ?? ''),tokens=[...raw.matchAll(/\p{L}+|\d+(?:[.,]\d+)?|[^\s]/gu)].map(match=>({word:plain(match[0]),start:match.index,end:match.index+match[0].length}));
+   // const raw=String(answer ?? ''),tokens= // until 2026-12-17
+   const raw=moneyText(answer),tokens=[...raw.matchAll(/\p{L}+|\d+(?:[.,]\d+)?|[^\s]/gu)].map(match=>({word:plain(match[0]),start:match.index,end:match.index+match[0].length}));
    const units=[],invalid=[];
    for(let i=0;i<tokens.length;i++) {
       const unit=tokens[i].word;if(!MAJOR.has(unit)&&!MINOR.has(unit))continue;

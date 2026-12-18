@@ -10,6 +10,7 @@
  * Part of jsfe/helpers; imports only its sibling matches-choice.js.
  */
 import { matchesChoice } from './matches-choice.js';
+import { moneyText } from './spoken-money.js';
 
 export const ANSWER_WORDS = {
    yes: ['yes', 'yeah', 'yea', 'yep', 'yup', 'sure', 'ok', 'okay', 'okey', 'please', 'of course', 'correct', 'right', 'go ahead',
@@ -366,7 +367,8 @@ export function amountInAnswer(input) { return numericAmountReading(input).value
 
 /** Internal numeric evidence shared by the opt-in money reader; legacy results stay unchanged. */
 export function numericAmountReading(input) {
-   const raw = joinDollarPieces(input);
+   // const raw = joinDollarPieces(input); // until 2026-12-17
+   const raw = joinDollarPieces(moneyText(input));
    // A connector plus cents is a fragment of another amount, not a new standalone payment.
    // A caller can instead explicitly request "51 cents" or provide the complete dollars and cents.
    if (/^\s*(?:and|con|y)\s*(?:un\s+)?\d{1,2}\s*(?:cents?|centavos?)\b/i.test(raw)) return {value:NaN,candidates:0};
