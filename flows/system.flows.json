@@ -14803,11 +14803,11 @@
             ],
             "profile": {
               "kind": "pattern",
-              "regex": "(?:(?:\\b(?:apartment|apartamento|departamento|apt\\.?|unit|unidad)|#)\\s*|^\\s*(?=(?:[A-Za-z]|(?=[A-Za-z0-9-]*(?:\\s[A-Za-z0-9-]*)?\\d)[A-Za-z0-9-]{1,8}(?:\\s(?=[A-Za-z0-9-]{1,4}\\s*$)[A-Za-z0-9-]{1,4})?)\\s*$))((?:[A-Za-z]|(?=[A-Za-z0-9-]*(?:\\s[A-Za-z0-9-]*)?\\d)[A-Za-z0-9-]{1,8}(?:\\s(?=[A-Za-z0-9-]{1,4}\\s*$)[A-Za-z0-9-]{1,4})?))(?![\\w-])(?!(?<=(?:^|[^\\w-])[A-Za-z])\\s+[A-Za-z\\xC0-\\xFF])",
+              "regex": "(?:(?:\\b(?:apartment|apartamento|departamento|apt\\.?|unit|unidad|number|n[uú]mero|no\\.)|\\bn[º°]\\.?|#)\\s*|^\\s*(?=(?:[A-Za-z]|(?=[A-Za-z0-9-]*(?:\\s[A-Za-z0-9-]*)?\\d)[A-Za-z0-9-]{1,8}(?:\\s(?=[A-Za-z0-9-]{1,4}\\s*$)[A-Za-z0-9-]{1,4})?)\\s*$))((?:[A-Za-z]|(?=[A-Za-z0-9-]*(?:\\s[A-Za-z0-9-]*)?\\d)[A-Za-z0-9-]{1,8}(?:\\s(?=[A-Za-z0-9-]{1,4}\\s*$)[A-Za-z0-9-]{1,4})?))(?![\\w-])(?!(?<=(?:^|[^\\w-])[A-Za-z])\\s+[A-Za-z\\xC0-\\xFF])",
               "group": 1,
               "spoken_digits": true,
               "out_of_order": {
-                "regex": "(?:\\b(?:apartment|apartamento|departamento|apt\\.?|unit|unidad)|#)\\s*((?:[A-Za-z]|(?=[A-Za-z0-9-]*(?:\\s[A-Za-z0-9-]*)?\\d)[A-Za-z0-9-]{1,8}(?:\\s(?=[A-Za-z0-9-]{1,4}\\s*$)[A-Za-z0-9-]{1,4})?))(?![\\w-])(?!(?<=(?:^|[^\\w-])[A-Za-z])\\s+[A-Za-z\\xC0-\\xFF])"
+                "regex": "(?:\\b(?:apartment|apartamento|departamento|apt\\.?|unit|unidad|number|n[uú]mero|no\\.)|\\bn[º°]\\.?|#)\\s*((?:[A-Za-z]|(?=[A-Za-z0-9-]*(?:\\s[A-Za-z0-9-]*)?\\d)[A-Za-z0-9-]{1,8}(?:\\s(?=[A-Za-z0-9-]{1,4}\\s*$)[A-Za-z0-9-]{1,4})?))(?![\\w-])(?!(?<=(?:^|[^\\w-])[A-Za-z])\\s+[A-Za-z\\xC0-\\xFF])"
               }
             },
             "rank_parameters": [

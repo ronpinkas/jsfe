@@ -30,7 +30,7 @@ const atUnit = async (said, language = 'es') => {
 };
 
 // Read as given, no ranker: "none" in its words, and a unit-shaped answer alone or after its word.
-for (const [said, unit] of [['No', null], ['Ninguno', null], ['Apt 4', '4'], ['4B', '4B'], ['B', 'B'], ['# 2', '2'], ['Es el apartamento 12', '12'], ['apartamento 12B', '12B']]) {
+for (const [said, unit] of [['No', null], ['Ninguno', null], ['Apt 4', '4'], ['4B', '4B'], ['B', 'B'], ['# 2', '2'], ['Es el apartamento 12', '12'], ['apartamento 12B', '12B'], ['No. 5', '5'], ['Nº 7', '7'], ['number 3', '3'], ['número 4', '4']]) {
   const {reply, offers, values} = await atUnit(said);
   assert.equal(offers.length, 0, `${said}: no ranker`);
   assert.ok(Object.hasOwn(values, 'unit') && values.unit === unit, `${said}: unit ${JSON.stringify(values.unit)}`);

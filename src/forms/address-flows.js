@@ -13,7 +13,9 @@ const BUILDING=JSON.stringify({en:'This building has apartments. What is the apa
 const streetPattern='\\b\\d{1,6}\\s+(?:[A-Za-z0-9.\\xC0-\\xFF-]+\\s+){1,8}(?:st(?:reet)?|ave(?:nue)?|blvd|boulevard|rd|road|ln|lane|dr(?:ive)?|way|ct|court|pl(?:ace)?|pkwy|parkway|cir(?:cle)?|ter(?:race)?)\\b';
 // A unit-shaped answer alone, or the unit-shaped token after its word ("Es el apartamento 12", "# 2"); out of order only after its
 // word, as before. A single letter after the word is not read before another word ("apartamento y es casa").
-const UNIT_WORD='(?:\\b(?:apartment|apartamento|departamento|apt\\.?|unit|unidad)|#)\\s*';
+// const UNIT_WORD='(?:\\b(?:apartment|apartamento|departamento|apt\\.?|unit|unidad)|#)\\s*'; // until 2026-12-18
+// "No. 5", "Nº 5" and "number 5" name a unit by its number ("No" without the dot stays an answer of none).
+const UNIT_WORD='(?:\\b(?:apartment|apartamento|departamento|apt\\.?|unit|unidad|number|n[uú]mero|no\\.)|\\bn[º°]\\.?|#)\\s*';
 const UNIT_TOKEN='('+UNIT_SHAPE+')(?![\\w-])(?!(?<=(?:^|[^\\w-])[A-Za-z])\\s+[A-Za-z\\xC0-\\xFF])';
 const UNIT_PROFILE={kind:'pattern',regex:'(?:'+UNIT_WORD+'|^\\s*(?='+UNIT_SHAPE+'\\s*$))'+UNIT_TOKEN,group:1,spoken_digits:true,out_of_order:{regex:UNIT_WORD+UNIT_TOKEN}};
 const address=defineForm({id:'collect-geocoded-address',name:'CollectGeocodedAddress',version:'1.2.0',description:'Collect a mailing address in any order, project geocoder evidence, check it with Google Address Validation, and read the complete address back for confirmation.',contract:{summary:'Collect and confirm a geocoded mailing address',result:{path:'form result.resolved',type:'object'}},parameters:[P('given')],validator:'address-form-validate',extraVars:{given:'',zip:'',street:'',unit:'',draft:null,address_result:null,address_spec:null,address_label:'new address',address_label_es:'nueva dirección',exit_context:'your address',exit_context_es:'su dirección'},
