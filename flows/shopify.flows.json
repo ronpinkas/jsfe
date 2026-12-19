@@ -12,7 +12,7 @@
       {
         "name": "search_query",
         "type": "string",
-        "description": "Product type, brand and features named by the caller, in the original language. Extract the product phrase from a question asking whether it is sold, its price or availability. Leave unset only when no product is named, such as a greeting or a reference to prior results; put changed constraints on prior products in refinement."
+        "description": "Product type, brand and features named by the caller, in the original language, written as a store titles the product: join letters spelled out by speech-to-text, then write an abbreviated product name in full (both 'p s 5' and 'PS5' become 'PlayStation 5'); keep every other word as said. Extract the product phrase from a question asking whether it is sold, its price or availability. Leave unset only when no product is named, such as a greeting or a reference to prior results; put changed constraints on prior products in refinement."
       },
       {
         "name": "refinement",
@@ -2270,7 +2270,7 @@
               {
                 "name": "search_query",
                 "type": "string",
-                "description": "Product type, brand and features named by the caller, in the original language. Extract the product phrase from a question asking whether it is sold, its price or availability. Leave unset only when no product is named, such as a greeting or a reference to prior results; put changed constraints on prior products in refinement."
+                "description": "Product type, brand and features named by the caller, in the original language, written as a store titles the product: join letters spelled out by speech-to-text, then write an abbreviated product name in full (both 'p s 5' and 'PS5' become 'PlayStation 5'); keep every other word as said. Extract the product phrase from a question asking whether it is sold, its price or availability. Leave unset only when no product is named, such as a greeting or a reference to prior results; put changed constraints on prior products in refinement."
               }
             ],
             "responseVariable": "response",
@@ -2350,7 +2350,7 @@
               {
                 "name": "search_query",
                 "type": "string",
-                "description": "Product type, brand and features named by the caller, in the original language. Extract the product phrase from a question asking whether it is sold, its price or availability. Leave unset only when no product is named, such as a greeting or a reference to prior results; put changed constraints on prior products in refinement."
+                "description": "Product type, brand and features named by the caller, in the original language, written as a store titles the product: join letters spelled out by speech-to-text, then write an abbreviated product name in full (both 'p s 5' and 'PS5' become 'PlayStation 5'); keep every other word as said. Extract the product phrase from a question asking whether it is sold, its price or availability. Leave unset only when no product is named, such as a greeting or a reference to prior results; put changed constraints on prior products in refinement."
               },
               {
                 "name": "refinement",
@@ -2403,7 +2403,7 @@
               {
                 "name": "search_query",
                 "type": "string",
-                "description": "Product type, brand and features named by the caller, in the original language. Extract the product phrase from a question asking whether it is sold, its price or availability. Leave unset only when no product is named, such as a greeting or a reference to prior results; put changed constraints on prior products in refinement."
+                "description": "Product type, brand and features named by the caller, in the original language, written as a store titles the product: join letters spelled out by speech-to-text, then write an abbreviated product name in full (both 'p s 5' and 'PS5' become 'PlayStation 5'); keep every other word as said. Extract the product phrase from a question asking whether it is sold, its price or availability. Leave unset only when no product is named, such as a greeting or a reference to prior results; put changed constraints on prior products in refinement."
               },
               {
                 "name": "refinement",
