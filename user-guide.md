@@ -394,13 +394,13 @@ async function aiCallback(systemInstruction, userMessage, jsonSchema) {
         "Authorization": `Bearer ${YOUR_OPENAI_API_KEY}`
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model: "gpt-6-luna",
         messages: [
           { role: "system", content: systemInstruction },
           { role: "user", content: userMessage }
         ],
-        temperature: 0.1,
-        max_tokens: 200
+        max_completion_tokens: 200,
+        reasoning_effort: "none"
       })
     });
 
@@ -466,7 +466,7 @@ import { buildAiRequest, isDetectFlowRequest, toFlowRequest, fromFlowAnswers } f
 
 // An OpenAI-compatible chat-completions body from a model description.
 const body = buildAiRequest(
-  { name: 'gpt-4o-mini', reservedReplySize: 1024, supportsSchema: true },
+  { name: 'gpt-6-luna', reservedReplySize: 1024, supportsSchema: true, tokenParam: 'max_completion_tokens', fixedSampling: true, extraParams: { reasoning_effort: 'none' } },
   systemInstruction, userMessage, jsonSchema);
 ```
 

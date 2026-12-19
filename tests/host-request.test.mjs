@@ -12,7 +12,7 @@ let passed = 0;
 const ok = (label) => { passed++; console.log(`PASS  ${label}`); };
 
 // Model descriptions — only the fields buildAiRequest reads.
-const CLASSIC = { name: 'gpt-4o-mini', reservedReplySize: 1024, supportsSchema: true };
+const CLASSIC = { name: 'some-classic-model', reservedReplySize: 1024, supportsSchema: true };
 const NO_SCHEMA = { name: 'some-model-without-schema', reservedReplySize: 1024, supportsSchema: false };
 const REASONING = { name: 'gpt-5-nano', reservedReplySize: 1024, supportsSchema: true, fixedSampling: true, tokenParam: 'max_completion_tokens' };
 const EXTRA = { name: 'deepseek-v4-flash', reservedReplySize: 1024, supportsSchema: false, extraParams: { thinking: { type: 'disabled' } } };
@@ -54,7 +54,7 @@ const TEXT_SCHEMA = 'city: string (required) - the city to look up\nunits: strin
 
 {
    const classic = buildAiRequest(CLASSIC, 'sys', 'hello', undefined);
-   assert.equal(classic.model, 'gpt-4o-mini');
+   assert.equal(classic.model, 'some-classic-model');
    assert.equal(classic.max_tokens, 1024);
    assert.equal(classic.stream, false);
    assert.deepEqual(classic.messages, [{ role: 'system', content: 'sys' }, { role: 'user', content: 'hello' }]);

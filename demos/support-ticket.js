@@ -34,13 +34,13 @@ async function aiCallback(systemInstruction, userMessage) {
 			"Authorization": `Bearer ${apiKey}`,
 		},
 		body: JSON.stringify({
-			model: "gpt-4o-mini",
+			model: "gpt-6-luna",
 			messages: [
 				{ role: "system", content: systemInstruction },
 				{ role: "user", content: userMessage },
 			],
-			temperature: 0.1,
-			max_tokens: 200,
+			max_completion_tokens: 200,
+			reasoning_effort: "none",
 		}),
 	});
 

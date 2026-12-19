@@ -4046,13 +4046,13 @@ async function fetchAiResponse(systemInstruction, userMessage) {
         "Authorization": `Bearer ${apiKeys.openai}`
       },
       body: JSON.stringify({
-        model: "gpt-4.1-mini-2025-04-14",
+        model: "gpt-6-luna",
         messages: [
           { role: "system", content: systemInstruction },
           { role: "user", content: userMessage }
         ],
-        temperature: 0.1,
-        max_tokens: 200
+        max_completion_tokens: 200,
+        reasoning_effort: "none"
       })
     });
 
