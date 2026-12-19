@@ -1601,7 +1601,7 @@
         "id": "product_store_request",
         "type": "SET",
         "variable": "request",
-        "value": "({variantId:variant,city:cargo.forms[form_instance].values.city,storeLocations:global_store_locations,maxStores:3})"
+        "value": "({variantId:variant,city:cargo.forms[form_instance].values.city,storeLocations:global_store_locations,maxStores:3,country:typeof global_store_country === 'string' ? global_store_country : ''})"
       },
       {
         "id": "product_stores_done",
@@ -2812,7 +2812,7 @@
         "id": "product_retry_store_request",
         "type": "SET",
         "variable": "request",
-        "value": "({variantId:variant,city:cargo.forms[form_instance].values.city,storeLocations:global_store_locations,maxStores:3})"
+        "value": "({variantId:variant,city:cargo.forms[form_instance].values.city,storeLocations:global_store_locations,maxStores:3,country:typeof global_store_country === 'string' ? global_store_country : ''})"
       },
       {
         "id": "product_retry_city_done",
@@ -9568,7 +9568,8 @@
           "variantId": "{{request.variantId}}",
           "city": "{{request.city}}",
           "storeLocations": "{{request.storeLocations}}",
-          "maxStores": "{{request.maxStores}}"
+          "maxStores": "{{request.maxStores}}",
+          "country": "{{request.country}}"
         },
         "onFail": {
           "id": "operation:shopify-store-availability_fail",

@@ -1279,6 +1279,10 @@
         "type": "number",
         "description": "Maximum number of stores to return",
         "default": 3
+      },
+      "country": {
+        "type": "string",
+        "description": "The stores' country (ISO 3166-1 alpha-2, the tenant setting global_store_country): the city is looked for in it only"
       }
     },
     "required": [
@@ -1294,7 +1298,8 @@
         "variantId",
         "city",
         "storeLocations",
-        "maxStores"
+        "maxStores",
+        "country"
       ],
       "timeout": 10000
     },
