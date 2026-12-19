@@ -305,11 +305,17 @@ export function otpWhere(cargo,es=false) {
    const masked=maskEmail(cargo.otpAltEmail,cargo.voice,es?'es':'en');
    if(cargo.otp_cell_number && cargo.otpAltSent === true)return es?'Se lo envié por mensaje de texto al celular que termina con '+tail+', y también le envié un código a su correo '+masked+'. Revise sus mensajes de texto y su correo.':'I sent it by text message to the cell ending with '+tail+', and I also sent a code to your email '+masked+'. Check your text messages and your email.';
    if(cargo.otp_cell_number)return es?'Se lo envié por mensaje de texto al celular que termina con '+tail+'. Revise sus mensajes de texto.':'I sent it by text message to the cell ending with '+tail+'. Check your text messages.';
-   return es?'Se lo envié por correo electrónico a '+String(cargo.otp_email || '')+'. Revise su correo.':'I sent it by email to '+String(cargo.otp_email || '')+'. Check your email.';
+   // until 2026-12-18: return es?'Se lo envié por correo electrónico a '+String(cargo.otp_email || '')+'. Revise su correo.':'I sent it by email to '+String(cargo.otp_email || '')+'. Check your email.';
+   // The email is masked as the cell is: the caller is not verified yet (owner 2026-12-18).
+   const email=maskEmail(cargo.otp_email,cargo.voice,es?'es':'en');
+   return es?'Se lo envié a su correo'+(email?' '+email:'')+'. Revise su correo.':'I sent it to your email'+(email?' '+email:'')+'. Check your email.';
 }
 export function otpPrompt(cargo,es=false) {
    const verb=es?cargo.verb_es:cargo.verb,number=String(cargo.otp_cell_number || '').replace(/\D/g,'').slice(-4),tail=cargo.voice?number.split('').join(', '):number;
-   const where=cargo.otpSentOn==='whatsapp'?(es?'que le acabo de enviar aquí en este chat':'I just sent you here in this chat'):(es?'que recibió en ':'you received at ')+(cargo.otp_cell_number?(es?'celular que termina con ':'cell ending with ')+tail:(es?'correo electrónico: ':'email: ')+String(cargo.otp_email || ''));
+   // until 2026-12-18: const where=cargo.otpSentOn==='whatsapp'?(es?'que le acabo de enviar aquí en este chat':'I just sent you here in this chat'):(es?'que recibió en ':'you received at ')+(cargo.otp_cell_number?(es?'celular que termina con ':'cell ending with ')+tail:(es?'correo electrónico: ':'email: ')+String(cargo.otp_email || ''));
+   // The email is masked as the cell is: the caller is not verified yet (owner 2026-12-18).
+   const email=maskEmail(cargo.otp_email,cargo.voice,es?'es':'en');
+   const where=cargo.otpSentOn==='whatsapp'?(es?'que le acabo de enviar aquí en este chat':'I just sent you here in this chat'):(es?'que recibió en ':'you received at ')+(cargo.otp_cell_number?(es?'celular que termina con ':'cell ending with ')+tail:(es?'su correo':'your email')+(email?' '+email:''));
    const also=cargo.otp_cell_number && cargo.otpAltSent === true?(es?' o en su correo ':' or at your email ')+maskEmail(cargo.otpAltEmail,cargo.voice,es?'es':'en'):'';
    const name=cargo.callerPreselected && cargo.callerNamed && cargo.displayName?cargo.displayName:'';
    const lead=String((es?cargo.otpIntro_es:cargo.otpIntro) || '');
