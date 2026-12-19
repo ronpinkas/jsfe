@@ -1315,6 +1315,10 @@
         "type": "string",
         "value": ""
       },
+      "contact_new_question": {
+        "type": "boolean",
+        "value": false
+      },
       "contact_error": {
         "type": "string",
         "value": ""
@@ -1534,6 +1538,12 @@
         "variable": "noop",
         "value": "contextualResponseProtocol() === 1",
         "requireTrue": true
+      },
+      {
+        "id": "identity_contact_new_question",
+        "type": "SET",
+        "variable": "contact_new_question",
+        "value": "!contact_options && !(retrying === true || retrying === 'true')"
       },
       {
         "id": "identity_contact_options",
@@ -2134,6 +2144,24 @@
         "type": "SET",
         "variable": "contact_pending_index",
         "value": "(function () {var key=contact_kind === 'email' ? String(contact_mail).toLowerCase() : ['phone','caller'].includes(contact_kind) ? String(contact_phone || cell_number).replace(/\\D/g,'').slice(-10) : '';return contact_prefill && key ? (cargo.gceAlternatives || []).findIndex(function (a) {return a.key === key;}) : -1;})()"
+      },
+      {
+        "id": "identity_contact_new_checks",
+        "type": "CASE",
+        "branches": {
+          "condition: contact_new_question && contact_pending_index < 0 && !(gce_alternative === true || gce_alternative === 'true')": {
+            "id": "identity_contact_forget_misses",
+            "type": "SET",
+            "variable": "noop",
+            "value": "(cargo.gceChecks=Object.fromEntries(Object.entries(cargo.gceChecks || {}).filter(function (e) {return e[1] !== 'none';})),true)"
+          },
+          "default": {
+            "id": "identity_contact_new_checks_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
       },
       {
         "id": "identity_contact_alternatives",

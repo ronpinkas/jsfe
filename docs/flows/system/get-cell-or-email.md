@@ -39,7 +39,7 @@
 ```mermaid
 flowchart TD
    START(("start"))
-   n0["set contact_options"]
+   n0["set contact_new_question, contact_options"]
    START --> n0
    c1{"case"}
    n0 --> c1
@@ -134,34 +134,39 @@ flowchart TD
    b34(["replace → contact-misread"])
    class b34 endstep
    c27 -- "contact_kind === 'unmapped'" --> b34
-   n35["set acct_number, cell_number, email, contact_pending_index, contact_check…"]
+   n35["set acct_number, cell_number, email, contact_pending_index"]
    c27 -- "else" --> n35
    c36{"case"}
    n35 --> c36
-   b37[["call #123;#123;contact_options.validate_flow#125;#125;"]]
-   class b37 flowstep
-   c36 -- "contact_check_key && !cargo.contactCheck" --> b37
-   n38["set contact_next, contact_alt_cell, contact_alt_mail"]
-   b37 --> n38
-   c36 -- "else" --> n38
-   c39{"case"}
-   n38 --> c39
-   c40{"case"}
-   c39 -- "!!contact_next" --> c40
-   c39 -- "else" --> c40
-   b41(["replace → get-cell-or-email"])
-   class b41 endstep
-   c40 -- "!!contact_next" --> b41
-   n42["set contact_error, contact_error_es"]
-   c40 -- "else" --> n42
-   c43{"case"}
-   n42 --> c43
-   b44(["replace → contact-not-on-file"])
-   class b44 endstep
-   c43 -- "cargo.contactCheck === #quot;none#quot;" --> b44
+   n37["set contact_check_key"]
+   c36 -- "contact_new_question && contact_pending_index #lt; 0 && !(gce_alternativ…" --> n37
+   c36 -- "else" --> n37
+   c38{"case"}
+   n37 --> c38
+   b39[["call #123;#123;contact_options.validate_flow#125;#125;"]]
+   class b39 flowstep
+   c38 -- "contact_check_key && !cargo.contactCheck" --> b39
+   n40["set contact_next, contact_alt_cell, contact_alt_mail"]
+   b39 --> n40
+   c38 -- "else" --> n40
+   c41{"case"}
+   n40 --> c41
+   c42{"case"}
+   c41 -- "!!contact_next" --> c42
+   c41 -- "else" --> c42
+   b43(["replace → get-cell-or-email"])
+   class b43 endstep
+   c42 -- "!!contact_next" --> b43
+   n44["set contact_error, contact_error_es"]
+   c42 -- "else" --> n44
+   c45{"case"}
+   n44 --> c45
+   b46(["replace → contact-not-on-file"])
+   class b46 endstep
+   c45 -- "cargo.contactCheck === #quot;none#quot;" --> b46
    DONE(["end (back to caller)"])
    class DONE endstep
-   c43 -- "else" --> DONE
+   c45 -- "else" --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

@@ -12,9 +12,10 @@ const lookup={id:'lookup',name:'Lookup',version:'1',primary:true,description:'Lo
 const support={id:'contact-support',name:'ContactSupport',description:'Support closing',steps:[{id:'cs',type:'SAY',value:'Closing.',value_es:'Cierre.'}]};
 // the tenant's validate-contact, stood in: reads cargo.contactKind/contactValue, answers cargo.contactCheck
 const validate={id:'stub-validate',name:'StubValidate',description:'Check a contact is on file',steps:[{id:'check',type:'SET',variable:'noop',value:"(cargo.validated=(cargo.validated || []).concat([String(cargo.contactValue)]),cargo.contactCheck=(cargo.onFile || []).indexOf(String(cargo.contactValue).toLowerCase())>=0?'found':'none',true)"}]};
+const lookup2={...lookup,id:'lookup2',name:'Lookup2',steps:[{...lookup.steps[0],parameters:{...lookup.steps[0].parameters,retry_flow:'lookup2'}},lookup.steps[1]]};
 const relookup={...lookup,id:'relookup',name:'Relookup',steps:[{...lookup.steps[0],parameters:{...lookup.steps[0].parameters,retry_flow:'relookup',cell_number:'8185551234'}},lookup.steps[1]]};
 function fixture(onFile,language='en'){
- const engine=new WorkflowEngine(quiet,async(s,u,schema,r)=>r && r.task==='rank_reply'?JSON.stringify({option:'answers'}):'{"flowName":"None"}',[...FLOWS,lookup,relookup,support,validate],[],STANDARD_FUNCTIONS,{},false,language);engine.disableCommands();
+ const engine=new WorkflowEngine(quiet,async(s,u,schema,r)=>r && r.task==='rank_reply'?JSON.stringify({option:'answers'}):'{"flowName":"None"}',[...FLOWS,lookup,lookup2,relookup,support,validate],[],STANDARD_FUNCTIONS,{},false,language);engine.disableCommands();
  let s=engine.initSession('u','alternatives',language);Object.assign(s.cargo,{voice:false,verb:'type',verb_es:'escriba',onFile});
  return {engine,get s(){return s;},set s(v){s=v;},async start(flow='lookup'){s=await engine.updateActivity({role:'user',content:'go',start:{flow,arguments:{}}},JSON.parse(JSON.stringify(s)));return String(s.response||'');},
   async say(content){s=await engine.updateActivity({role:'user',content},JSON.parse(JSON.stringify(s)));return String(s.response||'');}};
@@ -68,5 +69,14 @@ await test('a contact handed back from the pending list keeps the rest: the tena
  t.s.cargo.gceAlternatives=[{kind:'phone',key:'8185551234',value:'8185551234'},{kind:'email',key:'ana@example.com',value:'ana@example.com'}];
  assert.equal(await t.start('relookup'),'FOUND ana@example.com');
  assert.deepEqual(t.s.cargo.validated,['8185551234','ana@example.com']);
+});
+await test('"not on file" belongs to its question: a later flow\'s contact question looks the number up again (web 12-18)',async()=>{
+ const t=fixture([]);await t.start();
+ assert.match(await t.say('8185551234'),/^I could not find an account with that phone number\./);
+ await t.say('exit');
+ t.s.cargo.onFile=['8185551234'];// the session's own contact update put the number on file
+ await t.start('lookup2');
+ assert.equal(await t.say('8185551234'),'FOUND 8185551234');
+ assert.deepEqual(t.s.cargo.validated,['8185551234','8185551234'],'the new question looked the number up again');
 });
 console.log(`identity-contact-alternatives: all ${checks} checks passed`);
