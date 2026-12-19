@@ -7676,11 +7676,21 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
     let exitStart: { flow: string; arguments: Record<string, unknown> } | null = null;
     let guardedRoutingFailed = false;
     let preDetected: any = undefined;
+    // The reply the last contextual DISPATCH judged: a new request it found is detected from the same text.
+    let dispatchReply: string = judgedInput;
     engine.dispatchIfMatched = async (frame,step) => {
       if(activatedThisTurn && step.responseParameters === undefined && step.responseVariable === undefined && step.responseChoices === undefined)return false;
       let declaration;
       try { declaration = validateContextualResponseStep(step,engine.flowsMenu.find(flow=>flow.id===frame.flowId)); if(activatedThisTurn && declaration)throw new Error('Typed contextual response cannot classify after a flow activation this turn'); } catch(error) { guardedRoutingFailed = true; throw error; }
       const question = interpolateMessage(step.responseContext,frame.contextStack,frame.variables,engine).trim();
+      // The reply judged: the turn's own input, or the reply the flow names (responseInput, owner 2026-12-19). A flow that
+      // keeps its reply and runs another flow first (an identity gate) names it, or the gate's last input is judged.
+      const supplied = step.responseInput === undefined ? '' : String(sanitizeInput(interpolateMessage(step.responseInput,frame.contextStack,frame.variables,engine))).trim();
+      let reply: string;
+      if (supplied) { reply = supplied; logger.info(`Contextual DISPATCH in '${frame.flowName}': judging the reply the flow names (responseInput)`); }
+      else if (step.responseInput !== undefined) { reply = judgedInput; logger.warn(`Contextual DISPATCH in '${frame.flowName}': responseInput resolved empty; judging this turn's input`); }
+      else { reply = judgedInput; }
+      dispatchReply = reply;
       // Parameters a question declares (responseParameters naming a variable) are read as they stand now; none is an empty list.
       if(declaration?.parametersFrom) {
         try { declaration.parameters = validateResponseParameters(frame.variables[declaration.parametersFrom] ?? []); } catch (error) { guardedRoutingFailed = true; throw error; }
@@ -7710,7 +7720,7 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
       } else {
         // the generic reply ranker
       }
-      try { ({ option, confident, also } = await rankReply(judgedInput,engine,question,choices,reasonFor,concern,declaration?.shape && frame.variables[declaration.shape] === 'choice' ? 'choice' : 'noul',rules)); } catch (error) { guardedRoutingFailed = true; throw error; }
+      try { ({ option, confident, also } = await rankReply(reply,engine,question,choices,reasonFor,concern,declaration?.shape && frame.variables[declaration.shape] === 'choice' ? 'choice' : 'noul',rules)); } catch (error) { guardedRoutingFailed = true; throw error; }
       // A declared choice routed as a new request (route: 'new_request') leaves like one.
       const pickedChoice = option.startsWith(CHOICE_PREFIX) ? choices.find(c => CHOICE_PREFIX + c.key === option) : undefined;
       if (pickedChoice?.route === 'new_request') {
@@ -7735,7 +7745,7 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
         let extractedArguments: Record<string, any> | null = null;
         if (pickedChoice?.parameters?.length) {
           try {
-            extractedArguments = await extractReplyParameters(judgedInput,engine,question,pickedChoice.parameters as FlowParameterDefinition[]);
+            extractedArguments = await extractReplyParameters(reply,engine,question,pickedChoice.parameters as FlowParameterDefinition[]);
           } catch (error) {
             logger.warn(`Contextual DISPATCH in '${frame.flowName}': extracting the arguments of '${pickedChoice.key}' failed (${(error as Error)?.message}); the pick stands`);
             extractedArguments = {};
@@ -7757,7 +7767,7 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
           const verbatim = confident ? verbatimReplyField(declaration.parameters) : null;
           let extracted: Record<string, any>;
           try {
-            extracted = await extractReplyParameters(judgedInput,engine,question,declaration.parameters);
+            extracted = await extractReplyParameters(reply,engine,question,declaration.parameters);
           } catch (error) {
             if (verbatim) {
               logger.warn(`Contextual DISPATCH in '${frame.flowName}': extraction failed (${(error as Error)?.message}); the confident answer is kept as said`);
@@ -7768,7 +7778,7 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
           }
           if (verbatim && !(typeof extracted[verbatim] === 'string' && extracted[verbatim].trim())) {
             logger.info(`Contextual DISPATCH in '${frame.flowName}': nothing extracted from a confident answer; '${verbatim}' is the reply as said`);
-            extracted = { ...extracted, [verbatim]: String(sanitizedInput) };
+            extracted = { ...extracted, [verbatim]: supplied || String(sanitizedInput) };
           } else {
             // extraction carried the field, or the answer was not confident or not open
           }
@@ -7812,12 +7822,15 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
         // Intent detection judges the reply with the exchange it answered, as the ranker did.
         const chatTurn = engine.lastChatTurn, chatTurnBefore = { ...chatTurn };
         const setChatTurn = (turn: { user?: ContextEntry; assistant?: ContextEntry }) => { delete chatTurn.user; delete chatTurn.assistant; Object.assign(chatTurn, turn); };
-        setChatTurn(flowExchangeBefore(engine, String(sanitizedInput)));
+        // A reply the step names (responseInput) answered the step's own question, not the last exchange said in a flow (that
+        // may be a gate's, such as the code question): intent detection reads that question with it.
+        if (supplied) setChatTurn({ assistant: { role: 'assistant', content: question, timestamp: Date.now() } });
+        else setChatTurn(flowExchangeBefore(engine, String(sanitizedInput)));
         if (step.onNoIntent === 'stay') {
           // Only a request a flow serves leaves (onNoIntent: 'stay'): intent detection decides now, and a reply it routes to
           // no flow (noise, a remark) is an answer to this question, so the flow continues. The decision is reused below.
           let detected: any;
-          try { detected = await detectFlowWithParameters(judgedInput, engine); } catch (error) { setChatTurn(chatTurnBefore); guardedRoutingFailed = true; throw error; }
+          try { detected = await detectFlowWithParameters(reply, engine); } catch (error) { setChatTurn(chatTurnBefore); guardedRoutingFailed = true; throw error; }
           if (!detected || !detected.flow) {
             setChatTurn(chatTurnBefore);
             ranked = 'answers';
@@ -7969,7 +7982,7 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
       // The global exit's flow starts as a host start does: no intent detection.
       if (exitStart) engine.hostStart = exitStart;
       else { /* intent detection decides, or no activation this turn */ }
-      const activatedFlow = exitStart ? await isFlowActivated(String(sanitizedInput), engine, userId) : activatedThisTurn || (ranked !== null && ranked !== 'new_request') ? null : await isFlowActivated(ranked === 'new_request' ? judgedInput : String(sanitizedInput), engine, userId, preDetected);
+      const activatedFlow = exitStart ? await isFlowActivated(String(sanitizedInput), engine, userId) : activatedThisTurn || (ranked !== null && ranked !== 'new_request') ? null : await isFlowActivated(ranked === 'new_request' ? dispatchReply : String(sanitizedInput), engine, userId, preDetected);
       if (activatedFlow) activatedThisTurn = true;
 
       if (dispatchedFrom !== null) {
@@ -9604,11 +9617,11 @@ export class WorkflowEngine implements Engine {
         break;
       case 'DISPATCH': {
         try { validateContextualResponseStep(step,flowDef); } catch(error:any) { state.errors.push(`DISPATCH step \"${step.id}\" in flow \"${flowDef.name}\": ${error.message}`); }
-        // DISPATCH always routes the turn's own input — no value. It may declare the ending of the
+        // DISPATCH routes the turn's own input, or on a contextual dispatch the reply it names (responseInput). It may declare the ending of the
         // flows it ends (`outcome` / `reason`, kept only when no flow matches).
-        const extra = Object.keys(step).filter(k => !['id', 'type', 'outcome', 'reason', 'recovery', 'onResponse', 'responseContext', 'responseParameters', 'responseVariable', 'responseChoices', 'responseReasonFor', 'responseConcern', 'responseConcernForm', 'responseStay', 'responseShape', 'responseRules', 'onNoIntent'].includes(k));
+        const extra = Object.keys(step).filter(k => !['id', 'type', 'outcome', 'reason', 'recovery', 'onResponse', 'responseContext', 'responseParameters', 'responseVariable', 'responseChoices', 'responseReasonFor', 'responseConcern', 'responseConcernForm', 'responseStay', 'responseShape', 'responseRules', 'responseInput', 'onNoIntent'].includes(k));
         if (extra.length > 0) {
-          state.errors.push(`DISPATCH step "${step.id}" in flow "${flowDef.name}" has invalid attribute(s) ${extra.map(k => `"${k}"`).join(', ')} - DISPATCH takes only "id", "outcome", "reason", "recovery", "onResponse" "responseContext", "responseParameters", "responseVariable", "responseChoices" and "onNoIntent"`);
+          state.errors.push(`DISPATCH step "${step.id}" in flow "${flowDef.name}" has invalid attribute(s) ${extra.map(k => `"${k}"`).join(', ')} - DISPATCH takes only "id", "outcome", "reason", "recovery", "onResponse" "responseContext", "responseParameters", "responseVariable", "responseChoices", "responseInput" and "onNoIntent"`);
         } else if (step.onResponse !== undefined && step.onResponse !== 'continue') {
           state.errors.push(`DISPATCH step "${step.id}" in flow "${flowDef.name}" onResponse must be "continue" when provided`);
         } else if (step.onResponse === 'continue' && (typeof step.responseContext !== 'string' || !step.responseContext.trim())) {
@@ -9617,6 +9630,12 @@ export class WorkflowEngine implements Engine {
           state.errors.push(`DISPATCH step "${step.id}" in flow "${flowDef.name}": onNoIntent takes only "stay", on a contextual dispatch (onResponse:"continue")`);
         } else if (step.responseContext !== undefined && step.onResponse !== 'continue') {
           state.errors.push(`DISPATCH step "${step.id}" in flow "${flowDef.name}" responseContext requires onResponse:"continue"`);
+        } else if (step.responseInput !== undefined && step.onResponse !== 'continue') {
+          state.errors.push(`DISPATCH step "${step.id}" in flow "${flowDef.name}" responseInput requires onResponse:"continue"`);
+        } else if (step.responseInput !== undefined && (typeof step.responseInput !== 'string' || !step.responseInput.trim())) {
+          state.errors.push(`DISPATCH step "${step.id}" in flow "${flowDef.name}" responseInput must be a non-empty string`);
+        } else {
+          // a valid DISPATCH
         }
         break;
       }

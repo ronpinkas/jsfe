@@ -6887,6 +6887,7 @@
             "id": "order_reply_dispatch",
             "type": "DISPATCH",
             "onResponse": "continue",
+            "responseInput": "{{value}}",
             "responseParameters": [
               {
                 "name": "ask",
