@@ -62,20 +62,25 @@ flowchart TD
    c15 -- "!di_pick" --> b16
    c17{"case"}
    c15 -- "else" --> c17
-   b18[["call collect-input-accept"]]
-   class b18 flowstep
+   b18["set assignment_side_effect"]
    c17 -- "di_pick" --> b18
-   n19["set di_next, di_rest"]
-   b18 --> n19
-   c17 -- "else" --> n19
-   c20{"case"}
-   n19 --> c20
-   b21(["replace → disambiguate-input"])
-   class b21 endstep
-   c20 -- "di_next.length #gt; 0" --> b21
+   c19{"case"}
+   b18 --> c19
+   c17 -- "else" --> c19
+   b20[["call collect-input-accept"]]
+   class b20 flowstep
+   c19 -- "di_pick" --> b20
+   n21["set di_next, di_rest"]
+   b20 --> n21
+   c19 -- "else" --> n21
+   c22{"case"}
+   n21 --> c22
+   b23(["replace → disambiguate-input"])
+   class b23 endstep
+   c22 -- "di_next.length #gt; 0" --> b23
    DONE(["end (back to caller)"])
    class DONE endstep
-   c20 -- "else" --> DONE
+   c22 -- "else" --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

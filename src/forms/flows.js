@@ -655,7 +655,9 @@ const readFormChoice={
  id:'read-form-choice',name:'ReadFormChoice',version:'1.6.1',scope:'isolated',description:'Rank an unreadable answer to a choice question and take the offered option it picks, or a request for a person or for text; otherwise ask again. A withdrawal or a new request leaves with saved form progress.',
  parameters:[{name:'form',type:'string'},{name:'input',type:'string'},{name:'question',type:'string'},{name:'question_es',type:'string'},{name:'choices',type:'array'},{name:'firm',type:'string'}],
  variables:vars({question:'',question_es:'',choices:[],firm:'',asked:'',ranked:[],reply:null,picked:'',chain:null,reading:null,others:[],owner:null,stay:false,params:[],rank_params:[],args:null,none_label:'',shape:''}),
- steps:[SET('choice_asked','asked',"language === 'es' && question_es ? question_es : question"),
+ // An input's `reply_context` is a fact the ranker needs and the question does not say (never spoken), as confirm.reply_context is for
+ // a confirmation (owner 2026-12-21: "pay it to the account, which is 62" was read as $62; nothing said that 62 is a sub account).
+ steps:[SET('choice_asked','asked',"(language === 'es' && question_es ? question_es : question)+(function(){var spec=((cargo.forms[form] || {}).specs || []).reduce(function(all,i){return all.concat([i],i.any_of || []);},[]).filter(function(i){return i.name===input && i.reply_context;})[0];return spec ? ' '+spec.reply_context : '';})()"),
   SET('choice_params','params',"(function(){var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0];return spec && Array.isArray(spec.rank_parameters) ? spec.rank_parameters : [];})()"),
   // rank_shape 'choice' (a list question): the ranker asks one native choice among the options (owner 2026-12-12).
   SET('choice_shape','shape',"(function(){var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0];return spec && spec.rank_shape==='choice' ? 'choice' : '';})()"),
@@ -874,6 +876,10 @@ const disambiguate = {
       // WHEN('di_exhausted','!di_pick && di_misses >= 2 && !di_must',yieldDispatch('di_misses_yield','di_form',"'ambiguity_misses_exhausted'")), // until 2026-12-17
       WHEN('di_exhausted','!di_pick && !di_must',yieldDispatch('di_misses_yield','di_form',"'ambiguity_misses_exhausted'")),
       WHEN('di_retry','!di_pick',FLOW('di_retry_question','disambiguate-input','replace',{readings:'{{readings}}',hits:[],remaining:'{{remaining}}'})),
+      // The answer settles what the words are, so an input it rules out keeps nothing from them: a value it already holds that is this
+      // same one is released before the pick is stored (owner 2026-12-21: a number held as the amount, then answered "sub account",
+      // stayed the amount and was offered again). An input holding another value keeps it.
+      WHEN('di_release','di_pick',SIDE('di_release_ruled_out',"(readings.forEach(function (r) { var f = cargo.forms[r.form], h = f && f.values ? f.values[r.name] : null; if ((r.form !== di_pick[0].form || r.name !== di_pick[0].name) && h !== undefined && h !== null && h !== '' && typeof h !== 'object' && (String(h) === String(r.value) || Number(h) === Number(r.value))) { resetFormInputs(cargo, r.form, [r.name]); } else { /* the pick, an open input, or another value */ } }), true)")),
       WHEN('di_store_pick', 'di_pick', FLOW('di_store_pick_flow', 'collect-input-accept', 'call', { hits: '{{di_pick}}' })),
       SET('di_remaining_first','di_next','Array.isArray(remaining) && remaining.length ? remaining[0] : []'),
       SET('di_remaining_rest','di_rest','Array.isArray(remaining) ? remaining.slice(1) : []'),

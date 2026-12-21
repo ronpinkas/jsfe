@@ -9319,6 +9319,24 @@
         }
       },
       {
+        "id": "di_release",
+        "type": "CASE",
+        "branches": {
+          "condition: di_pick": {
+            "id": "di_release_ruled_out",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(readings.forEach(function (r) { var f = cargo.forms[r.form], h = f && f.values ? f.values[r.name] : null; if ((r.form !== di_pick[0].form || r.name !== di_pick[0].name) && h !== undefined && h !== null && h !== '' && typeof h !== 'object' && (String(h) === String(r.value) || Number(h) === Number(r.value))) { resetFormInputs(cargo, r.form, [r.name]); } else { /* the pick, an open input, or another value */ } }), true)"
+          },
+          "default": {
+            "id": "di_release_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "di_store_pick",
         "type": "CASE",
         "branches": {
@@ -18140,7 +18158,7 @@
         "id": "choice_asked",
         "type": "SET",
         "variable": "asked",
-        "value": "language === 'es' && question_es ? question_es : question"
+        "value": "(language === 'es' && question_es ? question_es : question)+(function(){var spec=((cargo.forms[form] || {}).specs || []).reduce(function(all,i){return all.concat([i],i.any_of || []);},[]).filter(function(i){return i.name===input && i.reply_context;})[0];return spec ? ' '+spec.reply_context : '';})()"
       },
       {
         "id": "choice_params",
