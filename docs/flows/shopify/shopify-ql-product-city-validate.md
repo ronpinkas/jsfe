@@ -9,7 +9,7 @@
   - `value`: Candidate location
   - `form`: Owning form
   - `reading`: FORM reading and activation provenance
-- **Calls:** [shopify-ql-product-city-declined](shopify-ql-product-city-declined.md) (by name)
+- **Calls:** [store-city-check](../system/store-city-check.md) (system) (call)
 - **Tools:** none
 - **Called by:** [shopify-ql-product-stores](shopify-ql-product-stores.md) (validator), [shopify-ql-product-location-retry](shopify-ql-product-location-retry.md) (validator)
 
@@ -29,9 +29,12 @@ flowchart TD
    c1 -- "!!spoken_zip" --> n3
    c1 -- "!!reading && (!!reading.proposalResume #124;#124; !!reading.proposalApproval)…" --> n3
    c1 -- "else" --> n3
+   n4[["call store-city-check"]]
+   class n4 flowstep
+   n3 --> n4
    DONE(["end (back to caller)"])
    class DONE endstep
-   n3 --> DONE
+   n4 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

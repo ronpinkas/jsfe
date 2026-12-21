@@ -1,9 +1,9 @@
-# ShopifyQLProductCityDeclined
+# StoreCityDeclined
 
 <!-- generated:start -->
-**ShopifyQLProductCityDeclined** · `shopify-ql-product-city-declined` · worker (called by other flows) · steps
+**StoreCityDeclined** · `store-city-declined` · version 1.0.0 · worker (called by other flows) · steps · isolated scope
 
-> NO to the store city the caller's place sounded like: the caller's own words are searched, as said.
+> NO to the store city: the caller's own words are searched, as said.
 
 - **Parameters:** 
   - `form`: form
@@ -12,7 +12,7 @@
   - `reading`: reading
 - **Calls:** no other flow
 - **Tools:** none
-- **Called by:** [shopify-ql-product-city-validate](shopify-ql-product-city-validate.md) (by name)
+- **Called by:** [store-city-check](store-city-check.md) (by name)
 
 ### Steps
 

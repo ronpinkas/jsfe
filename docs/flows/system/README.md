@@ -1,7 +1,7 @@
 # System flows
 
 <!-- generated:start -->
-96 flows (3 entry points), 15 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
+98 flows (3 entry points), 15 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
 
 ```mermaid
 flowchart LR
@@ -124,6 +124,8 @@ flowchart LR
 | [sched-prepare](sched-prepare.md) | steps | The exact request for the confirmed booking, move or cancellation, and its read-back. |
 | [sched-execute](sched-execute.md) | steps | Send the confirmed request to the tenant's calendar once; no answer is an unknown result, never a retry. |
 | [sched-present](sched-present.md) | steps | Tell the customer what the calendar did. |
+| [store-city-check](store-city-check.md) | steps | Ask about a place that sounds like a store city and is far from every store. |
+| [store-city-declined](store-city-declined.md) | steps | NO to the store city: the caller's own words are searched, as said. |
 <!-- generated:end -->
 
 ## How to read these docs

@@ -549,9 +549,9 @@ const engine = new WorkflowEngine(logger, aiCallback, flows, tools,
   An unknown kind or a malformed spec throws.) `addressDraft(raw)` splits a spoken or typed address into
   `{zip, street, unit, said}`.
 - Stores: `matchStore(answer, stores)` (the one store a ZIP, city or street word names, else `null`) and
-  `closeStoreCity(answer, stores)` (the one store city an answer naming no store sounds like: the same Soundex code and at
-  most two letters apart, accents ignored; `''` for a store, a number, nothing close or two close cities). A flow asks
-  about it ("Did you mean Lynwood?"), never assumes it: the Shopify store finder's city validator proposes it.
+  `storeCityCandidate` / `storeCityProposal` / `storeCityDeclined`, behind the shared worker `store-city-check`: a place that
+  sounds like a store city and lies 25 miles or more from every store (or is no place) is asked about, "Did you mean
+  Lynwood?"; YES takes the store city, NO the caller's own words. A city input's validator calls the worker last.
 - The conversation: `chatTranscript(cargo.chatTurns)` (`role: text` lines) and `conversationCopy(cargo.chatTurns, lang)`
   (localized You / Assistant lines); `cargo.chatTurns` is the host's masked turns before the current one
   ([Sendables](docs/sendables.md)).

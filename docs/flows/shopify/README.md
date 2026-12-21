@@ -1,7 +1,7 @@
 # Shopify flows
 
 <!-- generated:start -->
-55 flows (3 entry points), 10 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
+54 flows (3 entry points), 10 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
 
 ```mermaid
 flowchart LR
@@ -56,7 +56,6 @@ flowchart LR
 | [shopify-ql-product-query-validate](shopify-ql-product-query-validate.md) | steps | Classify a product query before committing it. |
 | [shopify-ql-product-dialog-validate](shopify-ql-product-dialog-validate.md) | steps | Distinguish a question about shown results from a new product request before accepting it. |
 | [shopify-ql-product-city-validate](shopify-ql-product-city-validate.md) | steps | Classify a candidate place before accepting it or requesting inventory. |
-| [shopify-ql-product-city-declined](shopify-ql-product-city-declined.md) | steps | NO to the store city the caller's place sounded like: the caller's own words are searched, as said. |
 | [shopify-ql-product-location-retry](shopify-ql-product-location-retry.md) | form + steps | Ask once for a corrected city or ZIP after a geocoding miss. |
 | [shopify-ql-product-stores-present](shopify-ql-product-stores-present.md) | steps | Present live store inventory without fabricating locations, quantities or geocoding success. |
 | [shopify-ql-product-links](shopify-ql-product-links.md) | form + steps | Send only the product links shown, to the explicitly resolved text destination, after a TEXT request. |

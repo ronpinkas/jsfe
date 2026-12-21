@@ -23835,5 +23835,182 @@
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "store-city-check",
+    "name": "StoreCityCheck",
+    "description": "Ask about a place that sounds like a store city and is far from every store.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "reading",
+        "type": "object",
+        "description": "reading"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "candidate": {
+        "type": "object",
+        "value": null
+      },
+      "place": {
+        "type": "object",
+        "value": null
+      },
+      "components": {
+        "type": "string",
+        "value": ""
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Propose the store city a far or unknown place sounds like.",
+          "tools": [
+            "geocode-street"
+          ],
+          "result": {
+            "path": "cargo.inputCheck",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "store-city-check_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "store_city_candidate",
+        "type": "SET",
+        "variable": "candidate",
+        "value": "storeCityCandidate(cargo,form,reading,(typeof global_store_locations==='undefined' ? [] : global_store_locations))"
+      },
+      {
+        "id": "store_city_country",
+        "type": "SET",
+        "variable": "components",
+        "value": "typeof global_store_country==='string' && /^[A-Za-z]{2}$/.test(global_store_country) ? 'country:'+global_store_country : ''"
+      },
+      {
+        "id": "store_city_locate",
+        "type": "CASE",
+        "branches": {
+          "condition: !!candidate": {
+            "id": "store_city_place",
+            "type": "CALL-TOOL",
+            "tool": "geocode-street",
+            "variable": "place",
+            "args": {
+              "address": "{{candidate.said}}",
+              "components": "{{components}}"
+            },
+            "onFail": {
+              "id": "store_city_place_failed",
+              "type": "SET",
+              "variable": "place",
+              "value": "null"
+            }
+          },
+          "default": {
+            "id": "store_city_locate_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "store_city_propose",
+        "type": "SET",
+        "variable": "noop",
+        "value": "storeCityProposal(cargo,form,reading,(typeof global_store_locations==='undefined' ? [] : global_store_locations),candidate,place,'store-city-declined')"
+      }
+    ],
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "store-city-declined",
+    "name": "StoreCityDeclined",
+    "description": "NO to the store city: the caller's own words are searched, as said.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "input",
+        "type": "string",
+        "description": "input"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "description": "value"
+      },
+      {
+        "name": "reading",
+        "type": "object",
+        "description": "reading"
+      }
+    ],
+    "steps": [
+      {
+        "id": "store-city-declined_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "store_city_declined",
+        "type": "SET",
+        "variable": "noop",
+        "value": "storeCityDeclined(cargo,form,input)"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Keep the caller's own place after a NO.",
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "safetyRevision": "dispatch-intake-2026-10-22"
   }
 ]

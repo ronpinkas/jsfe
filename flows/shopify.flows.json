@@ -2575,71 +2575,14 @@
         "value": "(cargo.inputCheck=(function(zip){return /^\\d{5}(?:\\d{4})?$/.test(zip)?{ok:true,value:zip}:{ok:!!(reading && (reading.origin==='activation' || reading.origin==='form_submission') ? typeof value==='string' && value.trim() : response && typeof response.user_city==='string' && response.user_city.trim()),value:String(value || '').trim()};})(spoken_zip),true)"
       },
       {
-        "id": "product_city_sounds_like_store",
-        "type": "SET",
-        "variable": "noop",
-        "value": "storeCityProposal(cargo,form,reading,typeof global_store_locations==='undefined'?[]:global_store_locations,'shopify-ql-product-city-declined')"
-      }
-    ]
-  },
-  {
-    "id": "shopify-ql-product-city-declined",
-    "name": "ShopifyQLProductCityDeclined",
-    "description": "NO to the store city the caller's place sounded like: the caller's own words are searched, as said.",
-    "parameters": [
-      {
-        "name": "form",
-        "type": "string",
-        "description": "form"
-      },
-      {
-        "name": "input",
-        "type": "string",
-        "description": "input"
-      },
-      {
-        "name": "value",
-        "type": "string",
-        "description": "value"
-      },
-      {
-        "name": "reading",
-        "type": "object",
-        "description": "reading"
-      }
-    ],
-    "variables": {
-      "noop": {
-        "type": "boolean",
-        "scope": "flow",
-        "value": false
-      },
-      "contract": {
-        "type": "object",
-        "value": {
-          "version": 1,
-          "role": "worker",
-          "summary": "NO to the store city the caller's place sounded like: the caller's own words are searched, as said.",
-          "parametersFrom": "parameters",
-          "requires": [
-            "jsfe:continuation-safety:v1"
-          ]
+        "id": "product_city_store_check",
+        "type": "FLOW",
+        "value": "store-city-check",
+        "callType": "call",
+        "parameters": {
+          "form": "{{form}}",
+          "reading": "{{reading}}"
         }
-      }
-    },
-    "steps": [
-      {
-        "id": "shopify-ql-product-city-declined_continuation_safety_protocol",
-        "type": "SET",
-        "variable": "noop",
-        "value": "continuationSafetyProtocol() === 1",
-        "requireTrue": true
-      },
-      {
-        "id": "product_city_declined",
-        "type": "SET",
-        "variable": "noop",
-        "value": "storeCityDeclined(cargo,form,'city')"
       }
     ]
   },
