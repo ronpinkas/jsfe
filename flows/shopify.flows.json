@@ -2613,6 +2613,18 @@
         "type": "boolean",
         "scope": "flow",
         "value": false
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "NO to the store city the caller's place sounded like: the caller's own words are searched, as said.",
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
       }
     },
     "steps": [
