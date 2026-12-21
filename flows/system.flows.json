@@ -23841,7 +23841,7 @@
     "version": "1.0.0",
     "id": "store-city-check",
     "name": "StoreCityCheck",
-    "description": "Ask about a place that sounds like a store city and is far from every store.",
+    "description": "Ask \"Did you mean <store city>?\" about a place that sounds like a store city and is far from every store.",
     "parameters": [
       {
         "name": "form",
@@ -23860,15 +23860,11 @@
         "scope": "flow",
         "value": false
       },
-      "candidate": {
+      "asked": {
         "type": "object",
         "value": null
       },
-      "place": {
-        "type": "object",
-        "value": null
-      },
-      "components": {
+      "country": {
         "type": "string",
         "value": ""
       },
@@ -23878,9 +23874,6 @@
           "version": 1,
           "role": "worker",
           "summary": "Propose the store city a far or unknown place sounds like.",
-          "tools": [
-            "geocode-street"
-          ],
           "result": {
             "path": "cargo.inputCheck",
             "type": "object"
@@ -23901,42 +23894,37 @@
         "requireTrue": true
       },
       {
-        "id": "store_city_candidate",
+        "id": "store_city_search",
         "type": "SET",
-        "variable": "candidate",
-        "value": "storeCityCandidate(cargo,form,reading,(typeof global_store_locations==='undefined' ? [] : global_store_locations))"
+        "variable": "asked",
+        "value": "storeCitySearch(cargo,form,reading,(typeof global_store_locations==='undefined' ? [] : global_store_locations))"
       },
       {
         "id": "store_city_country",
         "type": "SET",
-        "variable": "components",
-        "value": "typeof global_store_country==='string' && /^[A-Za-z]{2}$/.test(global_store_country) ? 'country:'+global_store_country : ''"
+        "variable": "country",
+        "value": "typeof global_store_country==='string' ? global_store_country : ''"
       },
       {
-        "id": "store_city_locate",
+        "id": "store_city_alikes",
         "type": "CASE",
         "branches": {
-          "condition: !!candidate": {
-            "id": "store_city_place",
-            "type": "CALL-TOOL",
-            "tool": "geocode-street",
-            "variable": "place",
-            "args": {
-              "address": "{{candidate.said}}",
-              "components": "{{components}}"
-            },
-            "onFail": {
-              "id": "store_city_place_failed",
-              "type": "SET",
-              "variable": "place",
-              "value": "null"
+          "condition: !!asked": {
+            "id": "store_city_alikes_call",
+            "type": "FLOW",
+            "value": "nearby-sound-alikes",
+            "callType": "call",
+            "parameters": {
+              "search": "{{asked.search}}",
+              "anchors": "{{asked.anchors}}",
+              "country": "{{country}}"
             }
           },
           "default": {
-            "id": "store_city_locate_skip",
+            "id": "store_city_alikes_none",
             "type": "SET",
             "variable": "noop",
-            "value": "true"
+            "value": "(cargo.soundAlikes=[],true)"
           }
         }
       },
@@ -23944,7 +23932,7 @@
         "id": "store_city_propose",
         "type": "SET",
         "variable": "noop",
-        "value": "storeCityProposal(cargo,form,reading,(typeof global_store_locations==='undefined' ? [] : global_store_locations),candidate,place,'store-city-declined')"
+        "value": "storeCityProposal(cargo,form,reading,cargo.soundAlikes,'store-city-declined')"
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"
@@ -24011,6 +23999,129 @@
         }
       }
     },
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "nearby-sound-alikes",
+    "name": "NearbySoundAlikes",
+    "description": "The known places (anchors) a heard place name may really be: those it sounds like, when it is far from every anchor or is no place at all.",
+    "parameters": [
+      {
+        "name": "search",
+        "type": "string",
+        "description": "The place name as heard"
+      },
+      {
+        "name": "anchors",
+        "type": "array",
+        "description": "Known places: [{name, lat, lon}]"
+      },
+      {
+        "name": "country",
+        "type": "string",
+        "description": "Two-letter country to locate the name in; any when empty"
+      },
+      {
+        "name": "far_miles",
+        "type": "number",
+        "description": "How far from every anchor the place must be; 25 when not given"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "alike": {
+        "type": "array",
+        "value": []
+      },
+      "place": {
+        "type": "object",
+        "value": null
+      },
+      "components": {
+        "type": "string",
+        "value": ""
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Candidates in cargo.soundAlikes, best first: [{name, difference, miles_closer}]; [] when there is none.",
+          "tools": [
+            "geocode-street"
+          ],
+          "result": {
+            "path": "cargo.soundAlikes",
+            "type": "array"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "nearby-sound-alikes_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sound_alikes_heard",
+        "type": "SET",
+        "variable": "alike",
+        "value": "soundAlikes(search,anchors)"
+      },
+      {
+        "id": "sound_alikes_country",
+        "type": "SET",
+        "variable": "components",
+        "value": "/^[A-Za-z]{2}$/.test(String(country || '')) ? 'country:'+country : ''"
+      },
+      {
+        "id": "sound_alikes_locate",
+        "type": "CASE",
+        "branches": {
+          "condition: alike.length > 0": {
+            "id": "sound_alikes_place",
+            "type": "CALL-TOOL",
+            "tool": "geocode-street",
+            "variable": "place",
+            "args": {
+              "address": "{{search}}",
+              "components": "{{components}}"
+            },
+            "onFail": {
+              "id": "sound_alikes_place_failed",
+              "type": "SET",
+              "variable": "place",
+              "value": "null"
+            }
+          },
+          "default": {
+            "id": "sound_alikes_locate_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sound_alikes_result",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(cargo.soundAlikes=nearerSoundAlikes(alike,place,anchors,far_miles),true)"
+      }
+    ],
     "safetyRevision": "dispatch-intake-2026-10-22"
   }
 ]

@@ -4,10 +4,8 @@
  * matchStore: a ZIP, a city or a street word that names exactly ONE store is that store (a street a store is on is not
  * a place a geocoder knows). A word in every store's name (the brand) is ignored, so "<brand> <city>" names that city's store.
  *
- * storeCityCandidate / storeCityProposal: a place that names no store is not taken on its spelling alone (speech recognition
- * writes a city as another place, and an exact spelling only proves that place exists). When it sounds like a store's city AND
- * lies FAR_MILES or more from every store, or is no place at all, the caller is asked ("Did you mean Lynwood?"). A place near
- * a store is never asked about: a mishearing there hardly changes the answer.
+ * storeCitySearch / storeCityProposal: a place that names no store is weighed against the stores' cities (sound-alikes.js); one
+ * that sounds like a store city but is far from every store, or is no place, is asked about ("Did you mean Lynwood?").
  */
 
 import { yesNoKeys } from './phrases.js';
@@ -62,94 +60,37 @@ export function matchStore(answer, stores) {
    return hits.length === 1 ? hits[0] : null;
 }
 
-/** How much closer to a store the sound-alike city must be than the place heard, in miles. */
-const FAR_MILES = 25;
-/** The largest share of letters that may differ between the place heard and the store city it sounds like. */
-const SOUND_ALIKE = 0.4;
-
-function lettersApart(a, b) {
-   const row = Array.from({ length: b.length + 1 }, (_, i) => i);
-   for (let i = 1; i <= a.length; i++) {
-      let prev = row[0]; row[0] = i;
-      for (let j = 1; j <= b.length; j++) {
-         const keep = row[j];
-         row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
-         prev = keep;
-      }
-   }
-   return row[b.length];
-}
-
-/** The share of letters that differ; a word both names carry ("Santa") says nothing about the rest, so it is left out. */
-function unlike(said, city) {
-   const own = (list, other) => { const rest = list.filter((w) => !other.includes(w)); return (rest.length ? rest : list).join(''); };
-   const a = own(said, city), b = own(city, said);
-   return lettersApart(a, b) / Math.max(a.length, b.length, 1);
-}
-
-/** The store city (as the tenant spells it) the answer sounds most like, or '' (a store named, a number, nothing alike). */
-function soundsLike(answer, stores) {
-   if (!Array.isArray(stores) || matchStore(answer, stores) || /\d/.test(String(answer ?? ''))) {
-      return '';
-   } else { /* compare the place words with each store city */ }
-   const said = spoken(answer, stores);
-   if (said.join('').length < 3) {
-      return '';
-   } else { /* the closest in sound */ }
-   const alike = stores.map((store) => ({ city: String(store?.city ?? '').trim(), unlike: unlike(said, words(store?.city)) }))
-      .filter((hit) => hit.city && hit.unlike <= SOUND_ALIKE).sort((x, y) => x.unlike - y.unlike);
-   return alike[0]?.city || '';
-}
-
-const radians = (degrees) => Number(degrees) * Math.PI / 180;
-function miles(from, to) {
-   const h = Math.sin(radians(to.lat - from.lat) / 2) ** 2
-      + Math.cos(radians(from.lat)) * Math.cos(radians(to.lat)) * Math.sin(radians(to.lon - from.lon) / 2) ** 2;
-   return 2 * 3959 * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-const located = (at) => !!at && typeof at.lat === 'number' && typeof at.lon === 'number';
-
-/** Miles from a geocoded place to its nearest store; Infinity when it is no place (nothing found, or a whole country or state). */
-function milesToStore(place, stores) {
-   const coarse = (place?.types || []).some((type) => type === 'country' || type === 'administrative_area_level_1');
-   if (!located(place) || coarse) {
-      return Infinity;
-   } else {
-      return Math.min(Infinity, ...stores.filter(located).map((store) => miles(place, store)));
-   }
-}
-
 const isProposalPass = (reading) => !!(reading && (reading.proposalApproval || reading.proposalResume));
 
 /**
- * After a city input's own check (cargo.inputCheck): the store city its accepted answer sounds like, as {said, city}, or null.
- * Only then is the place worth locating. Null on the proposal's own passes and for words the caller already kept with a NO.
+ * After a city input's own check (cargo.inputCheck): what to weigh its accepted answer against, as {search, anchors} for the
+ * worker nearby-sound-alikes (the words without the brand; each store's city), or null: a store named, words the caller already
+ * kept with a NO, or the proposal's own passes.
  */
-export function storeCityCandidate(cargo, form, reading, stores) {
+export function storeCitySearch(cargo, form, reading, stores) {
    const check = cargo.inputCheck, said = check && check.ok ? String(check.value || '') : '';
-   if (!said || isProposalPass(reading) || cargo.forms[form].data.city_declined === said) {
+   if (!said || !Array.isArray(stores) || isProposalPass(reading) || cargo.forms[form].data.city_declined === said || matchStore(said, stores)) {
       return null;
    } else {
-      const city = soundsLike(said, stores);
-      return city ? { said, city } : null;
+      const brand = brandWords(stores);
+      return { search: said.split(/\s+/).filter((w) => !brand.has(words(w).join(''))).join(' '), anchors: stores.map(({ city, lat, lon }) => ({ name: city, lat, lon })) };
    }
 }
 
 /**
- * Asks about the candidate when `place` (the geocoder's answer for what was heard) is far from every store: cargo.inputCheck
- * becomes the store city with a proposal whose NO runs `onDeclined` (a worker that calls storeCityDeclined). The proposal's own
- * passes (jsfe re-validates while it waits and after YES) ask the same question, then take the city. Returns true.
+ * Asks about the best of `candidates` (nearby-sound-alikes' answer): cargo.inputCheck becomes that store city with a proposal
+ * whose NO runs `onDeclined` (a worker that calls storeCityDeclined). The proposal's own passes (jsfe re-validates while it waits
+ * and after YES) ask the same question, then take the city. Returns true.
  */
-export function storeCityProposal(cargo, form, reading, stores, candidate, place, onDeclined) {
-   const data = cargo.forms[form].data, c = data.city_check;
+export function storeCityProposal(cargo, form, reading, candidates, onDeclined) {
+   const data = cargo.forms[form].data, c = data.city_check, city = candidates?.[0]?.name;
    if (c && reading && reading.proposalApproval) {
       cargo.inputCheck = { ok: true, value: c.city }; data.city_check = null;
    } else if (c && reading && reading.proposalResume) {
       cargo.inputCheck = { ok: true, value: c.city, proposal: c.proposal };
-   } else if (candidate && milesToStore(place, stores) >= FAR_MILES) {
-      const { said, city } = candidate;
+   } else if (city) {
       const proposal = { question: 'Did you mean ' + city + '? ' + yesNoKeys('en', cargo), question_es: '¿Quiso decir ' + city + '? ' + yesNoKeys('es', cargo), on_declined: onDeclined };
-      data.city_check = { said, city, proposal };
+      data.city_check = { said: String(cargo.inputCheck.value), city, proposal };
       cargo.inputCheck = { ...cargo.inputCheck, value: city, proposal };
    } else {
       data.city_check = null;

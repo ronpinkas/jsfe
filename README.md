@@ -548,10 +548,13 @@ const engine = new WorkflowEngine(logger, aiCallback, flows, tools,
   last four), cut only where the caller separated it, every digit consumed, and only when that reading is the single one.
   An unknown kind or a malformed spec throws.) `addressDraft(raw)` splits a spoken or typed address into
   `{zip, street, unit, said}`.
-- Stores: `matchStore(answer, stores)` (the one store a ZIP, city or street word names, else `null`) and
-  `storeCityCandidate` / `storeCityProposal` / `storeCityDeclined`, behind the shared worker `store-city-check`: a place that
-  sounds like a store city and lies 25 miles or more from every store (or is no place) is asked about, "Did you mean
-  Lynwood?"; YES takes the store city, NO the caller's own words. A city input's validator calls the worker last.
+- Places: the shared worker `nearby-sound-alikes` ({`search`, `anchors`: [{`name`, `lat`, `lon`}], `country`, `far_miles`})
+  leaves in `cargo.soundAlikes` the known places a heard name may really be, best first
+  (`[{name, difference, miles_closer}]`): those it sounds like, when it lies 25 miles or more from every anchor or is no place.
+  It asks nothing; the calling flow words the question. Its helpers are `soundAlikes` and `nearerSoundAlikes`.
+- Stores: `matchStore(answer, stores)` (the one store a ZIP, city or street word names, else `null`), and the worker
+  `store-city-check` over `nearby-sound-alikes`, called last by a city input's validator: "Did you mean Lynwood?"; YES takes
+  the store city, NO the caller's own words.
 - The conversation: `chatTranscript(cargo.chatTurns)` (`role: text` lines) and `conversationCopy(cargo.chatTurns, lang)`
   (localized You / Assistant lines); `cargo.chatTurns` is the host's masked turns before the current one
   ([Sendables](docs/sendables.md)).
