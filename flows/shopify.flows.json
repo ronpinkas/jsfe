@@ -2540,6 +2540,12 @@
             "variable": "noop",
             "value": "true"
           },
+          "condition: !!reading && (!!reading.proposalResume || !!reading.proposalApproval) && !!cargo.forms[form].data.city_check": {
+            "id": "product_city_proposal_pass",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          },
           "condition: !reading || (reading.origin!=='activation' && reading.origin!=='form_submission')": {
             "id": "product_city_dispatch",
             "type": "DISPATCH",
@@ -2567,6 +2573,61 @@
         "type": "SET",
         "variable": "noop",
         "value": "(cargo.inputCheck=(function(zip){return /^\\d{5}(?:\\d{4})?$/.test(zip)?{ok:true,value:zip}:{ok:!!(reading && (reading.origin==='activation' || reading.origin==='form_submission') ? typeof value==='string' && value.trim() : response && typeof response.user_city==='string' && response.user_city.trim()),value:String(value || '').trim()};})(spoken_zip),true)"
+      },
+      {
+        "id": "product_city_sounds_like_store",
+        "type": "SET",
+        "variable": "noop",
+        "value": "storeCityProposal(cargo,form,reading,typeof global_store_locations==='undefined'?[]:global_store_locations,'shopify-ql-product-city-declined')"
+      }
+    ]
+  },
+  {
+    "id": "shopify-ql-product-city-declined",
+    "name": "ShopifyQLProductCityDeclined",
+    "description": "NO to the store city the caller's place sounded like: the caller's own words are searched, as said.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "input",
+        "type": "string",
+        "description": "input"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "description": "value"
+      },
+      {
+        "name": "reading",
+        "type": "object",
+        "description": "reading"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      }
+    },
+    "steps": [
+      {
+        "id": "shopify-ql-product-city-declined_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "product_city_declined",
+        "type": "SET",
+        "variable": "noop",
+        "value": "storeCityDeclined(cargo,form,'city')"
       }
     ]
   },
@@ -6739,7 +6800,7 @@
     "version": "3.0.0",
     "id": "shopify-ql-order-reply-check",
     "name": "ShopifyQLOrderReplyCheck",
-    "description": "Read a contextual order question or selection, using typed semantic continuation only when local field ownership cannot decide. A complaint that the order is late (why it has not shipped or arrived, it has been a week, they said it would arrive by a date) is picked as `late`, which leaves as a new request: intent detection routes it to the tenant's ticket flow, and with none the Guru answers (owner 2026-12-18; until then `other` took it, owner 2026-12-06). A tenant that names a late handler (cargo.shopifyOptions.late_flow) gets the pick instead: the follow-up ends and that flow starts with the order in focus and the reply (owner 2026-12-19; prod 12-19 intent detection sent the complaint back to order tracking). A question about the order that its status, delivery, tracking and items cannot answer (a refund or a complaint) is picked as `other` by the reply ranker and returns '' so the Guru answers from the tenant's knowledge; `other` never takes a request for a person or to open a case, which is a new request (owner 2026-11-19; prod 15:27 'If it doesn't arrive today can I get my money back?' was given the delivery line a third time). A request to cancel or change the order is a new request, routed by intent detection (owner 2026-11-27). An apology like the Curacao account menu's (account-unanswerable) is the alternative, to be decided from how this works.",
+    "description": "Read a contextual order question or selection, using typed semantic continuation only when local field ownership cannot decide. A complaint that the order is late (why it has not shipped or arrived, it has been a week, they said it would arrive by a date) is picked as `late`, which leaves as a new request: intent detection routes it to the tenant's ticket flow, and with none the Guru answers (owner 2026-12-18; until then `other` took it, owner 2026-12-06). A tenant that names a late handler (cargo.shopifyOptions.late_flow) gets the pick instead: the follow-up ends and that flow starts with the order in focus and the reply (owner 2026-12-19; prod 12-19 intent detection sent the complaint back to order tracking). A question about the order that its status, delivery, tracking and items cannot answer (a refund or a complaint) is picked as `other` by the reply ranker and returns '' so the Guru answers from the tenant's knowledge; `other` never takes a request for a person or to open a case, which is a new request (owner 2026-11-19; prod 15:27 'If it doesn't arrive today can I get my money back?' was given the delivery line a third time). A request to cancel or change the order is a new request, routed by intent detection (owner 2026-11-27).",
     "parameters": [
       {
         "name": "value",

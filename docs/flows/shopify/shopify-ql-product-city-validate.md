@@ -9,7 +9,7 @@
   - `value`: Candidate location
   - `form`: Owning form
   - `reading`: FORM reading and activation provenance
-- **Calls:** no other flow
+- **Calls:** [shopify-ql-product-city-declined](shopify-ql-product-city-declined.md) (by name)
 - **Tools:** none
 - **Called by:** [shopify-ql-product-stores](shopify-ql-product-stores.md) (validator), [shopify-ql-product-location-retry](shopify-ql-product-location-retry.md) (validator)
 
@@ -27,6 +27,7 @@ flowchart TD
    c1 -- "!reading #124;#124; (reading.origin!=='activation' && reading.origin!=='form_…" --> b2
    n3["set noop"]
    c1 -- "!!spoken_zip" --> n3
+   c1 -- "!!reading && (!!reading.proposalResume #124;#124; !!reading.proposalApproval)…" --> n3
    c1 -- "else" --> n3
    DONE(["end (back to caller)"])
    class DONE endstep
