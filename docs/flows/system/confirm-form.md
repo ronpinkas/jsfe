@@ -1,7 +1,7 @@
 # ConfirmForm
 
 <!-- generated:start -->
-**ConfirmForm** · `confirm-form` · version 1.0.0 · worker (called by other flows) · steps · isolated scope
+**ConfirmForm** · `confirm-form` · version 1.1.0 · worker (called by other flows) · steps · isolated scope
 
 > Worker: ask a form's confirmation (YES / NO, keys 1 and 2; firm only when an action it authorizes is a payment; otherwise soft: YES is read as a soft confirmation's and offered to the reply ranker). A correction instead ('no, make it $40') is read against the form chain and stored, and the result is 'changed' so the form runs again; an answer with words it cannot read goes to the reply ranker (read-confirm-reply); an unclear one is asked again, and after four the give-up worker takes over. Result: cargo.formConfirm[form] = 'yes' | 'no' | 'changed'. Params: form, question(_es), exit_context(_es).
 
@@ -19,6 +19,7 @@
   - `clarifications`: clarifications
   - `invites`: invites
   - `rank_parameters`: rank_parameters
+  - `soft_yes`: Firm only, opt-in: {action, action_es}. The reply ranker is also offered YES; a YES it picks confirms nothing: 'Exact confirmation is required for <action>.' and the question again
   - `named_fields`: true: an answer that names one of the form's inputs (its names) without a value re-asks only that input
 - **Calls:** [validate-card-number](validate-card-number.md) (validator), [validate-card-expiration](validate-card-expiration.md) (validator), [validate-card-cvv](validate-card-cvv.md) (validator), [ask-choice](ask-choice.md) (call), {{cf_event}} (reboot), [collect-input-accept](collect-input-accept.md) (call), [provide-data](provide-data.md) (call), [disambiguate-input](disambiguate-input.md) (call), [read-confirm-reply](read-confirm-reply.md) (call), [give-up](give-up.md) (reboot)
 - **Tools:** none
@@ -85,49 +86,59 @@ flowchart TD
    c13 -- "cf_words #gt; 0" --> b21
    b22["set cf_result"]
    c13 -- "else" --> b22
-   n23["set cf_result, cf_tries"]
-   b14 --> n23
-   b15 --> n23
-   b16 --> n23
-   b17 --> n23
-   b18 --> n23
-   b19 --> n23
-   b20 --> n23
-   b21 --> n23
-   b22 --> n23
-   c24{"case"}
-   n23 --> c24
-   b25["set assignment_side_effect"]
-   c24 -- "cf_must && cf_result === 'unclear' && cf_words #gt; 0" --> b25
+   c23{"case"}
+   b14 --> c23
+   b15 --> c23
+   b16 --> c23
+   b17 --> c23
+   b18 --> c23
+   b19 --> c23
+   b20 --> c23
+   b21 --> c23
+   b22 --> c23
+   b24["say: Exact confirmation is required for #123;#123;soft_yes.action#125;#125;."]
+   c23 -- "!cf_result && cargo.confirmRanked === 'soft_yes'" --> b24
+   n25["set cf_result, cf_tries"]
+   b24 --> n25
+   c23 -- "else" --> n25
    c26{"case"}
-   b25 --> c26
-   c24 -- "else" --> c26
-   b27(["dispatch: intent detection"])
-   class b27 endstep
-   c26 -- "(cf_tries #gt;= 4 && !cf_must) && !!formIncompleteOutcome(cargo,form,#123;ou…" --> b27
+   n25 --> c26
+   b27["set assignment_side_effect"]
+   c26 -- "cf_must && cf_result === 'unclear' && cf_words #gt; 0" --> b27
    c28{"case"}
+   b27 --> c28
    c26 -- "else" --> c28
-   c29{"case"}
-   c28 -- "cf_tries #gt;= 4 && !cf_must" --> c29
-   c28 -- "else" --> c29
-   b30(["reboot → give-up"])
-   class b30 endstep
-   c29 -- "cf_tries #gt;= 4 && !cf_must" --> b30
+   b29(["dispatch: intent detection"])
+   class b29 endstep
+   c28 -- "(cf_tries #gt;= 4 && !cf_must) && !!formIncompleteOutcome(cargo,form,#123;ou…" --> b29
+   c30{"case"}
+   c28 -- "else" --> c30
    c31{"case"}
-   c29 -- "else" --> c31
-   b32["set assignment_side_effect"]
-   c31 -- "cf_clarify" --> b32
+   c30 -- "cf_tries #gt;= 4 && !cf_must" --> c31
+   c30 -- "else" --> c31
+   b32(["reboot → give-up"])
+   class b32 endstep
+   c31 -- "cf_tries #gt;= 4 && !cf_must" --> b32
    c33{"case"}
-   b32 --> c33
    c31 -- "else" --> c33
    b34["set assignment_side_effect"]
-   c33 -- "cf_result === 'yes'" --> b34
-   n35["set assignment_side_effect"]
-   b34 --> n35
-   c33 -- "else" --> n35
+   c33 -- "cargo.confirmRanked === 'soft_yes'" --> b34
+   c35{"case"}
+   b34 --> c35
+   c33 -- "else" --> c35
+   b36["set assignment_side_effect"]
+   c35 -- "cf_clarify" --> b36
+   c37{"case"}
+   b36 --> c37
+   c35 -- "else" --> c37
+   b38["set assignment_side_effect"]
+   c37 -- "cf_result === 'yes'" --> b38
+   n39["set assignment_side_effect"]
+   b38 --> n39
+   c37 -- "else" --> n39
    DONE(["end (back to caller)"])
    class DONE endstep
-   n35 --> DONE
+   n39 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

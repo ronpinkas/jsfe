@@ -11336,7 +11336,7 @@
   {
     "id": "confirm-form",
     "name": "ConfirmForm",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "scope": "isolated",
     "description": "Worker: ask a form's confirmation (YES / NO, keys 1 and 2; firm only when an action it authorizes is a payment; otherwise soft: YES is read as a soft confirmation's and offered to the reply ranker). A correction instead ('no, make it $40') is read against the form chain and stored, and the result is 'changed' so the form runs again; an answer with words it cannot read goes to the reply ranker (read-confirm-reply); an unclear one is asked again, and after four the give-up worker takes over. Result: cargo.formConfirm[form] = 'yes' | 'no' | 'changed'. Params: form, question(_es), exit_context(_es).",
     "parameters": [
@@ -11406,6 +11406,11 @@
         "description": "rank_parameters"
       },
       {
+        "name": "soft_yes",
+        "type": "object",
+        "description": "Firm only, opt-in: {action, action_es}. The reply ranker is also offered YES; a YES it picks confirms nothing: 'Exact confirmation is required for <action>.' and the question again"
+      },
+      {
         "name": "named_fields",
         "type": "boolean",
         "description": "true: an answer that names one of the form's inputs (its names) without a value re-asks only that input"
@@ -11420,6 +11425,10 @@
       "confirmation": {
         "type": "string",
         "value": ""
+      },
+      "soft_yes": {
+        "type": "object",
+        "value": null
       },
       "cf_clarify": {
         "type": "object",
@@ -12152,7 +12161,8 @@
               "named_fields": "{{named_fields}}",
               "reply_context": "{{reply_context}}",
               "rank_parameters": "{{rank_parameters}}",
-              "invites": "{{invites}}"
+              "invites": "{{invites}}",
+              "soft_yes": "{{soft_yes}}"
             }
           },
           "default": {
@@ -12164,10 +12174,28 @@
         }
       },
       {
+        "id": "cf_soft_yes",
+        "type": "CASE",
+        "branches": {
+          "condition: !cf_result && cargo.confirmRanked === 'soft_yes'": {
+            "id": "cf_soft_yes_line",
+            "type": "SAY",
+            "value": "Exact confirmation is required for {{soft_yes.action}}.",
+            "value_es": "Se requiere una confirmación exacta para {{soft_yes.action_es || soft_yes.action}}."
+          },
+          "default": {
+            "id": "cf_soft_yes_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "cf_ranked",
         "type": "SET",
         "variable": "cf_result",
-        "value": "cf_result ? cf_result : cargo.confirmRanked === 'yes' ? 'yes' : cargo.confirmRanked === 'no' ? 'no' : cargo.confirmRanked === 'none' ? 'unclear' : cargo.confirmRanked === 'concern' ? 'concern' : ''"
+        "value": "cf_result ? cf_result : cargo.confirmRanked === 'yes' ? 'yes' : cargo.confirmRanked === 'no' ? 'no' : cargo.confirmRanked === 'none' || cargo.confirmRanked === 'soft_yes' ? 'unclear' : cargo.confirmRanked === 'concern' ? 'concern' : ''"
       },
       {
         "id": "cf_changed",
@@ -12265,6 +12293,24 @@
           },
           "default": {
             "id": "cf_misses_exhausted_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "cf_soft_yes_no_sorry",
+        "type": "CASE",
+        "branches": {
+          "condition: cargo.confirmRanked === 'soft_yes'": {
+            "id": "cf_soft_yes_feedback",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "consumeFormFeedback(cargo,form,'__confirm')"
+          },
+          "default": {
+            "id": "cf_soft_yes_no_sorry_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"
@@ -15445,6 +15491,7 @@
               "named_fields": "{{form_confirmation.named_fields}}",
               "reply_context": "{{form_confirmation.reply_context}}",
               "rank_parameters": "{{form_confirmation.rank_parameters}}",
+              "soft_yes": "{{form_confirmation.soft_yes}}",
               "exit_context": "{{exit_context}}",
               "exit_context_es": "{{exit_context_es}}"
             }
@@ -17110,6 +17157,7 @@
               "named_fields": "{{form_confirmation.named_fields}}",
               "reply_context": "{{form_confirmation.reply_context}}",
               "rank_parameters": "{{form_confirmation.rank_parameters}}",
+              "soft_yes": "{{form_confirmation.soft_yes}}",
               "exit_context": "{{exit_context}}",
               "exit_context_es": "{{exit_context_es}}"
             }
@@ -18536,7 +18584,7 @@
   {
     "id": "read-confirm-reply",
     "name": "ReadConfirmReply",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "scope": "isolated",
     "description": "Rank an unreadable answer to a confirmation: it declines (NO), picks another of the form's choices (a correction, read as that input's answer), says a named field read back is wrong (confirm.named_fields: that input is asked again), asks for a person, or is asked again; a withdrawal or a new request leaves with saved form progress. A soft confirmation is also offered YES, which confirms; a firm one never is.",
     "parameters": [
@@ -18571,6 +18619,10 @@
       {
         "name": "invites",
         "type": "array"
+      },
+      {
+        "name": "soft_yes",
+        "type": "object"
       }
     ],
     "variables": {
@@ -18578,6 +18630,10 @@
         "type": "boolean",
         "scope": "flow",
         "value": false
+      },
+      "soft_yes": {
+        "type": "object",
+        "value": null
       },
       "confirmation": {
         "type": "string",
@@ -18760,7 +18816,7 @@
         "id": "confirm_ranked_choices",
         "type": "SET",
         "variable": "ranked",
-        "value": "((confirmation==='soft' ? [{key:'yes',label:'yes: agrees to what the question asks to confirm'}] : []).concat([{key:'no',label:'no: declines or refuses what the question asks to confirm'}]).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {});})).concat(fields.map(function(c){return {key:c.key,label:c.label,parameters:field_arguments};})).concat(edits.map(function(c){return {key:c.key,label:c.label};}))).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
+        "value": "((confirmation==='soft' || soft_yes && soft_yes.action ? [{key:'yes',label:'yes: agrees to what the question asks to confirm'}] : []).concat([{key:'no',label:'no: declines or refuses what the question asks to confirm'}]).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {});})).concat(fields.map(function(c){return {key:c.key,label:c.label,parameters:field_arguments};})).concat(edits.map(function(c){return {key:c.key,label:c.label};}))).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
       },
       {
         "id": "confirm_rank_params",
@@ -18994,7 +19050,7 @@
         "id": "confirm_ranked",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "(cargo.confirmRanked=reading && reading.hits.length || field || args.hits.length || edit_hits.length ? 'changed' : reply && (reply.key==='yes' || reply.key==='no') ? reply.key : 'none',true)"
+        "value": "(cargo.confirmRanked=reading && reading.hits.length || field || args.hits.length || edit_hits.length ? 'changed' : reply && reply.key==='yes' && confirmation!=='soft' ? 'soft_yes' : reply && (reply.key==='yes' || reply.key==='no') ? reply.key : 'none',true)"
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"
