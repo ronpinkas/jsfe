@@ -98,3 +98,24 @@ export function readSpokenMoney(answer) {return scanSpokenMoney(answer).readings
 export function cardinalWords(words) {return words.some(word=>/\d/.test(word))?null:cardinal(words);}
 export function isNumberWord(word) {return NUMBER_WORDS.has(word);}
 export function plainWord(word) {return plain(word);}
+/** Whether `digits` (a number's digits) can be what these words say, however loosely a caller says a number: "dos quince" 215,
+ * "one fifty seven" 157, "ciento cincuenta siete" 157, "twelve hundred" 1200, "one fifty seven ninety five" 15795. It only confirms a
+ * number already given (a model's); it never reads one, so being lenient invents nothing. words: plain, number words only. */
+export function wordsMaySay(words,digits) {
+   const list=words.filter(word=>!['and','y','a','an','un','una'].includes(word)||words.length===1);
+   if(!list.length||list.length>12)return false;
+   // one part's value: its cardinal, tens and a unit with no "y", or a number of hundreds ("twelve hundred", "dos cientos quince")
+   const part=run=>{
+      const at=run.findIndex(word=>['hundred','cien','ciento','cientos'].includes(word));
+      if(at>=0){const lead=at?part(run.slice(0,at)):1,rest=at+1<run.length?part(run.slice(at+1)):0;return lead===null||rest===null||lead>99||rest>99?null:lead*100+rest;}
+      const whole=cardinal(run);if(whole!==null)return whole;
+      const tens=cardinal(run.slice(0,1)),unit=run.length===2?cardinal(run.slice(1)):null;
+      return tens>=20&&tens<=90&&tens%10===0&&unit>0&&unit<10?tens+unit:null;
+   };
+   const from=(i,rest)=>{
+      if(i===list.length)return rest==='';
+      for(let j=i+1;j<=list.length;j++){const value=part(list.slice(i,j));if(value!==null&&rest.startsWith(String(value))&&from(j,rest.slice(String(value).length)))return true;}
+      return false;
+   };
+   return from(0,digits);
+}

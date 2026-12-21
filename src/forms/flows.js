@@ -144,10 +144,11 @@ export const FIELD_PRESETS = {
  * at definition time: a confirmation is a firm or soft choice keyed yes and no; invites list input names (of this form
  * or an enclosing one, resolved at run time by scope).
  */
-/** rank_parameters and a choice's parameters: [{ name, description, type?, reads? }] (reads: the input the value answers). */
+/** rank_parameters and a choice's parameters: [{ name, description, type?, reads?, said_only? }] (reads: the input the value answers;
+ * said_only: an amount counts only when the caller's own words hold that number). */
 export function validateRankParameters(id, name, what, list) {
    if (list === undefined) return;
-   else if (!Array.isArray(list) || !list.length || list.some((p) => !p || typeof p !== 'object' || !/^[A-Za-z_$][\w$]*$/.test(String(p.name || '')) || typeof p.description !== 'string' || !p.description.trim() || (p.type !== undefined && !['string', 'number', 'integer', 'boolean'].includes(p.type)) || (p.reads !== undefined && (typeof p.reads !== 'string' || !p.reads)) || Object.keys(p).some((k) => !['name', 'description', 'type', 'reads'].includes(k)))) throw new Error(`FORM ${id}: ${name} ${what} must list { name, description, type?, reads? }`);
+   else if (!Array.isArray(list) || !list.length || list.some((p) => !p || typeof p !== 'object' || !/^[A-Za-z_$][\w$]*$/.test(String(p.name || '')) || typeof p.description !== 'string' || !p.description.trim() || (p.type !== undefined && !['string', 'number', 'integer', 'boolean'].includes(p.type)) || (p.reads !== undefined && (typeof p.reads !== 'string' || !p.reads)) || Object.keys(p).some((k) => !['name', 'description', 'type', 'reads', 'said_only'].includes(k)) || (p.said_only !== undefined && typeof p.said_only !== 'boolean'))) throw new Error(`FORM ${id}: ${name} ${what} must list { name, description, type?, reads? }`);
    else { /* a valid list */ }
 }
 function validateAcceptanceDeclarations(id, inputs) {
@@ -624,7 +625,9 @@ const readProviderReply={
 // own reader, as if the caller had said only that: `reads` names the input it answers, else it answers the asked question
 // (so the question's rules decide a number's field). Two readings of one input that differ take nothing: asked again.
 // Each reading carries origin 'rank_argument' and its parameter's name (argument), for the input's validator. An amount is
-// taken only where the caller said it, read from the caller's words (readArgument; owner 2026-11-18).
+// read from the caller's words where they say it, else the model's value is taken (readArgument; owner 2026-12-17). A parameter
+// declared said_only takes an amount only when the caller's words hold it (owner 2026-12-21: a named plan carries its own amount,
+// which a value the model made up must not replace).
 const RANK_ARGUMENTS_JS=`(function(){
  var own=(choices || []).concat(others || []).filter(function(c){return String(c.key)===String(reply && reply.key || '');})[0];
  var declared=reply && reply.key!==undefined ? (own && Array.isArray(own.parameters) ? own.parameters : []) : params;
@@ -637,6 +640,7 @@ const RANK_ARGUMENTS_JS=`(function(){
   if(!said)return;
   var target=p.reads ? {form:form,name:p.reads} : group ? {form:form,names:group} : {form:form,name:input};
   var read=enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, said), chain, form, target.names || [target.name], input);
+  if(p.said_only)read=Object.assign({},read,{hits:read.hits.filter(function(h){return !h.absent;}),ambiguous:read.ambiguous.filter(function(h){return !h.absent;})});
   read.hits.forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});
   ambiguous=ambiguous.concat(read.ambiguous);unread=unread.concat(read.unread || []);
  });
@@ -738,7 +742,7 @@ const readConfirmReply={
     var said=String(values[p.name]===undefined || values[p.name]===null ? '' : values[p.name]).trim();
     if(!said)return;
     var target=p.reads ? {form:form,name:p.reads} : {form:form,name:'',invites:Array.isArray(invites) ? invites : []};
-    enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, ''), chain, form).hits.forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});
+    enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, ''), chain, form).hits.filter(function(h){return !(p.said_only && h.absent);}).forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});
    });
    return hits.some(function(h){return hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)!==String(h.value);});}) ? {hits:[]} : {hits:hits};
   })()`),

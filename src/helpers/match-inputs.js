@@ -11,7 +11,7 @@
 import { matchesChoice, answerCore } from './matches-choice.js';
 import { pickChoice, amountInAnswer, isAmountAnswer, isReaderFiller, isAnswer, ANSWER_WORDS, CONFIRM_WORDS } from './answer.js';
 import { readEmail, readPhone, readInternationalPhone, readIdentifier, emailSpans } from './contact.js';
-import { readSpokenMoney } from './spoken-money.js';
+import { readSpokenMoney, wordsMaySay, isNumberWord, plainWord } from './spoken-money.js';
 import {readMoneyAmount,isPartialMoneyAnswer} from './money.js';
 import { pickProviderQuestion } from './form-sources.js';
 import { spokenDigitsText, wholeSpokenNumber, numberAlone } from './spoken-digits.js';
@@ -138,11 +138,19 @@ export function readInputProfile(profile, answer, isCurrent = true) {
          if(!words.length||pickChoice(joined,[{...c,phrases:words}],false)!==c.key)return [];
          return words.flatMap(word=>numberSpans(free,String(word).trim()).filter(([a,b])=>free.slice(a,b).replace(/\D/g,'')===String(word).trim()));
       };
+      // An `exact` choice of a whole_phrases field that declares template_words is its phrase inside that template too
+      // ("Quiero pagar el monto vencido"; owner 2026-12-21): the phrase, connecting words, courtesy and the template words are the
+      // whole answer. A question, a number, or any other word (a negation, "ya pagué") leaves it to the reply ranker. A key or a
+      // YES word stays the whole answer alone.
+      const templated = c => {
+         if (c.exact !== true || profile.whole_phrases !== true || !(profile.template_words || []).length || /[?¿\d]/.test(raw)) return false; else { /* read the phrase */ }
+         return (c.phrases ?? []).filter(w => /\p{L}/u.test(w) && !isAnswer(w,'yes') && matchesChoice(raw,[w])).some(w => choiceSpans(raw,[w]).some(([a,b]) => isReaderFiller(raw.slice(0,a)+' '+raw.slice(b), profile.template_words)));
+      };
       const base = pickChoice(raw, choices, false);
       const negative = c => ['no','decline','done','cancel'].includes(c.key) || c.negative === true;
       const picked = choices.find(c => c.key === base);
       const pool = picked && negative(picked) ? [picked] : choices.filter(c => !negative(c));
-      let readings = pool.filter(c => pickChoice(raw, [c], false) === c.key || numericSpans(c).length).map(c => {
+      let readings = pool.filter(c => pickChoice(raw, [c], false) === c.key || numericSpans(c).length || templated(c)).map(c => {
          const words = (c.phrases ?? c.words ?? []).filter(w => matchesChoice(raw,[w]));
          const spans = [...choiceSpans(raw,words),...numericSpans(c)].filter((span,index,all)=>all.findIndex(other=>other[0]===span[0]&&other[1]===span[1])===index);
          return { value:c.key, ...(spans.length?{}:{unlocated:true}), ...(isCurrent && (c.keys || []).length && !isAmountAnswer(raw) && pickChoice(raw,[{key:c.key,phrases:c.keys,exact:true}],false)===c.key ? {keypad:true} : {}), spans:spans.length?spans:[[0,raw.length]], option_label:c.label || (c.phrases ?? c.words ?? []).find(w=>!/^\d+$/.test(w)) || c.key, option_label_es:c.label_es || c.label || (c.phrases ?? c.words ?? []).find(w=>!/^\d+$/.test(w)) || c.key };
@@ -332,6 +340,19 @@ export function groundAmount(utterance, value) {
    const head = (raw.slice(0, a).match(/[$]\s*$/) || [''])[0];
    return { text: raw.slice(a - head.length, b + tail.length), start: a - head.length, end: b + tail.length };
 }
+/** Whether the caller's answer holds amount n: said as groundAmount reads it, a complete number in digits or words (findNumbers), or
+ * number words said loosely ("dos quince", "one fifty seven"). Whole dollars are enough ("157" for 157.95). A lone "one"/"uno" with no
+ * money word is not $1 ("one payment"). */
+function amountPresent(utterance, value) {
+   const n = Number(String(value ?? '').replace(/[^\d.]/g, '')), raw = asText(utterance);
+   if (!Number.isFinite(n) || n <= 0) return false; else { /* a number to look for */ }
+   if (groundAmount(raw, value)) return true; else { /* not as money or a whole number in digits */ }
+   const forms = [String(Math.trunc(n)), String(Math.round(n * 100))].filter((x) => Number(x) > 1);
+   if (findNumbers(raw).some((number) => forms.includes(String(Number(number.value))))) return true; else { /* loosely said words */ }
+   const runs = [[]];
+   for (const [token] of raw.matchAll(/\p{L}+|\d+|[^\s\p{L}\d-]/gu)) { const word = plainWord(token); if (isNumberWord(word) || word === 'cientos') runs.at(-1).push(word); else runs.push([]); }
+   return runs.some((run) => run.length > 0 && forms.some((digits) => wordsMaySay(run, digits)));
+}
 /**
  * A model's argument read as the caller's answer (the reply ranker's extracted parameters, a picked correction's fields):
  * a value for an AMOUNT input is read from where the caller said it (groundAmount), so its money word and its whole number
@@ -351,7 +372,8 @@ export function readArgument(said, utterance, candidates, current, choiceKey = '
       // Not found in the caller's words: the model's value is taken (owner 2026-12-17: grounding refused correct amounts, e.g.
       // "Monto, doscientos quince." with 215 extracted; the payment confirms every amount). Found: read from those words, as before.
       // (unsaid: it yields to another argument found in the caller's words that read as no single value: `unread`.)
-      if (!g) return [{ ...h, utterance: asText(utterance), unsaid: true }]; else { /* said: read from the caller's words */ }
+      // absent: no such number in the caller's words at all; a parameter declared said_only does not take it (owner 2026-12-21).
+      if (!g) return [{ ...h, utterance: asText(utterance), unsaid: true, ...(amountPresent(utterance, h.value) ? {} : { absent: true }) }]; else { /* said: read from the caller's words */ }
       const again = readFormAnswer(g.text, candidates, { form: h.form, name: h.name }, choiceKey, []).hits.filter((x) => x.form === h.form && x.name === h.name);
       // Found in the caller's words, which read as no single value ('100 119 dólares'): recorded, so a value the words do not show yields.
       if (!again.length) unread.push({ form: h.form, name: h.name }); else { /* read */ }
