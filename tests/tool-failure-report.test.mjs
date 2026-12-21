@@ -80,7 +80,7 @@ const PC99 = { success: false, error: 3, code: 'PC99-C', error_message: "Subscri
   eq(failureWarnings((await run(true)).warns), [], 'an array result is not inspected');
 }
 
-// 5. A response mapping's '' fallback never hides the message in a later field (Curacao prod 2026-11-16:
+// 5. A response mapping's '' fallback never hides the message in a later field (a tenant in prod:
 //    "answered a failure (AIC22): no message" while its info said what was wrong)
 {
   produce = () => ({ success: false, code: 'AIC22', info: 'Please provide a valid mobile phone number.', error: null, error_message: '' });

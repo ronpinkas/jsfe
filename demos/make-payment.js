@@ -51,7 +51,7 @@ const SMTP_PORT = 587  // Use 587 with STARTTLS - MXroute auto-signs DKIM
 const SMTP_USER = "mailer@instantaiguru.com"
 const SMTP_PASSWORD = "..."
 
-const config = { dbPrefix: 'myaccount.icuracao.com' };
+const config = { dbPrefix: 'myaccount.example.com' };
 
 // Google API Key - used for both Generative AI and Maps Geocoding
 const SEARCH_API_KEY = '...';
@@ -466,7 +466,7 @@ function calculateDistance(lat1, lon1, lat2, lon2) {
 // ============================================================================
 
 // Storefront MCP (public, no auth needed)
-const SHOPIFY_STORE_DOMAIN = 'icuracao.com';
+const SHOPIFY_STORE_DOMAIN = 'example.com';
 const SHOPIFY_MCP_ENDPOINT = `https://${SHOPIFY_STORE_DOMAIN}/api/mcp`;
 
 // Admin API (for authenticated operations like order lookup)
@@ -1440,7 +1440,7 @@ const toolsRegistry = [
       },
       "implementation": {
          "type": "http",
-         "url": "https://wh-consumer.aws.icuracao.com/get-otp-link",
+         "url": "https://wh-consumer.api.example.com/get-otp-link",
          "method": "POST",
          "contentType": "application/json",
          "timeout": 20000,
@@ -1533,7 +1533,7 @@ const toolsRegistry = [
       },
       "implementation": {
          "type": "http",
-         "url": "https://ai-data-endpoint.aws.icuracao.com/create-case",
+         "url": "https://ai-data-endpoint.api.example.com/create-case",
          "method": "POST",
          "contentType": "application/json",
          "timeout": 45000,
@@ -1616,7 +1616,7 @@ const toolsRegistry = [
       },
       "implementation": {
          "type": "http",
-         "url": "https://wh-consumer.aws.icuracao.com/lookup-account",
+         "url": "https://wh-consumer.api.example.com/lookup-account",
          "method": "POST",
          "contentType": "application/json",
          "timeout": 20000,
@@ -1691,7 +1691,7 @@ const toolsRegistry = [
       },
       "implementation": {
          "type": "http",
-         "url": "https://wh-consumer.aws.icuracao.com/get-subaccounts",
+         "url": "https://wh-consumer.api.example.com/get-subaccounts",
          "method": "POST",
          "contentType": "application/json",
          "timeout": 20000,
@@ -1786,7 +1786,7 @@ const toolsRegistry = [
       },
       "implementation": {
          "type": "http",
-         "url": "https://wh-consumer.aws.icuracao.com/get-experian-link",
+         "url": "https://wh-consumer.api.example.com/get-experian-link",
          "method": "POST",
          "contentType": "application/json",
          "timeout": 20000,
@@ -1851,7 +1851,7 @@ const toolsRegistry = [
             },
             "ticket_type": {
                "type": "string",
-               "description": "Type of ticket: Account Issue, Curacao Credit Card, Reissue Credit Card, Fraud, Credit, Cancellation, Store Call Back"
+               "description": "Type of ticket: Account Issue, Acme Credit Card, Reissue Credit Card, Fraud, Credit, Cancellation, Store Call Back"
             },
             "ticket_reason": {
                "type": "string",
@@ -1886,7 +1886,7 @@ const toolsRegistry = [
       },
       "implementation": {
          "type": "http",
-         "url": "https://ai-data-endpoint.aws.icuracao.com/create-service-case",
+         "url": "https://ai-data-endpoint.api.example.com/create-service-case",
          "method": "POST",
          "contentType": "application/json",
          "timeout": 45000,
@@ -1949,7 +1949,7 @@ const toolsRegistry = [
       },
       "implementation": {
          "type": "http",
-         "url": "https://wh-consumer.aws.icuracao.com/get-payment-profile",
+         "url": "https://wh-consumer.api.example.com/get-payment-profile",
          "method": "POST",
          "contentType": "application/json",
          "timeout": 20000,
@@ -2023,7 +2023,7 @@ const toolsRegistry = [
       },
       "implementation": {
          "type": "http",
-         "url": "https://wh-consumer.aws.icuracao.com/charge-profile",
+         "url": "https://wh-consumer.api.example.com/charge-profile",
          "method": "POST",
          "contentType": "application/json",
          "timeout": 30000,
@@ -2105,7 +2105,7 @@ const toolsRegistry = [
       },
       "implementation": {
          "type": "http",
-         "url": "https://wh-consumer.aws.icuracao.com/charge-card",
+         "url": "https://wh-consumer.api.example.com/charge-card",
          "method": "POST",
          "contentType": "application/json",
          "timeout": 30000,
@@ -3005,8 +3005,8 @@ const flowsMenu = [
                   "id": "ask_credit_monitoring_prompt",
                   "type": "SAY-GET",
                   "variable": "credit_monitoring_choice",
-                  "value": "Great! Payment link for account ending with {{cargo.accountNumber.slice(-4).split('').join(', ')}} was sent to {{payment_link_result.customer_info.email && payment_link_result.customer_info.cell ? 'your email ' + masked_email + ' and cell ending with ' + cell_last4 : payment_link_result.customer_info.email ? 'your email ' + masked_email : 'your cell ending with ' + cell_last4}}. Click the link and you'll already be logged in. Then, just select your payment options and click submit. It's that easy!\n\nOne quick thing that can save you a headache later, Curacao's Credit Monitor helps you spot suspicious personal credit activity fast and it also includes identity theft support\nIf you want to receive a text with a secure link to review and enroll, just {{cargo.voice ? 'press 1 or ' : ''}}{{cargo.verb}} YES.",
-                  "value_es": "¡Genial! El enlace de pago para la cuenta que termina en {{cargo.accountNumber.slice(-4).split('').join(', ')}} se envió a {{payment_link_result.customer_info.email && payment_link_result.customer_info.cell ? 'tu correo electrónico ' + masked_email + ' y celular que termina en ' + cell_last4 : payment_link_result.customer_info.email ? 'tu correo electrónico ' + masked_email : 'tu celular que termina en ' + cell_last4}}. Haz clic en el enlace y ya estarás conectado. Luego, solo selecciona tus opciones de pago y haz clic en enviar. ¡Es así de fácil!\n\nUna cosa rápida que puede ahorrarte un dolor de cabeza más adelante, el Monitor de Crédito de Curacao te ayuda a detectar actividad crediticia personal sospechosa rápidamente y también incluye soporte para robo de identidad\nSi deseas recibir un mensaje de texto con un enlace seguro para revisar y registrarte, solo {{cargo.voice ? 'presiona 1 o ' : ''}}{{cargo.verb_es}} SÍ.",
+                  "value": "Great! Payment link for account ending with {{cargo.accountNumber.slice(-4).split('').join(', ')}} was sent to {{payment_link_result.customer_info.email && payment_link_result.customer_info.cell ? 'your email ' + masked_email + ' and cell ending with ' + cell_last4 : payment_link_result.customer_info.email ? 'your email ' + masked_email : 'your cell ending with ' + cell_last4}}. Click the link and you'll already be logged in. Then, just select your payment options and click submit. It's that easy!\n\nOne quick thing that can save you a headache later, Acme's Credit Monitor helps you spot suspicious personal credit activity fast and it also includes identity theft support\nIf you want to receive a text with a secure link to review and enroll, just {{cargo.voice ? 'press 1 or ' : ''}}{{cargo.verb}} YES.",
+                  "value_es": "¡Genial! El enlace de pago para la cuenta que termina en {{cargo.accountNumber.slice(-4).split('').join(', ')}} se envió a {{payment_link_result.customer_info.email && payment_link_result.customer_info.cell ? 'tu correo electrónico ' + masked_email + ' y celular que termina en ' + cell_last4 : payment_link_result.customer_info.email ? 'tu correo electrónico ' + masked_email : 'tu celular que termina en ' + cell_last4}}. Haz clic en el enlace y ya estarás conectado. Luego, solo selecciona tus opciones de pago y haz clic en enviar. ¡Es así de fácil!\n\nUna cosa rápida que puede ahorrarte un dolor de cabeza más adelante, el Monitor de Crédito de Acme te ayuda a detectar actividad crediticia personal sospechosa rápidamente y también incluye soporte para robo de identidad\nSi deseas recibir un mensaje de texto con un enlace seguro para revisar y registrarte, solo {{cargo.voice ? 'presiona 1 o ' : ''}}{{cargo.verb_es}} SÍ.",
                   "digits": {
                      "min": 1,
                      "max": 1
@@ -3096,13 +3096,13 @@ const flowsMenu = [
             "id": "extract_customer_names",
             "type": "SET",
             "variable": "customer_first_name",
-            "value": "(function() { var junk = /\\b(user|guest|customer|curacao|llamante|cliente|invitado|usuario|wireless|unavailable|unknown|anonymous|private|caller|restricted|name)\\b/i; var digitsOnly = /^[\\d\\s\\-()+.]+$/; var ok = function(s) { s = (s || '').trim(); return !!s && !junk.test(s) && !/curacao/i.test(s) && !digitsOnly.test(s); }; var cap = function(s) { return s.toLowerCase().replace(/(^|[\\s\\-'])([a-zà-öø-ÿ])/g, function(m, p, c) { return p + c.toUpperCase(); }).replace(/\\s+/g, ' ').trim(); }; if (typeof cargo.firstName !== 'undefined' && ok(cargo.firstName)) { return cargo.firstName.trim(); } var d = (display_name && display_name !== 'Not available') ? display_name.trim() : ''; if (!d || !ok(d)) { return ''; } d = d.replace(/\\d+/g, ''); if (d.indexOf(',') !== -1) { var f = d.split(',').slice(1).join(' ').replace(/\\s+/g, ' ').trim(); return f ? cap(f) : ''; } var first = d.replace(/\\s+/g, ' ').split(' ')[0]; return ok(first) ? cap(first) : ''; })()"
+            "value": "(function() { var junk = /\\b(user|guest|customer|acme|llamante|cliente|invitado|usuario|wireless|unavailable|unknown|anonymous|private|caller|restricted|name)\\b/i; var digitsOnly = /^[\\d\\s\\-()+.]+$/; var ok = function(s) { s = (s || '').trim(); return !!s && !junk.test(s) && !/acme/i.test(s) && !digitsOnly.test(s); }; var cap = function(s) { return s.toLowerCase().replace(/(^|[\\s\\-'])([a-zà-öø-ÿ])/g, function(m, p, c) { return p + c.toUpperCase(); }).replace(/\\s+/g, ' ').trim(); }; if (typeof cargo.firstName !== 'undefined' && ok(cargo.firstName)) { return cargo.firstName.trim(); } var d = (display_name && display_name !== 'Not available') ? display_name.trim() : ''; if (!d || !ok(d)) { return ''; } d = d.replace(/\\d+/g, ''); if (d.indexOf(',') !== -1) { var f = d.split(',').slice(1).join(' ').replace(/\\s+/g, ' ').trim(); return f ? cap(f) : ''; } var first = d.replace(/\\s+/g, ' ').split(' ')[0]; return ok(first) ? cap(first) : ''; })()"
          },
          {
             "id": "extract_customer_last_name",
             "type": "SET",
             "variable": "customer_last_name",
-            "value": "(function() { var junk = /\\b(user|guest|customer|curacao|llamante|cliente|invitado|usuario|wireless|unavailable|unknown|anonymous|private|caller|restricted|name)\\b/i; var digitsOnly = /^[\\d\\s\\-()+.]+$/; var ok = function(s) { s = (s || '').trim(); return !!s && !junk.test(s) && !/curacao/i.test(s) && !digitsOnly.test(s); }; var cap = function(s) { return s.toLowerCase().replace(/(^|[\\s\\-'])([a-zà-öø-ÿ])/g, function(m, p, c) { return p + c.toUpperCase(); }).replace(/\\s+/g, ' ').trim(); }; if (typeof cargo.lastName !== 'undefined' && ok(cargo.lastName)) { return cargo.lastName.trim(); } var d = (display_name && display_name !== 'Not available') ? display_name.trim() : ''; if (!d || !ok(d)) { return ''; } d = d.replace(/\\d+/g, ''); if (d.indexOf(',') !== -1) { var l = d.split(',')[0].replace(/\\s+/g, ' ').trim(); return l ? cap(l) : ''; } var parts = d.replace(/\\s+/g, ' ').split(' '); return parts.length > 1 ? cap(parts.slice(1).join(' ')) : ''; })()"
+            "value": "(function() { var junk = /\\b(user|guest|customer|acme|llamante|cliente|invitado|usuario|wireless|unavailable|unknown|anonymous|private|caller|restricted|name)\\b/i; var digitsOnly = /^[\\d\\s\\-()+.]+$/; var ok = function(s) { s = (s || '').trim(); return !!s && !junk.test(s) && !/acme/i.test(s) && !digitsOnly.test(s); }; var cap = function(s) { return s.toLowerCase().replace(/(^|[\\s\\-'])([a-zà-öø-ÿ])/g, function(m, p, c) { return p + c.toUpperCase(); }).replace(/\\s+/g, ' ').trim(); }; if (typeof cargo.lastName !== 'undefined' && ok(cargo.lastName)) { return cargo.lastName.trim(); } var d = (display_name && display_name !== 'Not available') ? display_name.trim() : ''; if (!d || !ok(d)) { return ''; } d = d.replace(/\\d+/g, ''); if (d.indexOf(',') !== -1) { var l = d.split(',')[0].replace(/\\s+/g, ' ').trim(); return l ? cap(l) : ''; } var parts = d.replace(/\\s+/g, ' ').split(' '); return parts.length > 1 ? cap(parts.slice(1).join(' ')) : ''; })()"
          },
          {
             "id": "create_ticket",
@@ -4039,14 +4039,14 @@ const flowsMenu = [
       "id": "find-locations",
       "name": "FindLocations",
       "version": "1.0.0",
-      "description": "Helps customers find Curacao closest store locations (note: 'Curacao' is the company/brand name, NOT a city or geographic location — never use it as a city value). This flow should NOT be activated when customer asks about store hours, nor when they ask about Curacao in general or product availability in a given location — it should be activated conservatively - only when the user explicitly requests to find a store location.",
+      "description": "Helps customers find Acme closest store locations (note: 'Acme' is the company/brand name, NOT a city or geographic location — never use it as a city value). This flow should NOT be activated when customer asks about store hours, nor when they ask about Acme in general or product availability in a given location — it should be activated conservatively - only when the user explicitly requests to find a store location.",
       "prompt": "Find location",
       "prompt_es": "Encontrar ubicación",
       "primary": true,
       "parameters": [
          {
             "name": "user_city",
-            "description": "The city or geographic area the user wants to search near. Must be an actual city/area name — 'Curacao' is the brand name and must NOT be extracted as a city. Leave empty string if the user did not specify a city.",
+            "description": "The city or geographic area the user wants to search near. Must be an actual city/area name — 'Acme' is the brand name and must NOT be extracted as a city. Leave empty string if the user did not specify a city.",
             "type": "string"
          }
       ],
@@ -4415,7 +4415,7 @@ const flowsMenu = [
       "id": "start-credit-monitoring",
       "name": "StartCreditMonitoring",
       "version": "1.0.0",
-      "description": "This flow allows customers to learn about and enroll in Curacao's Credit Monitoring service powered by Experian. It helps them spot suspicious credit activity and includes identity theft support. The flow authenticates the user if needed, then sends a secure enrollment link via text.",
+      "description": "This flow allows customers to learn about and enroll in Acme's Credit Monitoring service powered by Experian. It helps them spot suspicious credit activity and includes identity theft support. The flow authenticates the user if needed, then sends a secure enrollment link via text.",
       "prompt": "Credit Monitoring",
       "prompt_es": "Monitoreo de Crédito",
       "primary": true,
@@ -4526,8 +4526,8 @@ const flowsMenu = [
          {
             "id": "prompt-to-authenticate",
             "type": "SAY",
-            "value": "Curacao offers various credit services, let's start by locating your account.",
-            "value_es": "Curacao ofrece varios servicios de crédito, comencemos por localizar tu cuenta."
+            "value": "Acme offers various credit services, let's start by locating your account.",
+            "value_es": "Acme ofrece varios servicios de crédito, comencemos por localizar tu cuenta."
          },
          {
             "id": "authenticate_user",
@@ -4822,8 +4822,8 @@ const flowsMenu = [
                   "id": "ask_first_time",
                   "type": "SAY-GET",
                   "variable": "credit_monitoring_choice",
-                  "value": "Great! I was able to locate your account. Curacao's Credit Monitor helps you spot suspicious personal credit activity fast and it also includes identity theft support\nIf you want to receive a text with a secure link to review and enroll, just {{cargo.voice ? 'press 1 or ' : ''}}{{cargo.verb}} YES.\nTo exit {{cargo.voice ? 'press star or ' : ''}}{{cargo.verb}} EXIT.",
-                  "value_es": "¡Excelente! Pude localizar tu cuenta. El Monitor de Crédito de Curacao te ayuda a detectar actividad crediticia personal sospechosa rápidamente y también incluye soporte para robo de identidad\nSi deseas recibir un mensaje de texto con un enlace seguro para revisar y registrarte, solo {{cargo.voice ? 'presiona 1 o ' : ''}}{{cargo.verb_es}} SÍ.\nPara salir {{cargo.voice ? 'presiona estrella o ' : ''}}{{cargo.verb_es}} SALIR.",
+                  "value": "Great! I was able to locate your account. Acme's Credit Monitor helps you spot suspicious personal credit activity fast and it also includes identity theft support\nIf you want to receive a text with a secure link to review and enroll, just {{cargo.voice ? 'press 1 or ' : ''}}{{cargo.verb}} YES.\nTo exit {{cargo.voice ? 'press star or ' : ''}}{{cargo.verb}} EXIT.",
+                  "value_es": "¡Excelente! Pude localizar tu cuenta. El Monitor de Crédito de Acme te ayuda a detectar actividad crediticia personal sospechosa rápidamente y también incluye soporte para robo de identidad\nSi deseas recibir un mensaje de texto con un enlace seguro para revisar y registrarte, solo {{cargo.voice ? 'presiona 1 o ' : ''}}{{cargo.verb_es}} SÍ.\nPara salir {{cargo.voice ? 'presiona estrella o ' : ''}}{{cargo.verb_es}} SALIR.",
                   "digits": {
                      "min": 1,
                      "max": 1
@@ -5787,13 +5787,13 @@ const flowsMenu = [
             "id": "extract_first_name",
             "type": "SET",
             "variable": "sc_first_name",
-            "value": "(typeof cargo.firstName !== 'undefined' && cargo.firstName && !/\\b(user|guest|customer|curacao|llamante|cliente|invitado|usuario|wireless|unavailable|unknown|anonymous|private|caller|restricted|name)\\b/i.test(cargo.firstName.trim()) && !/^[\\d\\s\\-()+.]+$/.test(cargo.firstName.trim())) ? cargo.firstName : (sc_display_name !== 'Not available' && !/\\b(user|guest|customer|curacao|llamante|cliente|invitado|usuario|wireless|unavailable|unknown|anonymous|private|caller|restricted|name)\\b/i.test(sc_display_name.split(' ')[0].trim()) && !/^[\\d\\s\\-()+.]+$/.test(sc_display_name.split(' ')[0].trim()) ? sc_display_name.split(' ')[0] : '')"
+            "value": "(typeof cargo.firstName !== 'undefined' && cargo.firstName && !/\\b(user|guest|customer|acme|llamante|cliente|invitado|usuario|wireless|unavailable|unknown|anonymous|private|caller|restricted|name)\\b/i.test(cargo.firstName.trim()) && !/^[\\d\\s\\-()+.]+$/.test(cargo.firstName.trim())) ? cargo.firstName : (sc_display_name !== 'Not available' && !/\\b(user|guest|customer|acme|llamante|cliente|invitado|usuario|wireless|unavailable|unknown|anonymous|private|caller|restricted|name)\\b/i.test(sc_display_name.split(' ')[0].trim()) && !/^[\\d\\s\\-()+.]+$/.test(sc_display_name.split(' ')[0].trim()) ? sc_display_name.split(' ')[0] : '')"
          },
          {
             "id": "extract_last_name",
             "type": "SET",
             "variable": "sc_last_name",
-            "value": "(typeof cargo.lastName !== 'undefined' && cargo.lastName && !/\\b(user|guest|customer|curacao|llamante|cliente|invitado|usuario|wireless|unavailable|unknown|anonymous|private|caller|restricted|name)\\b/i.test(cargo.lastName.trim()) && !/^[\\d\\s\\-()+.]+$/.test(cargo.lastName.trim())) ? cargo.lastName : (sc_display_name !== 'Not available' && !/\\b(user|guest|customer|curacao|llamante|cliente|invitado|usuario|wireless|unavailable|unknown|anonymous|private|caller|restricted|name)\\b/i.test(sc_display_name.trim()) && !/^[\\d\\s\\-()+.]+$/.test(sc_display_name.trim()) && sc_display_name.split(' ').length > 1 ? sc_display_name.split(' ').slice(1).join(' ') : '')"
+            "value": "(typeof cargo.lastName !== 'undefined' && cargo.lastName && !/\\b(user|guest|customer|acme|llamante|cliente|invitado|usuario|wireless|unavailable|unknown|anonymous|private|caller|restricted|name)\\b/i.test(cargo.lastName.trim()) && !/^[\\d\\s\\-()+.]+$/.test(cargo.lastName.trim())) ? cargo.lastName : (sc_display_name !== 'Not available' && !/\\b(user|guest|customer|acme|llamante|cliente|invitado|usuario|wireless|unavailable|unknown|anonymous|private|caller|restricted|name)\\b/i.test(sc_display_name.trim()) && !/^[\\d\\s\\-()+.]+$/.test(sc_display_name.trim()) && sc_display_name.split(' ').length > 1 ? sc_display_name.split(' ').slice(1).join(' ') : '')"
          },
          {
             "id": "extract_phone",
@@ -6517,7 +6517,7 @@ const flowsMenu = [
       "id": "sc-credit-card",
       "name": "SCCreditCard",
       "version": "1.0.0",
-      "description": "Service case sub-flow for credit card issues. Branches to Account Number (under 'Curacao Credit Card' ticket type, no auth required) or to one of six Reissue reasons (Lost, Damaged, Lost-In-Store, Never Received, New Card, Stolen — under 'Reissue Credit Card' ticket type, requires OTP authentication and account lookup before submission so the case is properly linked to the customer's account number).",
+      "description": "Service case sub-flow for credit card issues. Branches to Account Number (under 'Acme Credit Card' ticket type, no auth required) or to one of six Reissue reasons (Lost, Damaged, Lost-In-Store, Never Received, New Card, Stolen — under 'Reissue Credit Card' ticket type, requires OTP authentication and account lookup before submission so the case is properly linked to the customer's account number).",
       "parameters": [
          {
             "name": "ticket_reason",
@@ -6538,8 +6538,8 @@ const flowsMenu = [
          },
          "sc_ticket_type": {
             "type": "string",
-            "description": "Ticket type (defaults to Curacao Credit Card; switched to 'Reissue Credit Card' at submit time when applicable)",
-            "value": "Curacao Credit Card"
+            "description": "Ticket type (defaults to Acme Credit Card; switched to 'Reissue Credit Card' at submit time when applicable)",
+            "value": "Acme Credit Card"
          },
          "sc_ticket_reason": {
             "type": "string",
@@ -6587,8 +6587,8 @@ const flowsMenu = [
             "id": "confirm_intent",
             "type": "SAY-GET",
             "variable": "sc_confirm_intent",
-            "value": "It sounds like you need help with your Curacao credit card. Should I go ahead? {{cargo.voice ? 'Press 1 or ' : ''}}{{cargo.verb}} YES to continue, or {{cargo.voice ? 'press 2 or ' : ''}}{{cargo.verb}} NO if I misunderstood and you need help with something else.",
-            "value_es": "Parece que necesita ayuda con su tarjeta de crédito Curacao. ¿Procedo? {{cargo.voice ? 'Presione 1 o ' : ''}}{{cargo.verb_es}} SÍ para continuar, o {{cargo.voice ? 'presione 2 o ' : ''}}{{cargo.verb_es}} NO si entendí mal y necesita ayuda con otra cosa.",
+            "value": "It sounds like you need help with your Acme credit card. Should I go ahead? {{cargo.voice ? 'Press 1 or ' : ''}}{{cargo.verb}} YES to continue, or {{cargo.voice ? 'press 2 or ' : ''}}{{cargo.verb}} NO if I misunderstood and you need help with something else.",
+            "value_es": "Parece que necesita ayuda con su tarjeta de crédito Acme. ¿Procedo? {{cargo.voice ? 'Presione 1 o ' : ''}}{{cargo.verb_es}} SÍ para continuar, o {{cargo.voice ? 'presione 2 o ' : ''}}{{cargo.verb_es}} NO si entendí mal y necesita ayuda con otra cosa.",
             "digits": { "min": 1, "max": 1 }
          },
          {
@@ -6678,8 +6678,8 @@ const flowsMenu = [
                   "id": "ask_cc_reason",
                   "type": "SAY-GET",
                   "variable": "sc_cc_choice",
-                  "value": "What do you need help with regarding your Curacao Credit Card?\n1. Reissue Credit Card\n2. Account Number\n\nPlease {{cargo.verb}} the option number.\nTo exit {{cargo.voice ? 'press the star key or ' : ''}}{{cargo.verb}} EXIT.",
-                  "value_es": "¿Con qué necesita ayuda respecto a su Tarjeta de Crédito Curacao?\n1. Reemitir Tarjeta de Crédito\n2. Número de Cuenta\n\nPor favor {{cargo.verb_es}} el número de opción.\nPara salir {{cargo.voice ? 'presione la tecla de estrella o ' : ''}}{{cargo.verb_es}} SALIR.",
+                  "value": "What do you need help with regarding your Acme Credit Card?\n1. Reissue Credit Card\n2. Account Number\n\nPlease {{cargo.verb}} the option number.\nTo exit {{cargo.voice ? 'press the star key or ' : ''}}{{cargo.verb}} EXIT.",
+                  "value_es": "¿Con qué necesita ayuda respecto a su Tarjeta de Crédito Acme?\n1. Reemitir Tarjeta de Crédito\n2. Número de Cuenta\n\nPor favor {{cargo.verb_es}} el número de opción.\nPara salir {{cargo.voice ? 'presione la tecla de estrella o ' : ''}}{{cargo.verb_es}} SALIR.",
                   "digits": {
                      "min": 1,
                      "max": 1
@@ -7586,7 +7586,7 @@ const flowsMenu = [
       "id": "sc-cancellation",
       "name": "SCCancellation",
       "version": "1.0.0",
-      "description": "Service case sub-flow for Cancellation requests. This flow is ONLY for cancelling the following services: Cricket, Delivery, Verizon, Curacao Credit Shield, or Curacao Club. This is NOT for cancelling a credit card or a Curacao account.",
+      "description": "Service case sub-flow for Cancellation requests. This flow is ONLY for cancelling the following services: Cricket, Delivery, Verizon, Acme Credit Shield, or Acme Club. This is NOT for cancelling a credit card or a Acme account.",
       "parameters": [
          {
             "name": "ticket_reason",
@@ -7631,7 +7631,7 @@ const flowsMenu = [
             "id": "set_confirm_service_name",
             "type": "SET",
             "variable": "sc_service_name",
-            "value": "(function() { var r = typeof ticket_reason !== 'undefined' && ticket_reason ? ticket_reason : ''; var map = [ { re: /cricket/i, en: 'Cricket', es: 'Cricket' }, { re: /delivery|entrega/i, en: 'your delivery', es: 'la entrega' }, { re: /verizon/i, en: 'Verizon', es: 'Verizon' }, { re: /shield|protec/i, en: 'Credit Shield', es: 'Credit Shield' }, { re: /club/i, en: 'Curacao Club', es: 'Curacao Club' } ]; for (var i = 0; i < map.length; i++) { if (map[i].re.test(r)) { return language === 'es' ? map[i].es : map[i].en; } } return language === 'es' ? 'un servicio' : 'a service'; })()"
+            "value": "(function() { var r = typeof ticket_reason !== 'undefined' && ticket_reason ? ticket_reason : ''; var map = [ { re: /cricket/i, en: 'Cricket', es: 'Cricket' }, { re: /delivery|entrega/i, en: 'your delivery', es: 'la entrega' }, { re: /verizon/i, en: 'Verizon', es: 'Verizon' }, { re: /shield|protec/i, en: 'Credit Shield', es: 'Credit Shield' }, { re: /club/i, en: 'Acme Club', es: 'Acme Club' } ]; for (var i = 0; i < map.length; i++) { if (map[i].re.test(r)) { return language === 'es' ? map[i].es : map[i].en; } } return language === 'es' ? 'un servicio' : 'a service'; })()"
          },
          {
             "id": "confirm_intent",
@@ -7702,14 +7702,14 @@ const flowsMenu = [
                   "id": "set_club",
                   "type": "SET",
                   "variable": "sc_ticket_reason",
-                  "value": "'Curacao club Cancelation'"
+                  "value": "'Acme club Cancelation'"
                },
                "default": {
                   "id": "ask_cancel_reason",
                   "type": "SAY-GET",
                   "variable": "sc_cancel_choice",
-                  "value": "What would you like to cancel?\n1. Cricket\n2. Delivery\n3. Verizon\n4. Credit Shield\n5. Curacao Club\n\nPlease {{cargo.verb}} the option number.\nTo exit {{cargo.voice ? 'press the star key or ' : ''}}{{cargo.verb}} EXIT.",
-                  "value_es": "¿Qué desea cancelar?\n1. Cricket\n2. Entrega\n3. Verizon\n4. Credit Shield\n5. Curacao Club\n\nPor favor {{cargo.verb_es}} el número de opción.\nPara salir {{cargo.voice ? 'presione la tecla de estrella o ' : ''}}{{cargo.verb_es}} SALIR.",
+                  "value": "What would you like to cancel?\n1. Cricket\n2. Delivery\n3. Verizon\n4. Credit Shield\n5. Acme Club\n\nPlease {{cargo.verb}} the option number.\nTo exit {{cargo.voice ? 'press the star key or ' : ''}}{{cargo.verb}} EXIT.",
+                  "value_es": "¿Qué desea cancelar?\n1. Cricket\n2. Entrega\n3. Verizon\n4. Credit Shield\n5. Acme Club\n\nPor favor {{cargo.verb_es}} el número de opción.\nPara salir {{cargo.voice ? 'presione la tecla de estrella o ' : ''}}{{cargo.verb_es}} SALIR.",
                   "digits": {
                      "min": 1,
                      "max": 1
@@ -7751,11 +7751,11 @@ const flowsMenu = [
                   "variable": "sc_ticket_reason",
                   "value": "'Credit Shield'"
                },
-               "condition: /^(5|club|curacao\\s*club)/i.test(sc_cancel_choice.trim())": {
+               "condition: /^(5|club|acme\\s*club)/i.test(sc_cancel_choice.trim())": {
                   "id": "set_club_from_menu",
                   "type": "SET",
                   "variable": "sc_ticket_reason",
-                  "value": "'Curacao club Cancelation'"
+                  "value": "'Acme club Cancelation'"
                },
                "condition: matchesChoice(sc_cancel_choice.toLowerCase().trim(), ['live agent','customer service','representative','representante','servicio al cliente','servidor','atención al cliente','atencion al cliente','agent please','human agent','speak with a person','talk to a person','hablar con un agente','hablar con una persona','hablar con alguien','real person','real human','live person'])": {
                   "id": "route_live_agent_cancel",
@@ -7791,7 +7791,7 @@ const flowsMenu = [
             "id": "set_cancel_service_name",
             "type": "SET",
             "variable": "sc_service_name",
-            "value": "({ 'Cancel Cricket': { en: 'Cricket', es: 'Cricket' }, 'Cancel Delivery': { en: 'delivery', es: 'la entrega' }, 'Cancel Verizon': { en: 'Verizon', es: 'Verizon' }, 'Credit Shield': { en: 'Credit Shield', es: 'Credit Shield' }, 'Curacao club Cancelation': { en: 'Curacao Club', es: 'Curacao Club' } }[sc_ticket_reason] || { en: 'this service', es: 'este servicio' })[language === 'es' ? 'es' : 'en']"
+            "value": "({ 'Cancel Cricket': { en: 'Cricket', es: 'Cricket' }, 'Cancel Delivery': { en: 'delivery', es: 'la entrega' }, 'Cancel Verizon': { en: 'Verizon', es: 'Verizon' }, 'Credit Shield': { en: 'Credit Shield', es: 'Credit Shield' }, 'Acme club Cancelation': { en: 'Acme Club', es: 'Acme Club' } }[sc_ticket_reason] || { en: 'this service', es: 'este servicio' })[language === 'es' ? 'es' : 'en']"
          },
          {
             "id": "ask_cancel_details",
@@ -8668,7 +8668,7 @@ const flowsMenu = [
       "id": "create-service-case",
       "name": "CreateServiceCase",
       "version": "1.0.0",
-      "description": "Primary router for creating service case (support ticket) in the CRM. Routes to the appropriate subflow based on ticket type. Ticket types and reasons: (1) Account Issue [REQUIRES AUTH] — Change of address, Missing Payment, Refund. Routes through sc-auth-and-route-account for OTP verification, then to sc-account-issue which delegates to sc-collect-address, sc-collect-missing-payment, or sc-collect-refund. (2) Curacao Credit Card. Routes to sc-credit-card. Do NOT route plain account-number lookups here — if the customer simply asks 'what is my account number' / 'cuál es mi número de cuenta', use the AccountNumber flow instead, which hands back to the general AI. (2b) Reissue Credit Card [REQUIRES AUTH] — Lost, Damaged, Lost-In-Store, Never Received, New Card, Stolen. Use this when the customer needs a new physical card ('I lost my card', 'my card was stolen', 'my card is broken/damaged', 'never received my card', 'I need a new card'). Routes to sc-credit-card, which performs OTP verification (phone or email) and an account lookup before collecting the reissue sub-reason — this ensures the customer's account number is attached to the case and prevents fraudulent card-reissue requests. The AI pre-detects the sub-reason from words like lost/stolen/damaged/broken/never received to skip the sub-reason menu prompt. (3) Fraud — Place Alert, Unauthorized Purchase. Routes to sc-fraud. (4) Credit — Credit Increase, Activate Account. Routes to sc-credit. (5) Cancellation — ONLY for cancelling these services: Cancel Cricket, Cancel Delivery, Cancel Verizon, Curacao Credit Shield, Curacao Club. This is NOT for cancelling a credit card or a Curacao account. When the customer wants the current card cancelled ONLY so a replacement can be sent ('cancel this card and send me a new one', 'cancel my card, I need a replacement'), use 'Reissue Credit Card' with reason 'New Card'. When the customer wants the card or the credit account CLOSED with no replacement ('close my credit account', 'I don't want the card anymore', 'ya no quiero la tarjeta'), or when a bare 'cancel my credit card' gives no indication that they want a new card, do NOT route here — use the CancelCreditCard flow, which hands back to the general AI. Routes to sc-cancellation. (6) Store Call Back — Anaheim, Chino, Chula Vista, Huntington Park, Las Vegas, Los Angeles, Lynwood, Northridge, Panorama City, Phoenix, San Bernardino, Santa Ana, South Gate, Tucson. Routes to sc-store-callback. All subflows submit via sc-submit, which collects customer name and contact info (phone/email) when not already available. The CRM uses phone or email to look up existing contacts — phone is the most reliable identifier. IMPORTANT: This flow should NEVER trigger for prompts like 'payment arrangement', 'returns', 'travel services', 'price match', login/portal issues, billing inquiries ('why was I charged', 'explain my bill'), account balance / available credit / payment due inquiries ('what's my balance', 'how much do I owe', 'cuánto debo', 'available credit' — these go to LocateAccount, NOT a service case), plain account-number lookups ('what is my account number', 'cuál es mi número de cuenta' — these go to the AccountNumber flow, NOT a service case), order/delivery/shipment status questions ('is my order arriving today', 'where is my delivery', 'when will it arrive'), callback follow-ups ('they were going to call me and never did', 'no one has called me back'), or anything else that is not explicitly listed in the ticket types and reasons. CRITICAL ROUTING RULES: 'Missing Payment' means the customer EXPLICITLY says they ALREADY MADE a payment and it is not showing on their account (e.g. 'I paid last week but it's not posted'). It does NOT mean: trouble making a payment, payment declined, payment won't go through, can't complete payment, any billing question, OR any other situation where the customer hasn't explicitly mentioned a payment they made. If the customer talks about an order, delivery, shipment, callback, or just wants to communicate/speak/talk with someone, do NOT pre-detect 'Missing Payment' — those are not missing payment scenarios. If a customer is having difficulty completing a payment, do NOT route here — provide troubleshooting guidance instead. If the customer explicitly contradicts the detected intent (e.g. 'that's not what I need', 'no it's not a missing payment', 'none of these'), STOP the current flow immediately, acknowledge the correction, and ask what they actually need help with. Never continue a flow the customer has rejected. Never use confirmation language ('noted', 'saved', 'your information has been recorded') unless the customer has been authenticated via OTP. If unauthenticated, clearly state that the information cannot be saved without verification. 'Price match' requests should be answered with price match policy information, not routed to a service case. 'Travel services' inquiries should be answered with travel information or transferred to an agent, not routed to missing payment or any service case. Also return None (the request-live-agent flow will handle it) if the customer asks for a live agent, customer service representative, 'customer service', 'servicio al cliente', or any escalation to a person — those are not requests to file a support ticket. Also return None if the customer is just informing about a future payment ('mañana paso a pagarles') without requesting action.",
+      "description": "Primary router for creating service case (support ticket) in the CRM. Routes to the appropriate subflow based on ticket type. Ticket types and reasons: (1) Account Issue [REQUIRES AUTH] — Change of address, Missing Payment, Refund. Routes through sc-auth-and-route-account for OTP verification, then to sc-account-issue which delegates to sc-collect-address, sc-collect-missing-payment, or sc-collect-refund. (2) Acme Credit Card. Routes to sc-credit-card. Do NOT route plain account-number lookups here — if the customer simply asks 'what is my account number' / 'cuál es mi número de cuenta', use the AccountNumber flow instead, which hands back to the general AI. (2b) Reissue Credit Card [REQUIRES AUTH] — Lost, Damaged, Lost-In-Store, Never Received, New Card, Stolen. Use this when the customer needs a new physical card ('I lost my card', 'my card was stolen', 'my card is broken/damaged', 'never received my card', 'I need a new card'). Routes to sc-credit-card, which performs OTP verification (phone or email) and an account lookup before collecting the reissue sub-reason — this ensures the customer's account number is attached to the case and prevents fraudulent card-reissue requests. The AI pre-detects the sub-reason from words like lost/stolen/damaged/broken/never received to skip the sub-reason menu prompt. (3) Fraud — Place Alert, Unauthorized Purchase. Routes to sc-fraud. (4) Credit — Credit Increase, Activate Account. Routes to sc-credit. (5) Cancellation — ONLY for cancelling these services: Cancel Cricket, Cancel Delivery, Cancel Verizon, Acme Credit Shield, Acme Club. This is NOT for cancelling a credit card or a Acme account. When the customer wants the current card cancelled ONLY so a replacement can be sent ('cancel this card and send me a new one', 'cancel my card, I need a replacement'), use 'Reissue Credit Card' with reason 'New Card'. When the customer wants the card or the credit account CLOSED with no replacement ('close my credit account', 'I don't want the card anymore', 'ya no quiero la tarjeta'), or when a bare 'cancel my credit card' gives no indication that they want a new card, do NOT route here — use the CancelCreditCard flow, which hands back to the general AI. Routes to sc-cancellation. (6) Store Call Back — Anaheim, Chino, Chula Vista, Huntington Park, Las Vegas, Los Angeles, Lynwood, Northridge, Panorama City, Phoenix, San Bernardino, Santa Ana, South Gate, Tucson. Routes to sc-store-callback. All subflows submit via sc-submit, which collects customer name and contact info (phone/email) when not already available. The CRM uses phone or email to look up existing contacts — phone is the most reliable identifier. IMPORTANT: This flow should NEVER trigger for prompts like 'payment arrangement', 'returns', 'travel services', 'price match', login/portal issues, billing inquiries ('why was I charged', 'explain my bill'), account balance / available credit / payment due inquiries ('what's my balance', 'how much do I owe', 'cuánto debo', 'available credit' — these go to LocateAccount, NOT a service case), plain account-number lookups ('what is my account number', 'cuál es mi número de cuenta' — these go to the AccountNumber flow, NOT a service case), order/delivery/shipment status questions ('is my order arriving today', 'where is my delivery', 'when will it arrive'), callback follow-ups ('they were going to call me and never did', 'no one has called me back'), or anything else that is not explicitly listed in the ticket types and reasons. CRITICAL ROUTING RULES: 'Missing Payment' means the customer EXPLICITLY says they ALREADY MADE a payment and it is not showing on their account (e.g. 'I paid last week but it's not posted'). It does NOT mean: trouble making a payment, payment declined, payment won't go through, can't complete payment, any billing question, OR any other situation where the customer hasn't explicitly mentioned a payment they made. If the customer talks about an order, delivery, shipment, callback, or just wants to communicate/speak/talk with someone, do NOT pre-detect 'Missing Payment' — those are not missing payment scenarios. If a customer is having difficulty completing a payment, do NOT route here — provide troubleshooting guidance instead. If the customer explicitly contradicts the detected intent (e.g. 'that's not what I need', 'no it's not a missing payment', 'none of these'), STOP the current flow immediately, acknowledge the correction, and ask what they actually need help with. Never continue a flow the customer has rejected. Never use confirmation language ('noted', 'saved', 'your information has been recorded') unless the customer has been authenticated via OTP. If unauthenticated, clearly state that the information cannot be saved without verification. 'Price match' requests should be answered with price match policy information, not routed to a service case. 'Travel services' inquiries should be answered with travel information or transferred to an agent, not routed to missing payment or any service case. Also return None (the request-live-agent flow will handle it) if the customer asks for a live agent, customer service representative, 'customer service', 'servicio al cliente', or any escalation to a person — those are not requests to file a support ticket. Also return None if the customer is just informing about a future payment ('mañana paso a pagarles') without requesting action.",
       "prompt": "Sevice Case",
       "prompt_es": "Caso de servicio",
       "primary": true,
@@ -8676,12 +8676,12 @@ const flowsMenu = [
          {
             "name": "ticket_type",
             "type": "string",
-            "description": "Pre-detected ticket type — MUST be one of these exact values based on user intent: 'Fraud' (when user mentions fraud, unauthorized purchase, suspicious activity, or fraud alert), 'Account Issue' (ONLY for change of address, missing payment, or refund — never for fraud. CRITICAL: 'Missing Payment' means the customer explicitly states they ALREADY MADE a payment that is not reflected on their account (e.g. 'I paid last week but it is not posted'). It does NOT apply to: trouble completing a payment, payment declined, payment errors, billing questions, charges the customer doesn't understand, requests to RECOVER, RESET, UPDATE, or CHANGE an account PIN, password, or login credential, or any request that merely contains the word 'payment' or 'account' without explicitly stating that a payment was made and is missing. The word 'PIN' or 'pin' in the customer query is a STRONG SIGNAL that this is NOT a Missing Payment request — do not pre-detect Account Issue in that case), 'Curacao Credit Card' (ONLY for Curacao store account number lookup — NOT social security number, SSN, or government IDs), 'Reissue Credit Card' (customer needs a new physical Curacao credit card — lost, damaged/broken, stolen, never received, lost in store, or simply wants a new card), 'Credit' (credit increase, activate account), 'Cancellation' (ONLY for cancelling Cricket, Delivery, Verizon, Curacao Credit Shield, or Curacao Club — NOT for cancelling a credit card or Curacao account; use 'Reissue Credit Card' with reason 'New Card' only when the customer wants a replacement card, and do NOT pre-detect any ticket type when the customer wants the card or credit account closed with no replacement or the cancellation request is bare and ambiguous — those belong to the CancelCreditCard flow), 'Store Call Back' (request callback from store). If the customer's intent does not clearly match one of these types, do NOT pre-detect — leave empty and let the menu be shown. When in doubt, show the menu."
+            "description": "Pre-detected ticket type — MUST be one of these exact values based on user intent: 'Fraud' (when user mentions fraud, unauthorized purchase, suspicious activity, or fraud alert), 'Account Issue' (ONLY for change of address, missing payment, or refund — never for fraud. CRITICAL: 'Missing Payment' means the customer explicitly states they ALREADY MADE a payment that is not reflected on their account (e.g. 'I paid last week but it is not posted'). It does NOT apply to: trouble completing a payment, payment declined, payment errors, billing questions, charges the customer doesn't understand, requests to RECOVER, RESET, UPDATE, or CHANGE an account PIN, password, or login credential, or any request that merely contains the word 'payment' or 'account' without explicitly stating that a payment was made and is missing. The word 'PIN' or 'pin' in the customer query is a STRONG SIGNAL that this is NOT a Missing Payment request — do not pre-detect Account Issue in that case), 'Acme Credit Card' (ONLY for Acme store account number lookup — NOT social security number, SSN, or government IDs), 'Reissue Credit Card' (customer needs a new physical Acme credit card — lost, damaged/broken, stolen, never received, lost in store, or simply wants a new card), 'Credit' (credit increase, activate account), 'Cancellation' (ONLY for cancelling Cricket, Delivery, Verizon, Acme Credit Shield, or Acme Club — NOT for cancelling a credit card or Acme account; use 'Reissue Credit Card' with reason 'New Card' only when the customer wants a replacement card, and do NOT pre-detect any ticket type when the customer wants the card or credit account closed with no replacement or the cancellation request is bare and ambiguous — those belong to the CancelCreditCard flow), 'Store Call Back' (request callback from store). If the customer's intent does not clearly match one of these types, do NOT pre-detect — leave empty and let the menu be shown. When in doubt, show the menu."
          },
          {
             "name": "ticket_reason",
             "type": "string",
-            "description": "Pre-detected ticket reason. For Account Issue: 'Change of address', 'Missing Payment', or 'Refund'. CRITICAL: Only pre-detect 'Missing Payment' when the customer explicitly says they ALREADY MADE a payment and it is not showing on their account (e.g. 'I paid last week but it's not showing', 'my payment from Tuesday hasn't posted'). The customer MUST reference a payment they have already submitted — past tense, specific, and unambiguous. NEVER pre-detect 'Missing Payment' for: trouble making a payment, payment won't go through, billing questions, charges they don't understand, requests to RECOVER, RESET, UPDATE, or CHANGE an account PIN, password, or login credential, or any other scenario. If the customer query contains the word 'PIN' or 'pin', it is NOT a Missing Payment request — leave ticket_reason empty. When in doubt, leave empty and let the menu disambiguate. For Curacao Credit Card: 'Account Number' (Curacao store account number ONLY — never for SSN, social security number, tax ID, or government ID). For Reissue Credit Card: 'Lost', 'Damaged', 'Lost-In-Store', 'Never Received', or 'Stolen' — pre-detect ONLY when the customer explicitly states one of these causes (e.g. 'I lost my card', 'my card is broken', 'it was stolen', 'never received my card', 'lost it in your store'). NEVER pre-detect 'New Card' — it is a menu-only catch-all for customers who just say 'I need a new card' / 'I want a replacement' / 'send me a new one' without naming a cause; in those cases leave ticket_reason empty so the sub-reason menu is shown. For Fraud: 'Place Alert' or 'Unauthorized Purchase'. For Credit: 'Credit Increase' or 'Activate Account'. For Cancellation: 'Cancel Cricket', 'Cancel Delivery', 'Cancel Verizon', 'Credit Shield', or 'Curacao club Cancelation' — ONLY pre-detect a reason if the user explicitly names one of these services; if the request is vague (e.g. 'cancel a service', 'cancel something'), leave ticket_reason empty so the user is shown the menu. For Store Call Back: store name (e.g. 'Anaheim', 'Los Angeles', 'Phoenix'). GENERAL RULE: If the customer's intent is ambiguous or does not clearly match a reason, leave ticket_reason empty to let the user choose from the menu."
+            "description": "Pre-detected ticket reason. For Account Issue: 'Change of address', 'Missing Payment', or 'Refund'. CRITICAL: Only pre-detect 'Missing Payment' when the customer explicitly says they ALREADY MADE a payment and it is not showing on their account (e.g. 'I paid last week but it's not showing', 'my payment from Tuesday hasn't posted'). The customer MUST reference a payment they have already submitted — past tense, specific, and unambiguous. NEVER pre-detect 'Missing Payment' for: trouble making a payment, payment won't go through, billing questions, charges they don't understand, requests to RECOVER, RESET, UPDATE, or CHANGE an account PIN, password, or login credential, or any other scenario. If the customer query contains the word 'PIN' or 'pin', it is NOT a Missing Payment request — leave ticket_reason empty. When in doubt, leave empty and let the menu disambiguate. For Acme Credit Card: 'Account Number' (Acme store account number ONLY — never for SSN, social security number, tax ID, or government ID). For Reissue Credit Card: 'Lost', 'Damaged', 'Lost-In-Store', 'Never Received', or 'Stolen' — pre-detect ONLY when the customer explicitly states one of these causes (e.g. 'I lost my card', 'my card is broken', 'it was stolen', 'never received my card', 'lost it in your store'). NEVER pre-detect 'New Card' — it is a menu-only catch-all for customers who just say 'I need a new card' / 'I want a replacement' / 'send me a new one' without naming a cause; in those cases leave ticket_reason empty so the sub-reason menu is shown. For Fraud: 'Place Alert' or 'Unauthorized Purchase'. For Credit: 'Credit Increase' or 'Activate Account'. For Cancellation: 'Cancel Cricket', 'Cancel Delivery', 'Cancel Verizon', 'Credit Shield', or 'Acme club Cancelation' — ONLY pre-detect a reason if the user explicitly names one of these services; if the request is vague (e.g. 'cancel a service', 'cancel something'), leave ticket_reason empty so the user is shown the menu. For Store Call Back: store name (e.g. 'Anaheim', 'Los Angeles', 'Phoenix'). GENERAL RULE: If the customer's intent is ambiguous or does not clearly match a reason, leave ticket_reason empty to let the user choose from the menu."
          },
          {
             "name": "ticket_detail",
@@ -8779,8 +8779,8 @@ const flowsMenu = [
             "id": "ask_ticket_type",
             "type": "SAY-GET",
             "variable": "sc_type_choice",
-            "value": "I can help you create a service case. What type of issue do you need help with?\n1. Account Issue (change of address, missing payment, refund)\n2. Credit Card (reissue card, account number)\n3. Fraud (place alert, unauthorized purchase)\n4. Credit (credit increase, activate account)\n5. Cancellation (cricket, delivery, verizon, credit shield, curacao club)\n6. Store Call Back\n{{cargo.agentPhoneNumber ? '0. Speak with customer service\\n' : ''}}\n{{cargo.voice ? 'Press the corresponding number on your keypad, or say ' : 'Type '}}the option number.\nTo exit {{cargo.voice ? 'press the star key or ' : ''}}{{cargo.verb}} EXIT.",
-            "value_es": "Puedo ayudarle a crear un caso de servicio. ¿Con qué tipo de problema necesita ayuda?\n1. Problema de Cuenta (cambio de dirección, pago faltante, reembolso)\n2. Tarjeta de Crédito (reemitir tarjeta, número de cuenta)\n3. Fraude (colocar alerta, compra no autorizada)\n4. Crédito (aumento de crédito, activar cuenta)\n5. Cancelación (cricket, entrega, verizon, credit shield, curacao club)\n6. Devolución de Llamada de Tienda\n{{cargo.agentPhoneNumber ? '0. Hablar con servicio al cliente\\n' : ''}}\n{{cargo.voice ? 'Presione el número correspondiente en su teclado, o diga ' : 'Escriba '}}el número de opción.\nPara salir {{cargo.voice ? 'presione la tecla de estrella o ' : ''}}{{cargo.verb_es}} SALIR.",
+            "value": "I can help you create a service case. What type of issue do you need help with?\n1. Account Issue (change of address, missing payment, refund)\n2. Credit Card (reissue card, account number)\n3. Fraud (place alert, unauthorized purchase)\n4. Credit (credit increase, activate account)\n5. Cancellation (cricket, delivery, verizon, credit shield, acme club)\n6. Store Call Back\n{{cargo.agentPhoneNumber ? '0. Speak with customer service\\n' : ''}}\n{{cargo.voice ? 'Press the corresponding number on your keypad, or say ' : 'Type '}}the option number.\nTo exit {{cargo.voice ? 'press the star key or ' : ''}}{{cargo.verb}} EXIT.",
+            "value_es": "Puedo ayudarle a crear un caso de servicio. ¿Con qué tipo de problema necesita ayuda?\n1. Problema de Cuenta (cambio de dirección, pago faltante, reembolso)\n2. Tarjeta de Crédito (reemitir tarjeta, número de cuenta)\n3. Fraude (colocar alerta, compra no autorizada)\n4. Crédito (aumento de crédito, activar cuenta)\n5. Cancelación (cricket, entrega, verizon, credit shield, acme club)\n6. Devolución de Llamada de Tienda\n{{cargo.agentPhoneNumber ? '0. Hablar con servicio al cliente\\n' : ''}}\n{{cargo.voice ? 'Presione el número correspondiente en su teclado, o diga ' : 'Escriba '}}el número de opción.\nPara salir {{cargo.voice ? 'presione la tecla de estrella o ' : ''}}{{cargo.verb_es}} SALIR.",
             "digits": {
                "min": 1,
                "max": 1
@@ -8913,7 +8913,7 @@ const flowsMenu = [
       "id": "myaccount-help",
       "name": "MyAccountHelp",
       "version": "1.0.0",
-      "description": "Helps customers who are having trouble logging in to their MyAccount portal (myaccount.icuracao.com). This flow handles forgotten usernames, forgotten passwords, and general login issues. It authenticates the customer via OTP first, then sends them a direct link to recover their username or reset their password via SMS. This is NOT for account balance inquiries, payment issues, or service cases — only for MyAccount portal login problems.",
+      "description": "Helps customers who are having trouble logging in to their MyAccount portal (myaccount.example.com). This flow handles forgotten usernames, forgotten passwords, and general login issues. It authenticates the customer via OTP first, then sends them a direct link to recover their username or reset their password via SMS. This is NOT for account balance inquiries, payment issues, or service cases — only for MyAccount portal login problems.",
       "prompt": "MyAccount help",
       "prompt_es": "Ayuda de MiCuenta",
       "primary": true,
@@ -9076,14 +9076,14 @@ const flowsMenu = [
                      "accountSid": "...",
                      "from": "{{cargo.twilioNumber}}",
                      "to": "{{cargo.callerId}}",
-                     "message": "iCuracao MyAccount - Username Recovery\n\nClick the link below to recover your username:\nhttps://myaccount.icuracao.com/forgot-username\n\nIf you did not request this, please ignore this message.",
+                     "message": "iAcme MyAccount - Username Recovery\n\nClick the link below to recover your username:\nhttps://myaccount.example.com/forgot-username\n\nIf you did not request this, please ignore this message.",
                      "messageSid": ""
                   },
                   "onFail": {
                      "id": "sms_username_failed",
                      "type": "SAY",
-                     "value": "I wasn't able to send the text, but you can recover your username directly at: https://myaccount.icuracao.com/forgot-username\n\nIs there anything else I can help you with?",
-                     "value_es": "No pude enviar el mensaje de texto, pero puede recuperar su usuario directamente en: https://myaccount.icuracao.com/forgot-username\n\n¿Hay algo más en lo que pueda ayudarle?"
+                     "value": "I wasn't able to send the text, but you can recover your username directly at: https://myaccount.example.com/forgot-username\n\nIs there anything else I can help you with?",
+                     "value_es": "No pude enviar el mensaje de texto, pero puede recuperar su usuario directamente en: https://myaccount.example.com/forgot-username\n\n¿Hay algo más en lo que pueda ayudarle?"
                   }
                },
                "condition: ma_issue === 'password' && cargo.callerId": {
@@ -9095,27 +9095,27 @@ const flowsMenu = [
                      "accountSid": "...",
                      "from": "{{cargo.twilioNumber}}",
                      "to": "{{cargo.callerId}}",
-                     "message": "iCuracao MyAccount - Password Reset\n\nClick the link below to reset your password:\nhttps://myaccount.icuracao.com/forgot-password\n\nIf you did not request this, please ignore this message.",
+                     "message": "iAcme MyAccount - Password Reset\n\nClick the link below to reset your password:\nhttps://myaccount.example.com/forgot-password\n\nIf you did not request this, please ignore this message.",
                      "messageSid": ""
                   },
                   "onFail": {
                      "id": "sms_password_failed",
                      "type": "SAY",
-                     "value": "I wasn't able to send the text, but you can reset your password directly at: https://myaccount.icuracao.com/forgot-password\n\nIs there anything else I can help you with?",
-                     "value_es": "No pude enviar el mensaje de texto, pero puede restablecer su contraseña directamente en: https://myaccount.icuracao.com/forgot-password\n\n¿Hay algo más en lo que pueda ayudarle?"
+                     "value": "I wasn't able to send the text, but you can reset your password directly at: https://myaccount.example.com/forgot-password\n\nIs there anything else I can help you with?",
+                     "value_es": "No pude enviar el mensaje de texto, pero puede restablecer su contraseña directamente en: https://myaccount.example.com/forgot-password\n\n¿Hay algo más en lo que pueda ayudarle?"
                   }
                },
                "condition: ma_issue === 'username'": {
                   "id": "say_username_link_no_sms",
                   "type": "SAY",
-                  "value": "You can recover your username at: https://myaccount.icuracao.com/forgot-username\n\nIs there anything else I can help you with?",
-                  "value_es": "Puede recuperar su usuario en: https://myaccount.icuracao.com/forgot-username\n\n¿Hay algo más en lo que pueda ayudarle?"
+                  "value": "You can recover your username at: https://myaccount.example.com/forgot-username\n\nIs there anything else I can help you with?",
+                  "value_es": "Puede recuperar su usuario en: https://myaccount.example.com/forgot-username\n\n¿Hay algo más en lo que pueda ayudarle?"
                },
                "default": {
                   "id": "say_password_link_no_sms",
                   "type": "SAY",
-                  "value": "You can reset your password at: https://myaccount.icuracao.com/forgot-password\n\nIs there anything else I can help you with?",
-                  "value_es": "Puede restablecer su contraseña en: https://myaccount.icuracao.com/forgot-password\n\n¿Hay algo más en lo que pueda ayudarle?"
+                  "value": "You can reset your password at: https://myaccount.example.com/forgot-password\n\nIs there anything else I can help you with?",
+                  "value_es": "Puede restablecer su contraseña en: https://myaccount.example.com/forgot-password\n\n¿Hay algo más en lo que pueda ayudarle?"
                }
             }
          },
@@ -11135,7 +11135,7 @@ const flowsMenu = [
                "accountSid": "...",
                "from": "{{cargo.twilioNumber}}",
                "to": "{{cargo.callerId}}",
-               "message": "Curacao Payment Receipt\nAccount ending: {{cargo.lastPaymentReceipt.account}}\nAmount: ${{cargo.lastPaymentReceipt.amount}}\nConfirmation: {{cargo.lastPaymentReceipt.confirmation || 'N/A'}}\nDate: {{cargo.lastPaymentReceipt.date}}\nThank you for your payment!"
+               "message": "Acme Payment Receipt\nAccount ending: {{cargo.lastPaymentReceipt.account}}\nAmount: ${{cargo.lastPaymentReceipt.amount}}\nConfirmation: {{cargo.lastPaymentReceipt.confirmation || 'N/A'}}\nDate: {{cargo.lastPaymentReceipt.date}}\nThank you for your payment!"
             }
          },
          {
@@ -11362,7 +11362,7 @@ const flowsMenu = [
       "id": "money-transfer",
       "name": "MoneyTransfer",
       "version": "1.0.0",
-      "description": "Triggered whenever a customer mentions Curacao Financial money transfers / remittances OR mentions sending, receiving, picking up, tracking, or having ANY problem with a transfer involving Mexico, Guatemala, El Salvador, Honduras, or Nicaragua. This INCLUDES problems where a transfer (envío, remesa, giro) hasn't arrived, the recipient cannot withdraw or pick up the money, the transfer is delayed, missing, lost, stuck, or not showing up at the destination — regardless of whether the customer phrases it as a 'missing payment', 'pago faltante', 'envío faltante', 'no llegó el dinero', or 'no pueden retirar el dinero'. Money-transfer takes PRIORITY over CreateServiceCase / Missing Payment whenever any of these five countries (Mexico, Guatemala, El Salvador, Honduras, Nicaragua) is mentioned in connection with sending money, a transfer, an envío, a remesa, or a giro. These requests require human-style guidance that the scripted flows cannot perform, so this flow intentionally has no steps other than a RETURN of an empty string to hand the conversation back to the general AI. Do NOT trigger this flow for: making a payment on a Curacao credit account (use StartPayment), account balance lookup on a Curacao credit account (use LocateAccount), or payment arrangements on a Curacao credit account (use PaymentArrangement).",
+      "description": "Triggered whenever a customer mentions Acme Financial money transfers / remittances OR mentions sending, receiving, picking up, tracking, or having ANY problem with a transfer involving Mexico, Guatemala, El Salvador, Honduras, or Nicaragua. This INCLUDES problems where a transfer (envío, remesa, giro) hasn't arrived, the recipient cannot withdraw or pick up the money, the transfer is delayed, missing, lost, stuck, or not showing up at the destination — regardless of whether the customer phrases it as a 'missing payment', 'pago faltante', 'envío faltante', 'no llegó el dinero', or 'no pueden retirar el dinero'. Money-transfer takes PRIORITY over CreateServiceCase / Missing Payment whenever any of these five countries (Mexico, Guatemala, El Salvador, Honduras, Nicaragua) is mentioned in connection with sending money, a transfer, an envío, a remesa, or a giro. These requests require human-style guidance that the scripted flows cannot perform, so this flow intentionally has no steps other than a RETURN of an empty string to hand the conversation back to the general AI. Do NOT trigger this flow for: making a payment on a Acme credit account (use StartPayment), account balance lookup on a Acme credit account (use LocateAccount), or payment arrangements on a Acme credit account (use PaymentArrangement).",
       "prompt": "Money transfer",
       "prompt_es": "Transferencia de dinero",
       "primary": true,
@@ -11380,7 +11380,7 @@ const flowsMenu = [
       "id": "account-number",
       "name": "AccountNumber",
       "version": "1.0.0",
-      "description": "Triggered when a customer asks for their Curacao store account number — e.g. 'what is my account number', 'cuál es mi número de cuenta', 'I don't know my account number', 'I need my account number', 'no sé mi número de cuenta'. This refers to the Curacao store/credit account number — NOT a Social Security number, tax ID, credit card number, or any government ID. This flow intentionally has no steps other than a RETURN of an empty string to hand the conversation back to the general AI, which knows how to look up or guide the customer to their account number. Do NOT trigger this flow for: making a payment (use StartPayment), account balance / available credit / payment-due inquiries (use LocateAccount), or reissuing a physical credit card (use CreateServiceCase / Reissue Credit Card). This flow takes priority over CreateServiceCase for plain account-number requests so they are not filed as a credit-card service case.",
+      "description": "Triggered when a customer asks for their Acme store account number — e.g. 'what is my account number', 'cuál es mi número de cuenta', 'I don't know my account number', 'I need my account number', 'no sé mi número de cuenta'. This refers to the Acme store/credit account number — NOT a Social Security number, tax ID, credit card number, or any government ID. This flow intentionally has no steps other than a RETURN of an empty string to hand the conversation back to the general AI, which knows how to look up or guide the customer to their account number. Do NOT trigger this flow for: making a payment (use StartPayment), account balance / available credit / payment-due inquiries (use LocateAccount), or reissuing a physical credit card (use CreateServiceCase / Reissue Credit Card). This flow takes priority over CreateServiceCase for plain account-number requests so they are not filed as a credit-card service case.",
       "prompt": "Account number",
       "prompt_es": "Número de cuenta",
       "primary": true,
@@ -11416,7 +11416,7 @@ const flowsMenu = [
       "id": "cancel-credit-card",
       "name": "CancelCreditCard",
       "version": "1.0.0",
-      "description": "Triggered when a customer wants to CLOSE, cancel, terminate, or deactivate their Curacao credit card or Curacao credit account and does NOT want a replacement card — e.g. 'I want to close my credit account', 'cierre mi cuenta de crédito', 'cancel my credit line', 'I don't want the card anymore', 'ya no quiero la tarjeta', 'dar de baja mi tarjeta', 'deactivate my card permanently', 'stop my Curacao credit'. ALSO use this flow for a bare, ambiguous cancellation request such as 'I want to cancel my credit card' / 'quiero cancelar mi tarjeta de crédito' / 'cancel my card' where the customer gives no indication that they want a new card: the general AI can ask what they mean, whereas filing a card-reissue case for a customer who wanted to close their account is a wrong and hard-to-undo outcome. Closing a credit line requires balance review, retention handling, and account-closure judgment that the scripted flows cannot perform, so this flow intentionally has no steps other than a RETURN of an empty string to hand the conversation back to the general AI. Do NOT trigger this flow when the customer wants the current card cancelled ONLY so a new one can be issued ('cancel this card and send me a new one', 'cancel my card, I need a replacement'), or when the card is lost, stolen, damaged, lost in store, or never received — those are CreateServiceCase / Reissue Credit Card. Do NOT trigger this flow for: cancelling Cricket, Delivery, Verizon, Curacao Credit Shield, or Curacao Club (use CreateServiceCase / Cancellation); cancelling a scheduled delivery or an order (use CreateServiceCase / Cancellation / Cancel Delivery); reporting fraud or unauthorized charges (use CreateServiceCase / Fraud); making a payment (use StartPayment); or balance, available credit, and payment-due inquiries (use LocateAccount).",
+      "description": "Triggered when a customer wants to CLOSE, cancel, terminate, or deactivate their Acme credit card or Acme credit account and does NOT want a replacement card — e.g. 'I want to close my credit account', 'cierre mi cuenta de crédito', 'cancel my credit line', 'I don't want the card anymore', 'ya no quiero la tarjeta', 'dar de baja mi tarjeta', 'deactivate my card permanently', 'stop my Acme credit'. ALSO use this flow for a bare, ambiguous cancellation request such as 'I want to cancel my credit card' / 'quiero cancelar mi tarjeta de crédito' / 'cancel my card' where the customer gives no indication that they want a new card: the general AI can ask what they mean, whereas filing a card-reissue case for a customer who wanted to close their account is a wrong and hard-to-undo outcome. Closing a credit line requires balance review, retention handling, and account-closure judgment that the scripted flows cannot perform, so this flow intentionally has no steps other than a RETURN of an empty string to hand the conversation back to the general AI. Do NOT trigger this flow when the customer wants the current card cancelled ONLY so a new one can be issued ('cancel this card and send me a new one', 'cancel my card, I need a replacement'), or when the card is lost, stolen, damaged, lost in store, or never received — those are CreateServiceCase / Reissue Credit Card. Do NOT trigger this flow for: cancelling Cricket, Delivery, Verizon, Acme Credit Shield, or Acme Club (use CreateServiceCase / Cancellation); cancelling a scheduled delivery or an order (use CreateServiceCase / Cancellation / Cancel Delivery); reporting fraud or unauthorized charges (use CreateServiceCase / Fraud); making a payment (use StartPayment); or balance, available credit, and payment-due inquiries (use LocateAccount).",
       "prompt": "Cancel credit card",
       "prompt_es": "Cancelar tarjeta de crédito",
       "primary": true,
@@ -11432,7 +11432,7 @@ const flowsMenu = [
       "id": "validate-email-has-account",
       "name": "ValidateEmailHasAccount",
       "version": "1.0.0",
-      "description": "Contact validator supplied to authenticate-user as its email_validator. Confirms a spoken/typed email resolves to a Curacao account BEFORE an OTP is emailed to it, so a mis-captured address is never mailed — that is what generates the SES bounces. Sets contact_valid, which authenticate-user gates the send on. multiple_records counts as VALID: duplicates prove the address is real and deliverable, and the caller (validate-otp-result-and-perform-account-lookup) already routes to disambiguate-account-lookup to ask for more identification — rejecting here would break a path that works. Not a user-facing flow: it is never selected by intent detection, only called by name. MUST NOT use RETURN — that terminates every flow on the stack, not just this one; ending by completion is what returns control to the caller.",
+      "description": "Contact validator supplied to authenticate-user as its email_validator. Confirms a spoken/typed email resolves to a Acme account BEFORE an OTP is emailed to it, so a mis-captured address is never mailed — that is what generates the SES bounces. Sets contact_valid, which authenticate-user gates the send on. multiple_records counts as VALID: duplicates prove the address is real and deliverable, and the caller (validate-otp-result-and-perform-account-lookup) already routes to disambiguate-account-lookup to ask for more identification — rejecting here would break a path that works. Not a user-facing flow: it is never selected by intent detection, only called by name. MUST NOT use RETURN — that terminates every flow on the stack, not just this one; ending by completion is what returns control to the caller.",
       "parameters": [
          {
             "name": "email",
@@ -11479,7 +11479,7 @@ const globalVariables = {
    "global_acct_max_digits": 8,
    "global_store_locations": [
       {
-         "name": "Curacao Anaheim",
+         "name": "Acme Anaheim",
          "city": "Anaheim",
          "address": "1520 North Lemon Street",
          "zip": "92801",
@@ -11489,7 +11489,7 @@ const globalVariables = {
          "phone": "+1 714-738-4900"
       },
       {
-         "name": "Curacao Chino",
+         "name": "Acme Chino",
          "city": "Chino",
          "address": "5459 Philadelphia Street",
          "zip": "91710",
@@ -11499,7 +11499,7 @@ const globalVariables = {
          "phone": "+1 909-628-1919"
       },
       {
-         "name": "Curacao Chula Vista Center",
+         "name": "Acme Chula Vista Center",
          "city": "Chula Vista",
          "address": "555 Broadway suite 900",
          "zip": "91910",
@@ -11509,7 +11509,7 @@ const globalVariables = {
          "phone": "(877) 287-2226"
       },
       {
-         "name": "Curacao Huntington Park",
+         "name": "Acme Huntington Park",
          "city": "Huntington Park",
          "address": "5980 Pacific Boulevard",
          "zip": "90255",
@@ -11519,7 +11519,7 @@ const globalVariables = {
          "phone": "+1 323-826-3000"
       },
       {
-         "name": "Curacao Las Vegas",
+         "name": "Acme Las Vegas",
          "city": "Las Vegas",
          "address": "4200 Meadows Lane",
          "zip": "89107",
@@ -11529,7 +11529,7 @@ const globalVariables = {
          "phone": "+1 702-822-6891"
       },
       {
-         "name": "Curacao Los Angeles",
+         "name": "Acme Los Angeles",
          "city": "Los Angeles",
          "address": "1605 W Olympic Boulevard",
          "zip": "90015",
@@ -11539,7 +11539,7 @@ const globalVariables = {
          "phone": "+1 213-639-2100"
       },
       {
-         "name": "Curacao Lynwood",
+         "name": "Acme Lynwood",
          "city": "Lynwood",
          "address": "3160 East Imperial Highway",
          "zip": "90262",
@@ -11549,7 +11549,7 @@ const globalVariables = {
          "phone": "+1 310-632-7711"
       },
       {
-         "name": "Curacao Northridge",
+         "name": "Acme Northridge",
          "city": "Northridge",
          "address": "9301 Tampa Avenue suite 545",
          "zip": "91324",
@@ -11559,7 +11559,7 @@ const globalVariables = {
          "phone": "+1 818-672-7023"
       },
       {
-         "name": "Curacao Phoenix",
+         "name": "Acme Phoenix",
          "city": "Phoenix",
          "address": "7815 West Thomas Road",
          "zip": "85033",
@@ -11569,7 +11569,7 @@ const globalVariables = {
          "phone": "+1 623-848-0040"
       },
       {
-         "name": "Curacao San Bernardino",
+         "name": "Acme San Bernardino",
          "city": "San Bernardino",
          "address": "885 Harriman Place",
          "zip": "92408",
@@ -11579,7 +11579,7 @@ const globalVariables = {
          "phone": "+1 909-383-5099"
       },
       {
-         "name": "Curacao Santa Ana",
+         "name": "Acme Santa Ana",
          "city": "Santa Ana",
          "address": "16111 Harbor Boulevard",
          "zip": "92708",
@@ -11589,7 +11589,7 @@ const globalVariables = {
          "phone": "+1 714-775-9700"
       },
       {
-         "name": "Curacao South Gate",
+         "name": "Acme South Gate",
          "city": "South Gate",
          "address": "8618 Garfield Avenue",
          "zip": "90280",
@@ -11599,7 +11599,7 @@ const globalVariables = {
          "phone": "+1 562-927-3027"
       },
       {
-         "name": "Curacao Tucson Mall",
+         "name": "Acme Tucson Mall",
          "city": "Tucson",
          "address": "4510 North Oracle Road",
          "zip": "85705",
@@ -11686,7 +11686,7 @@ async function main() {
    session.cargo.verb_es = "diga"; // "ingrese";
 
    // Set contact info based on channel (voice vs text)
-   session.cargo.contact_info = "Web: https://icuracao.com/pages/contact - Phone: (877)287-2226 - Phone Payment: (877)495-6774 - Repair & installations: (800)737-8424" + (session.cargo.agentPhoneNumber ? " - or ask for \"Live Agent\" to escalate to live support." : ".");
+   session.cargo.contact_info = "Web: https://example.com/pages/contact - Phone: (877)287-2226 - Phone Payment: (877)495-6774 - Repair & installations: (800)737-8424" + (session.cargo.agentPhoneNumber ? " - or ask for \"Live Agent\" to escalate to live support." : ".");
 
    console.log(`Simulated caller ID: ${session.cargo.callerId}`);
 

@@ -12,7 +12,7 @@ const ZIP='9 2 0 2 0.';
 const stores={id:'Stores',name:'Stores',description:'Store stock for a product',primary:true,version:'1.0.0',variables:{response:{type:'object',value:{}},answer:{type:'string',value:''}},steps:[
  {id:'zip',type:'SAY-GET',variable:'answer',value:'What city and state, or ZIP code, are you near?',as_spoken:true},
  {id:'zip_read',type:'DISPATCH',onResponse:'continue',responseContext:'The ZIP code or city the caller is near.',responseParameters:[{name:'zip',type:'string',description:'ZIP code'}],responseVariable:'response'},
- {id:'shown',type:'SAY-GET',variable:'answer',value:'Available for pickup at Curacao Chino. Ask about another product, or say DONE.',as_spoken:true},
+ {id:'shown',type:'SAY-GET',variable:'answer',value:'Available for pickup at Acme Chino. Ask about another product, or say DONE.',as_spoken:true},
  {id:'shown_read',type:'DISPATCH',onResponse:'continue',responseContext:'Store results were shown.',responseParameters:[{name:'asked',type:'string',enum:['price','stock'],description:'Fact'}],responseVariable:'response'},
  {id:'end',type:'SAY',value:'[stores end]'}]};
 const account={id:'Account',name:'Account',description:'Account information',primary:true,version:'1.0.0',parameters:[{name:'cell_number',type:'string',description:'Phone number in the message.'},{name:'asked',type:'string',enum:['balance','other'],description:'Fact asked'}],steps:[{id:'a',type:'SAY',value:'[account]'}]};
@@ -34,13 +34,13 @@ let checks=0;async function test(name,fn){await fn();checks++;console.log('PASS 
 await test('CA957394: a ZIP code said in a flow never reaches the account request\'s arguments',async()=>{
  const t=setup(input=>/account/i.test(input)?'new_request':'answers');
  await t.say('stores','Stores');
- assert.match(await t.say(ZIP),/Curacao Chino/);
+ assert.match(await t.say(ZIP),/Acme Chino/);
  t.calls.length=0;
  assert.match(await t.say('Need help with my account.'),/\[account\]/);
  const stage1=t.calls.find(c=>c.request?.stage===1),stage2=t.calls.find(c=>c.request?.stage===2);
  assert.ok(stage1&&stage2,'both stages ran');
  assert.deepEqual(stage2.request.conversation.map(c=>c.role),['assistant'],'stage 2: the assistant\'s last message only');
- assert.match(stage2.request.conversation[0].content,/Curacao Chino/,'stage 2: the flow\'s last message');
+ assert.match(stage2.request.conversation[0].content,/Acme Chino/,'stage 2: the flow\'s last message');
  assert.ok(!seen(stage2).includes(ZIP)&&!seen(stage2).includes('9 2 0 2 0'),'stage 2: the ZIP code is in no part of the request');
  assert.equal(stage2.request.input,'Need help with my account.','stage 2: the latest message');
  assert.deepEqual(stage1.request.conversation.map(c=>c.role),['user','assistant'],'stage 1 unchanged: the flow\'s last exchange (owner 2026-11-15)');

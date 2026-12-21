@@ -6,7 +6,7 @@ eq(emailWithoutEnding('Cecilia 41, at Yahoo.'), 'cecilia41@yahoo', 'prod 11-18 C
 eq(emailWithoutEnding('maria at hotmail'), 'maria@hotmail', 'hotmail');
 eq(emailWithoutEnding('maria arroba hot mail'), 'maria@hotmail', 'hot mail, arroba');
 eq(emailWithoutEnding('juan at gmail'), '', 'gmail is completed by readEmail, never held');
-eq(emailWithoutEnding('pedro at curacao'), '', 'an unknown domain is never guessed');
+eq(emailWithoutEnding('pedro at acme'), '', 'an unknown domain is never guessed');
 eq(emailWithoutEnding('cecilia41 at yahoo dot com'), '', 'a whole address is not held');
 eq(emailWithoutEnding('yahoo'), '', 'a provider with no name');
 for (const [said, end] of [['Punto com.', '.com'], ['dot com', '.com'], ['.com', '.com'], ['com', '.com'], ['punto con', '.com'], ['dot net', '.net'], ['punto com punto mx', '.com.mx'], ['dot co dot uk', '.co.uk'], ['Yes', ''], ['it is dot com I think', ''], ['', '']]) eq(emailEnding(said), end, JSON.stringify(said));

@@ -2615,7 +2615,7 @@ function reportToolFailure(engine: Engine, tool: ToolDefinition, result: unknown
     if (!failed) return;
     const code = r.code ?? r.error_code ?? (typeof err === 'object' ? '' : err);
     // The first field that holds words: a tool's response mapping fills an absent field with '' (a fallback),
-    // which must not hide the message in a later one (Curacao's `info` behind an empty `error_message`).
+    // which must not hide the message in a later one (a tenant's `info` behind an empty `error_message`).
     const raw = [r.error_message, r.message, r.error_reason, r.info, typeof err === 'string' ? err : '']
       .find((v) => v !== undefined && v !== null && String(v).trim() !== '');
     const text = String(raw ?? '').replace(/\d{4,}/g, '<n>').replace(/\s+/g, ' ').trim().slice(0, 240);

@@ -1,6 +1,6 @@
 /**
  * A contextual DISPATCH may name the reply it judges (`responseInput`, owner 2026-12-19). Prod 2026-12-19 11:38 PT, WhatsApp
- * (Curacao, the Shopify order follow-up): the follow-up's check kept the caller's "Hello when is the delivery date" as its
+ * (the Shopify order follow-up): the follow-up's check kept the caller's "Hello when is the delivery date" as its
  * value, called the identity gate, and on return its DISPATCH ranked the turn's own input, the verification code "434256"
  * the gate had just consumed: "Which order do you mean?". With `responseInput` the flow supplies the reply: the ranker,
  * argument extraction and a new request's intent detection read it. Absent, the turn's own input is judged, as before. No network.

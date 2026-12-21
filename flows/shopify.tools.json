@@ -690,7 +690,7 @@
       "anyOf": [
         {
           "type": "array",
-          "description": "Parsed MCP text payload (live probe icuracao.com 2026-09-30, mimeType application/json)",
+          "description": "Parsed MCP text payload (live probe 2026-09-30, mimeType application/json)",
           "items": {
             "type": "object",
             "properties": {

@@ -81,7 +81,7 @@ for(const lang of ['en','es'])for(const voice of [false,true]){
       await begin(lang,voice,'');
       r=await say(said);
       // no email known to the step (none on file, or the caller gave a phone and no account was read): nothing is sent, and the
-      // caller may still give an email, which starts a new challenge there (curacao-identity-recovery-1021)
+      // caller may still give an email, which starts a new challenge there (an identity-recovery journey)
       ok(!emails.length&&(lang==='es'?/el código no le puede llegar ahí\. Puede usar el correo electrónico de su cuenta\./:/the code can't reach you there\. You can use the email on your account instead\./).test(r)&&!/AGENTE?\b/.test(r),`${tag}: "${said}" with no email known: nothing sent, an email may be given [${r}]`);
    }
    rankOption='answers';
