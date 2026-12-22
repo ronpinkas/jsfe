@@ -44,14 +44,15 @@ await test('an exact choice is offered and taken; its label is its key and its w
  t=fixture({choices:menu,key:'card-77'});await t.say('start',true);await t.say('use the visa I have on file');
  assert.equal(t.session.cargo.paid,'card-77','a choice whose key is not one of its phrases is taken');
 });
-await test('the YES of a firm confirmation is never offered; a NO is',async()=>{
+// until 2026-12-21 the YES of a firm confirmation was never offered; since then it is and its pick confirms nothing (confirm-soft-yes).
+await test('the YES of a firm confirmation is offered, a NO too',async()=>{
  const yn=[{key:'yes',phrases:['yes'],exact:true},{key:'no',phrases:['no'],exact:true}];
  let t=fixture({choices:yn,confirmation:'firm',key:'no'});await t.say('start',true);await t.say('nah not really');
- assert.deepEqual(t.cfg.offered.filter(o=>o.startsWith('choice:')),['choice:no','choice:__agent']);assert.equal(t.session.cargo.paid,'no');
+ assert.deepEqual(t.cfg.offered.filter(o=>o.startsWith('choice:')),['choice:yes','choice:no','choice:__agent']);assert.equal(t.session.cargo.paid,'no');
  t=fixture({choices:[{key:'yes',phrases:['yes']},{key:'no',phrases:['no']}],confirmation:'soft',key:'yes'});await t.say('start',true);await t.say('I suppose that works for me');
  assert.deepEqual(t.cfg.offered.filter(o=>o.startsWith('choice:')),['choice:yes','choice:no','choice:__agent']);assert.equal(t.session.cargo.paid,'yes');
  t=fixture({choices:[{key:'yes',phrases:['yes']},{key:'no',phrases:['no']}],confirmation:'firm',key:'no'});await t.say('start',true);await t.say('I suppose that works for me');
- assert.deepEqual(t.cfg.offered.filter(o=>o.startsWith('choice:')),['choice:no','choice:__agent']);
+ assert.deepEqual(t.cfg.offered.filter(o=>o.startsWith('choice:')),['choice:yes','choice:no','choice:__agent']);
 });
 await test('a ranked answer that picks nothing asks again, never the host',async()=>{
  const t=fixture({key:null});await t.say('start',true);const r=await t.say('I went with the top one');

@@ -14,7 +14,6 @@
   - `reply_context`: 
   - `rank_parameters`: 
   - `invites`: 
-  - `soft_yes`: 
 - **Calls:** [live-agent-requested](live-agent-requested.md) (reboot), [collect-input-accept](collect-input-accept.md) (call)
 - **Tools:** none
 - **Called by:** [confirm-form](confirm-form.md)

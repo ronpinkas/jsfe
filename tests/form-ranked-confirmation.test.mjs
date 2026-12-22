@@ -1,5 +1,5 @@
 /** A confirmation's unread answer goes to the reply ranker with the confirmation question, never straight to the host:
- * it is offered NO and the escapes, never YES (only the exact YES confirms). A decline is the NO; an answer that declines
+ * it is offered NO, the escapes and YES (since 2026-12-21; a YES it reads never confirms: only the exact YES does). A decline is the NO; an answer that declines
  * nothing is asked again, and after four the give-up worker takes over; abort ends every flow; a new request goes to
  * intent detection. */
 import assert from 'node:assert/strict';
@@ -29,11 +29,11 @@ await test('an unread decline is the NO, ranked with the confirmation question',
  const t=fixture();await atConfirm(t);await t.say('that card was lost and I have another one');
  assert.equal(t.session.cargo.paid,undefined);assert.deepEqual(Object.values(t.session.cargo.formConfirm),['no']);assert.equal(t.session.lastTurnDispatch,undefined);
  assert.deepEqual(t.calls,['rank_reply']);assert.ok(t.contexts[0].includes('Charge it now'),'the ranker sees the confirmation question');
- assert.deepEqual(t.cfg.offered,['choice:no','choice:__agent','answers','abort','new_request','irrelevant'],'never YES');
+ assert.deepEqual(t.cfg.offered,['choice:yes','choice:no','choice:__agent','answers','abort','new_request','irrelevant'],'YES is offered (owner 2026-12-21)');
 });
-await test('the ranker never confirms: a key other than no is asked again',async()=>{
+await test('the ranker never confirms: its YES says exact confirmation is required and asks again',async()=>{
  const t=fixture({key:'yes'});await atConfirm(t);const r=await t.say('sure thing go right ahead with it');
- assert.equal(t.session.cargo.paid,undefined);assert.match(r,/Charge it now/);assert.equal(t.session.lastTurnDispatch,undefined);
+ assert.equal(t.session.cargo.paid,undefined);assert.match(r,/^Exact confirmation is required\.\s+Charge it now/,r);assert.equal(t.session.lastTurnDispatch,undefined);
  assert.equal(await t.say('yes').then(()=>t.session.cargo.paid),true,'the exact YES still confirms');
 });
 await test('four unread answers that decline nothing go to the give-up worker, never a silent DISPATCH; three are asked again',async()=>{

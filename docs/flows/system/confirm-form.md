@@ -19,7 +19,8 @@
   - `clarifications`: clarifications
   - `invites`: invites
   - `rank_parameters`: rank_parameters
-  - `soft_yes`: Firm only, opt-in: {action, action_es}. The reply ranker is also offered YES; a YES it picks confirms nothing: 'Exact confirmation is required for <action>.' and the question again
+  - `action`: The declared name of what a firm confirmation authorizes (a performer action's label), for 'Exact confirmation is required for <action>.'
+  - `action_es`: action, in Spanish
   - `named_fields`: true: an answer that names one of the form's inputs (its names) without a value re-asks only that input
 - **Calls:** [validate-card-number](validate-card-number.md) (validator), [validate-card-expiration](validate-card-expiration.md) (validator), [validate-card-cvv](validate-card-cvv.md) (validator), [ask-choice](ask-choice.md) (call), {{cf_event}} (reboot), [collect-input-accept](collect-input-accept.md) (call), [provide-data](provide-data.md) (call), [disambiguate-input](disambiguate-input.md) (call), [read-confirm-reply](read-confirm-reply.md) (call), [give-up](give-up.md) (reboot)
 - **Tools:** none
@@ -96,7 +97,7 @@ flowchart TD
    b20 --> c23
    b21 --> c23
    b22 --> c23
-   b24["say: Exact confirmation is required for #123;#123;soft_yes.action#125;#125;."]
+   b24["say: #123;#123;exactConfirmationLine(action,'en')#125;#125;"]
    c23 -- "!cf_result && cargo.confirmRanked === 'soft_yes'" --> b24
    n25["set cf_result, cf_tries"]
    b24 --> n25

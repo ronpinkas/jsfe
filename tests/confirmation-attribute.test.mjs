@@ -34,9 +34,10 @@ function fixture(declared,rank='yes'){
 await test('inferred value: absent, soft: the ranker is offered YES and a free-worded yes is accepted',async()=>{
  const t=fixture();const r=await t.say('my card',{flow:'claim',arguments:{kind:'lost'}});assert.match(r,/Proceed\?/);
  await t.say('yes yes I want to report it');assert.ok(t.offered.some(o=>o.includes('choice:yes')),JSON.stringify(t.offered));assert.equal(t.session.cargo.completed,true,'the yes accepted the value and the form completed');});
-await test('inferred value: declared firm: YES is not offered to the ranker',async()=>{
- const t=fixture('firm');await t.say('my card',{flow:'claim',arguments:{kind:'lost'}});await t.say('yes yes I want to report it');
- assert.ok(!t.offered.some(o=>o.includes('choice:yes')),JSON.stringify(t.offered));assert.notEqual(t.session.cargo.completed,true);});
+// until 2026-12-21 YES was not offered at a firm confirmation; since then it is, and a YES it reads confirms nothing (owner).
+await test('inferred value: declared firm: YES is offered to the ranker and its pick confirms nothing',async()=>{
+ const t=fixture('firm');await t.say('my card',{flow:'claim',arguments:{kind:'lost'}});const r=await t.say('yes yes I want to report it');
+ assert.ok(t.offered.some(o=>o.includes('choice:yes')),JSON.stringify(t.offered));assert.notEqual(t.session.cargo.completed,true);assert.match(r,/^Exact confirmation is required\./,r);});
 await test('soft: the flow\'s own YES phrase inside a longer sentence does not confirm by itself',async()=>{
  const t=fixture(undefined,'answers');await t.say('my card',{flow:'claim',arguments:{kind:'lost'}});await t.say('report it for the other card, not this one');
  assert.notEqual(t.session.cargo.completed,true);await t.say('report it');assert.equal(t.session.cargo.completed,true,'the phrase as the whole answer confirms');});

@@ -154,6 +154,22 @@ export function formAcknowledges(cargo,reading) {
    const spec=group?.any_of?.find(i=>i.name===reading.name)||group,kind=spec?.profile?.kind;
    return DATA_KINDS.has(kind);
 }
+/** The line a firm confirmation says when the ranker read a YES that is not the exact one (owner 2026-12-21): it names what the
+ * flow declared it authorizes (a performer action's label, an input's confirm_action), never an assumed one. */
+export function exactConfirmationLine(action,language) {
+   const named=typeof action==='string'&&action.trim()?action.trim():'';
+   return language==='es'?`Se requiere una confirmación exacta${named?' para '+named:''}.`:`Exact confirmation is required${named?' for '+named:''}.`;
+}
+/** What was said at a confirmation, for the flow: cargo.forms[id].confirmOutcome[input] ('__confirm' for the form's own
+ * confirmation) = 'yes' | 'no' | 'soft_yes' | 'changed'. before_confirm may word the next question by it. */
+export function recordConfirmOutcome(cargo,id,input,outcome) {
+   const state=cargo.forms?.[id];if(!state)return true;
+   state.confirmOutcome ||= {};state.confirmOutcome[input]=String(outcome || '');return true;
+}
+/** An input's declaration in a form (its any_of members included), or {}. */
+export function formInputSpec(cargo,id,input) {
+   return ((cargo.forms?.[id]?.specs)||[]).reduce((all,i)=>all.concat([i],i.any_of||[]),[]).find(i=>i.name===input) || {};
+}
 export function consumeFormFeedback(cargo,id,input) {
    const state=cargo.forms?.[id];if(!state)return true;
    if(state.feedback)delete state.feedback[input];

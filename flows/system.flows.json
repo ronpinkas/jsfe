@@ -11406,9 +11406,14 @@
         "description": "rank_parameters"
       },
       {
-        "name": "soft_yes",
-        "type": "object",
-        "description": "Firm only, opt-in: {action, action_es}. The reply ranker is also offered YES; a YES it picks confirms nothing: 'Exact confirmation is required for <action>.' and the question again"
+        "name": "action",
+        "type": "string",
+        "description": "The declared name of what a firm confirmation authorizes (a performer action's label), for 'Exact confirmation is required for <action>.'"
+      },
+      {
+        "name": "action_es",
+        "type": "string",
+        "description": "action, in Spanish"
       },
       {
         "name": "named_fields",
@@ -11426,9 +11431,13 @@
         "type": "string",
         "value": ""
       },
-      "soft_yes": {
-        "type": "object",
-        "value": null
+      "action": {
+        "type": "string",
+        "value": ""
+      },
+      "action_es": {
+        "type": "string",
+        "value": ""
       },
       "cf_clarify": {
         "type": "object",
@@ -12161,8 +12170,7 @@
               "named_fields": "{{named_fields}}",
               "reply_context": "{{reply_context}}",
               "rank_parameters": "{{rank_parameters}}",
-              "invites": "{{invites}}",
-              "soft_yes": "{{soft_yes}}"
+              "invites": "{{invites}}"
             }
           },
           "default": {
@@ -12180,8 +12188,8 @@
           "condition: !cf_result && cargo.confirmRanked === 'soft_yes'": {
             "id": "cf_soft_yes_line",
             "type": "SAY",
-            "value": "Exact confirmation is required for {{soft_yes.action}}.",
-            "value_es": "Se requiere una confirmación exacta para {{soft_yes.action_es || soft_yes.action}}."
+            "value": "{{exactConfirmationLine(action,'en')}}",
+            "value_es": "{{exactConfirmationLine(action_es || action,'es')}}"
           },
           "default": {
             "id": "cf_soft_yes_skip",
@@ -12358,6 +12366,12 @@
         "type": "SET",
         "variable": "assignment_side_effect",
         "value": "(cargo.formConfirm[form] = cf_result === 'unclear' || cf_result === 'clarification' || cf_result === 'concern' ? 'changed' : cf_result, true)"
+      },
+      {
+        "id": "cf_outcome",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "recordConfirmOutcome(cargo, form, '__confirm', cargo.confirmRanked === 'soft_yes' && cf_result === 'unclear' ? 'soft_yes' : cargo.formConfirm[form])"
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"
@@ -15491,7 +15505,8 @@
               "named_fields": "{{form_confirmation.named_fields}}",
               "reply_context": "{{form_confirmation.reply_context}}",
               "rank_parameters": "{{form_confirmation.rank_parameters}}",
-              "soft_yes": "{{form_confirmation.soft_yes}}",
+              "action": "{{form_confirmation.action}}",
+              "action_es": "{{form_confirmation.action_es}}",
               "exit_context": "{{exit_context}}",
               "exit_context_es": "{{exit_context_es}}"
             }
@@ -17157,7 +17172,8 @@
               "named_fields": "{{form_confirmation.named_fields}}",
               "reply_context": "{{form_confirmation.reply_context}}",
               "rank_parameters": "{{form_confirmation.rank_parameters}}",
-              "soft_yes": "{{form_confirmation.soft_yes}}",
+              "action": "{{form_confirmation.action}}",
+              "action_es": "{{form_confirmation.action_es}}",
               "exit_context": "{{exit_context}}",
               "exit_context_es": "{{exit_context_es}}"
             }
@@ -18248,7 +18264,7 @@
         "id": "choice_ranked",
         "type": "SET",
         "variable": "ranked",
-        "value": "((choices || []).filter(function(c,i,all){return !(firm==='firm' && String(c.key)==='yes') && all.findIndex(function(o){return String(o.key)===String(c.key);})===i;}).map(function(c){return Object.assign({key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c)},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {},c.route === 'new_request' ? {route:'new_request'} : {});}).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {});}))).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
+        "value": "((choices || []).filter(function(c,i,all){return all.findIndex(function(o){return String(o.key)===String(c.key);})===i;}).map(function(c){return Object.assign({key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c)},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {},c.route === 'new_request' ? {route:'new_request'} : {});}).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {});}))).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
       },
       {
         "id": "choice_none_label",
@@ -18352,6 +18368,58 @@
         "type": "SET",
         "variable": "picked",
         "value": "(function(){var k=String(reply && reply.key || '');if(k==='__none' && none_label)return 'none';var c=(choices || []).filter(function(c){return String(c.key)===k;})[0] || others.filter(function(c){return c.key===k;})[0];return c ? String(c.key) : '';})()"
+      },
+      {
+        "id": "choice_soft_yes",
+        "type": "CASE",
+        "branches": {
+          "condition: firm === 'firm' && picked === 'yes'": {
+            "id": "choice_soft_yes_line",
+            "type": "SAY",
+            "value": "{{exactConfirmationLine(formInputSpec(cargo,form,input).confirm_action,'en')}}",
+            "value_es": "{{exactConfirmationLine(formInputSpec(cargo,form,input).confirm_action_es || formInputSpec(cargo,form,input).confirm_action,'es')}}"
+          },
+          "default": {
+            "id": "choice_soft_yes_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "choice_soft_yes_record",
+        "type": "CASE",
+        "branches": {
+          "condition: firm === 'firm' && picked === 'yes'": {
+            "id": "choice_soft_yes_outcome",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(recordConfirmOutcome(cargo,form,input,'soft_yes'),missFormInput(cargo,form,input),consumeFormFeedback(cargo,form,input),true)"
+          },
+          "default": {
+            "id": "choice_soft_yes_record_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "choice_soft_yes_end",
+        "type": "CASE",
+        "branches": {
+          "condition: firm === 'firm' && picked === 'yes'": {
+            "id": "choice_soft_yes_done",
+            "type": "END"
+          },
+          "default": {
+            "id": "choice_soft_yes_end_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
       },
       {
         "id": "choice_owner",
@@ -18619,10 +18687,6 @@
       {
         "name": "invites",
         "type": "array"
-      },
-      {
-        "name": "soft_yes",
-        "type": "object"
       }
     ],
     "variables": {
@@ -18630,10 +18694,6 @@
         "type": "boolean",
         "scope": "flow",
         "value": false
-      },
-      "soft_yes": {
-        "type": "object",
-        "value": null
       },
       "confirmation": {
         "type": "string",
@@ -18816,7 +18876,7 @@
         "id": "confirm_ranked_choices",
         "type": "SET",
         "variable": "ranked",
-        "value": "((confirmation==='soft' || soft_yes && soft_yes.action ? [{key:'yes',label:'yes: agrees to what the question asks to confirm'}] : []).concat([{key:'no',label:'no: declines or refuses what the question asks to confirm'}]).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {});})).concat(fields.map(function(c){return {key:c.key,label:c.label,parameters:field_arguments};})).concat(edits.map(function(c){return {key:c.key,label:c.label};}))).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
+        "value": "([{key:'yes',label:'yes: agrees to what the question asks to confirm'}].concat([{key:'no',label:'no: declines or refuses what the question asks to confirm'}]).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {});})).concat(fields.map(function(c){return {key:c.key,label:c.label,parameters:field_arguments};})).concat(edits.map(function(c){return {key:c.key,label:c.label};}))).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
       },
       {
         "id": "confirm_rank_params",

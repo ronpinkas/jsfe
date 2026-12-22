@@ -45,70 +45,87 @@ flowchart TD
    b9(["end (back to caller)"])
    class b9 endstep
    c8 -- "reply && reply.concern === true" --> b9
-   n10["set picked, owner, args"]
+   n10["set picked"]
    c8 -- "else" --> n10
    c11{"case"}
    n10 --> c11
-   b12["set assignment_side_effect"]
-   c11 -- "!picked && args.hits.length" --> b12
+   b12["say: #123;#123;exactConfirmationLine(formInputSpec(cargo,form,input).con…"]
+   c11 -- "firm === 'firm' && picked === 'yes'" --> b12
    c13{"case"}
    b12 --> c13
    c11 -- "else" --> c13
-   b14[["call collect-input-accept"]]
-   class b14 flowstep
-   c13 -- "!picked && args.hits.length" --> b14
+   b14["set assignment_side_effect"]
+   c13 -- "firm === 'firm' && picked === 'yes'" --> b14
    c15{"case"}
    b14 --> c15
    c13 -- "else" --> c15
    b16(["end (back to caller)"])
    class b16 endstep
-   c15 -- "!picked && args.hits.length" --> b16
-   c17{"case"}
-   c15 -- "else" --> c17
-   b18[["call disambiguate-input"]]
-   class b18 flowstep
-   c17 -- "!picked && args.ambiguous.length" --> b18
-   c19{"case"}
-   b18 --> c19
-   c17 -- "else" --> c19
-   b20(["end (back to caller)"])
-   class b20 endstep
-   c19 -- "!picked && args.ambiguous.length" --> b20
-   c21{"case"}
-   c19 -- "else" --> c21
-   b22["set assignment_side_effect"]
-   c21 -- "!picked && (String(cargo.choiceText #124;#124; '').split(/\s+/).some(function…" --> b22
-   c23{"case"}
-   b22 --> c23
-   c21 -- "else" --> c23
-   b24["set assignment_side_effect"]
-   c23 -- "!picked && !(String(cargo.choiceText #124;#124; '').split(/\s+/).some(functio…" --> b24
-   c25{"case"}
-   b24 --> c25
-   c23 -- "else" --> c25
-   b26(["end (back to caller)"])
-   class b26 endstep
-   c25 -- "!picked" --> b26
-   n27["set assignment_side_effect, reading"]
-   c25 -- "else" --> n27
+   c15 -- "firm === 'firm' && picked === 'yes'" --> b16
+   n17["set owner, args"]
+   c15 -- "else" --> n17
+   c18{"case"}
+   n17 --> c18
+   b19["set assignment_side_effect"]
+   c18 -- "!picked && args.hits.length" --> b19
+   c20{"case"}
+   b19 --> c20
+   c18 -- "else" --> c20
+   b21[["call collect-input-accept"]]
+   class b21 flowstep
+   c20 -- "!picked && args.hits.length" --> b21
+   c22{"case"}
+   b21 --> c22
+   c20 -- "else" --> c22
+   b23(["end (back to caller)"])
+   class b23 endstep
+   c22 -- "!picked && args.hits.length" --> b23
+   c24{"case"}
+   c22 -- "else" --> c24
+   b25[["call disambiguate-input"]]
+   class b25 flowstep
+   c24 -- "!picked && args.ambiguous.length" --> b25
+   c26{"case"}
+   b25 --> c26
+   c24 -- "else" --> c26
+   b27(["end (back to caller)"])
+   class b27 endstep
+   c26 -- "!picked && args.ambiguous.length" --> b27
    c28{"case"}
-   n27 --> c28
+   c26 -- "else" --> c28
    b29["set assignment_side_effect"]
-   c28 -- "!reading.hits.length" --> b29
+   c28 -- "!picked && (String(cargo.choiceText #124;#124; '').split(/\s+/).some(function…" --> b29
    c30{"case"}
    b29 --> c30
    c28 -- "else" --> c30
-   b31(["end (back to caller)"])
-   class b31 endstep
-   c30 -- "!reading.hits.length" --> b31
-   n32["set assignment_side_effect"]
-   c30 -- "else" --> n32
-   n33[["call collect-input-accept"]]
-   class n33 flowstep
-   n32 --> n33
+   b31["set assignment_side_effect"]
+   c30 -- "!picked && !(String(cargo.choiceText #124;#124; '').split(/\s+/).some(functio…" --> b31
+   c32{"case"}
+   b31 --> c32
+   c30 -- "else" --> c32
+   b33(["end (back to caller)"])
+   class b33 endstep
+   c32 -- "!picked" --> b33
+   n34["set assignment_side_effect, reading"]
+   c32 -- "else" --> n34
+   c35{"case"}
+   n34 --> c35
+   b36["set assignment_side_effect"]
+   c35 -- "!reading.hits.length" --> b36
+   c37{"case"}
+   b36 --> c37
+   c35 -- "else" --> c37
+   b38(["end (back to caller)"])
+   class b38 endstep
+   c37 -- "!reading.hits.length" --> b38
+   n39["set assignment_side_effect"]
+   c37 -- "else" --> n39
+   n40[["call collect-input-accept"]]
+   class n40 flowstep
+   n39 --> n40
    DONE(["end (back to caller)"])
    class DONE endstep
-   n33 --> DONE
+   n40 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80
