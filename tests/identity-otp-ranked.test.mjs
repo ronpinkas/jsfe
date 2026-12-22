@@ -61,6 +61,14 @@ r=await at("I'd like to use a different account please",'choice:another_account'
 assert.doesNotMatch(r.s.response,/secure access/);console.log('PASS the ranker can still take another account');
 assert.ok(!(await at('my code never showed up','choice:resend')).offered.options.includes('choice:no_other_account'),'not offered unless declared');
 console.log('PASS not offered unless declared');
+// An account number asked for where the tenant takes one (owner 2026-12-21: a question whether an account number can be used was sent an email code):
+// offered without a caller-ID preselection, and its pick asks the contact question again (the number is identified there).
+const acct={contactOptions:{account_pattern:'^5\\d{6,7}$',account_name:'your account number',account_name_es:'su número de cuenta'}};
+r=await at("Can't I use my account number?",'choice:another_account','Balance',acct);
+assert.ok(r.offered.options.includes('choice:another_account'),'offered where the contact question takes an account number');
+assert.match(r.offered.choices.find(c=>c.key==='another_account').label,/account number/);
+assert.match(r.s.response,/phone or email associated with your account/,r.s.response);assert.doesNotMatch(r.s.response,/sent a code to your email|Let me explain/);assert.equal(r.s.cargo.otpWordMisses||0,0);checks++;
+console.log('PASS an account number asked for at the code question asks the contact question again');
 r=await at('Ay dónde está?','choice:where');
 assert.match(r.s.response,/I sent it by text message to the cell ending with 0000\. Check your text messages\./,'where the code went: the channel and the masked number');
 assert.match(r.s.response,/6-digit verification code/,'and the code is asked again');assert.equal(r.s.cargo.testResends||0,0,'nothing is sent again');assert.doesNotMatch(r.s.response,/Let me explain/);console.log('PASS a caller asking where the code is hears where it went');

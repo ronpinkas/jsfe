@@ -2746,7 +2746,7 @@
           },
           {
             "key": "another_account",
-            "label": "use another account"
+            "label": "use another account, or an account number"
           },
           {
             "key": "no_other_account",
@@ -2762,7 +2762,7 @@
           },
           {
             "key": "another_way",
-            "label": "asks for another way to get the code or to verify, without naming email"
+            "label": "asks for another way to get the code, without naming email"
           },
           {
             "key": "resend",
@@ -3226,7 +3226,7 @@
         "id": "otp_offers",
         "type": "SET",
         "variable": "otp_offers",
-        "value": "otp_reply_choices.filter(function(c){return (c.key !== 'email' || !!cargo.otp_cell_number) && (c.key !== 'another_account' || !!cargo.callerPreselected) && (c.key !== 'no_other_account' || !!(cargo.callerPreselected && cargo.authOptions && cargo.authOptions.other_whole_answer));}).concat(((typeof $callers !== 'undefined' && $callers && $callers['authenticate-user']) || []).map(function(c){return {key:'usecase:'+c.id,label:'states the reason for the call: '+c.label};})).concat(((typeof $gateExits !== 'undefined' && $gateExits && $gateExits['authenticate-user']) || []).map(function(a){return {key:'exit:'+a.key,label:a.label,route:'new_request'};}))"
+        "value": "otp_reply_choices.filter(function(c){return (c.key !== 'email' || !!cargo.otp_cell_number) && (c.key !== 'another_account' || !!cargo.callerPreselected || !!(cargo.contactOptions && cargo.contactOptions.account_pattern) || !!(cargo.authOptions && cargo.authOptions.code_validator)) && (c.key !== 'no_other_account' || !!(cargo.callerPreselected && cargo.authOptions && cargo.authOptions.other_whole_answer));}).concat(((typeof $callers !== 'undefined' && $callers && $callers['authenticate-user']) || []).map(function(c){return {key:'usecase:'+c.id,label:'states the reason for the call: '+c.label};})).concat(((typeof $gateExits !== 'undefined' && $gateExits && $gateExits['authenticate-user']) || []).map(function(a){return {key:'exit:'+a.key,label:a.label,route:'new_request'};}))"
       },
       {
         "id": "otp_off_topic",
