@@ -6923,7 +6923,7 @@
         "id": "order_reply_offer",
         "type": "SET",
         "variable": "offer_reply",
-        "value": "/* the whole reply answers the late-order question just asked (dk_late_offer): 1 or YES, 2 or NO */ (function(o){const y=!!o && (String(value || '').trim()==='1' || isAnswer(value,'yes')),n=!!o && !y && (String(value || '').trim()==='2' || matchesChoice(value,['no','nope','not yet','no thanks','no thank you','todavía no','todavia no','aún no','aun no','no gracias']));return !y && !n?'':y===(o.kind==='unshipped')?'file':'done';})(cargo.orderOffer)"
+        "value": "/* the whole reply answers the late-order question just asked (dk_late_offer): 1 or YES, 2 or NO; a reply that says anything more is the ranker's */ (function(o){const y=!!o && (String(value || '').trim()==='1' || isAnswer(value,'yes')),n=!!o && !y && (String(value || '').trim()==='2' || pickWholeChoice(value,[{key:'n',phrases:['no','nope','not yet','no not yet','todavía no','todavia no','aún no','aun no','no todavía no','no aún no']}])==='n');return !y && !n?'':y===(o.kind==='unshipped')?'file':'done';})(cargo.orderOffer)"
       },
       {
         "id": "order_reply_offer_done",
@@ -6953,7 +6953,7 @@
         "id": "order_reply_late_choice",
         "type": "SET",
         "variable": "order_other",
-        "value": "(function(list,o){return !o?list:list.map(function(c){return c.key==='late'?Object.assign({},c,{label:(o.kind==='unshipped'?'accepts having a case filed because the order has not shipped (yes, please file it), or ':'says they did not receive the order (no, it never came, not yet), or ')+c.label}):c.key==='done'?Object.assign({},c,{label:(o.kind==='unshipped'?'declines having a case filed (no, not now), or ':'says they received the order and names nothing wrong with it (yes, it came, I have it), or ')+c.label}):c;});})(cargo.shopifyOptions && cargo.shopifyOptions.late_flow ? order_other.map(function(c){return c.key==='late'?{key:c.key,label:c.label}:c;}) : order_other,cargo.orderOffer)"
+        "value": "(function(list,o){return !o?list:list.map(function(c){return c.key==='late'?Object.assign({},c,{label:(o.kind==='unshipped'?'accepts having a case filed because the order has not shipped (yes, please file it), or ':'says they did not receive the order (no, it never came, not yet) or want a case for it, and asks for nothing else, or ')+c.label}):c.key==='done'?Object.assign({},c,{label:(o.kind==='unshipped'?'declines having a case filed (no, not now), or ':'says they received the order and names nothing wrong with it (yes, it came, I have it), or do not want a case, or ')+c.label}):c;});})(cargo.shopifyOptions && cargo.shopifyOptions.late_flow ? order_other.map(function(c){return c.key==='late'?{key:c.key,label:c.label}:c;}) : order_other,cargo.orderOffer)"
       },
       {
         "id": "order_reply_other",
@@ -7009,7 +7009,7 @@
             "responseRules": {
               "heard": "{{(cargo.orderOffer ? cargo.orderOffer.question + ' ' : '') + 'Orders shown: ' + shown.map(function(o,i){var s={UNFULFILLED:'not shipped yet',OPEN:'not shipped yet',PARTIALLY_FULFILLED:'partly shipped',FULFILLED:'shipped',IN_PROGRESS:'being prepared',PENDING_FULFILLMENT:'being prepared',ON_HOLD:'on hold',SCHEDULED:'scheduled',REQUEST_DECLINED:'delayed'}[o.fulfillmentStatus] || 'processing';return (i+1)+'. Order '+o.orderNumber+', '+String(o.createdAt || '').slice(0,10)+', '+(o.cancelled?'cancelled':s)+', $'+((o.total || {}).amount || '')+', items: '+(o.items || []).map(function(x){return x.title;}).join(' / ');}).join('; ') + '. Say its number in the list, or ask what you would like to know: where it is, when it arrives, or what is in it. If a package is not in the list, say or enter its tracking number.'}}",
               "answers": "picks one of the shown orders (by its number in the list, its order number, date, total or an item in it), or asks where an order is, when it arrives, what is in it, its status or details, or about picking it up, or gives a tracking number",
-              "new_request": "asks to cancel or change an order, or clearly asks for something other than these orders (a payment, an account, a product to buy, a person to speak to, an unrelated question)"
+              "new_request": "{{cargo.orderOffer ? 'says no and then asks for something else (no, cancel the order; no, I want a person), or ' : ''}}asks to cancel or change an order, or clearly asks for something other than these orders (a payment, an account, a product to buy, a person to speak to, an unrelated question)"
             }
           },
           "default": {
