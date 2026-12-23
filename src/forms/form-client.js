@@ -8,6 +8,17 @@ const object = value => value !== null && typeof value === 'object' && !Array.is
 const safe = name => /^[A-Za-z_$][\w$]*$/.test(name) && !['__proto__','constructor','prototype'].includes(name);
 const sensitive = input => input.pii === true || /^(?:card_number|card_cvv|card_cvc)$/.test(input.field || input.name);
 const label = (input, language) => String(language === 'es' ? input.label_es || input.label || input.name : input.label || input.name);
+// A choice may have a shorter name on the card, or be understood only in conversation.
+// Keep this projection out of the readers, the model inputs and the words a button sends.
+function choiceLabel(choice, language) {
+  const display = choice.form_client;
+  if (display === false) return '';
+  if (display !== undefined) {
+    const name = language === 'es' ? display?.label_es : display?.label;
+    return typeof name === 'string' ? name.trim() : '';
+  }
+  return language === 'es' ? choice.label_es || choice.label : choice.label;
+}
 const pendingForm = session => {
   if (session?.continuationSafetyHold) return null;
   const frame = (session?.flowStacks || []).flat().at(-1);
@@ -41,7 +52,7 @@ function daysFromToday(days, timeZone) {
 }
 
 /** A public rendering projection, never a serialized flow, executable expression, or session. */
-export function projectForm(session, flows) {
+export function projectForm(session, flows, {forSubmission = false} = {}) {
   if (flows && Object.values(session?.cargo?.forms || {}).some(state => state?.derived)) {
     // A host can project a saved session without starting an engine turn or changing that session.
     const forms = Object.fromEntries(Object.entries(session.cargo.forms).map(([id, state]) => [id, state && {...state}]));
@@ -89,13 +100,16 @@ export function projectForm(session, flows) {
             if (choice.current_only && !isCurrent) continue;
             const key = String(choice.key);
             if (allowedChoices.has(key)) continue;
-            const choiceLabel = language === 'es' ? choice.label_es || choice.label : choice.label;
-            allowedChoices.set(key, {key, label: choiceLabel || key});
+            const name = choiceLabel(choice, language);
+            if (!name && choice.form_client !== undefined) continue;
+            // The host reconstructs the caller's words from the key. Keep the original wording for models and history.
+            const original = language === 'es' ? choice.label_es || choice.label : choice.label;
+            allowedChoices.set(key, {key, label: (forSubmission ? original : name) || key});
           }
           const acceptedKey = String(state.values?.[input.name]);
           // A settled choice restricted to its own prompt cannot be represented by this picker.
           if (!isCurrent && field.filled && !allowedChoices.has(acceptedKey) &&
-              choices.some(choice => choice.current_only && String(choice.key) === acceptedKey)) continue;
+              choices.some(choice => (choice.current_only || choice.form_client === false) && String(choice.key) === acceptedKey)) continue;
           field.choices = [...allowedChoices.values()];
           // A choice that also takes other text is drawn only as a combobox (a text box offering its choices, which may
           // be none yet); a select could not hold the other text.
@@ -126,7 +140,8 @@ export function projectForm(session, flows) {
           const options = new Map();
           for (const option of Array.isArray(offered) ? offered : []) {
             const key = option && (typeof option.key === 'string' || typeof option.key === 'number') ? String(option.key) : '';
-            const optionLabel = option ? (language === 'es' ? option.label_es || option.label : option.label) : '';
+            const optionLabel = option && choiceLabel(option, language);
+            if (!optionLabel && option?.form_client !== undefined) continue;
             if (key && !options.has(key)) options.set(key, {key, label: typeof optionLabel === 'string' && optionLabel ? optionLabel : key});
             else { /* no key, or a key already offered */ }
           }
@@ -198,9 +213,12 @@ export function projectChoices(session) {
     const reads = words.some(word => said(word) === said(label)) || (STANDARD_LABELS[key] && label === STANDARD_LABELS[key][language]);
     const say = reads ? label : words.find(word => !/^\d+$/.test(word.trim())) || words[0] || '';
     if (!say) return null;
-    options.push({key, label, say});
+    // Preserve eligibility and the exact reply of existing buttons. A display name
+    // alone never enables a button on a previously unlabelled question.
+    const display = choice.form_client === undefined ? label : choiceLabel(choice, language);
+    if (display) options.push({key, label: display, say});
   }
-  return {version: 1, language, options};
+  return options.length >= 2 ? {version: 1, language, options} : null;
 }
 
 /** The words the question asked now offers as its answers (each choice's phrases and labels), or [] when none is

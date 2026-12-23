@@ -1,3 +1,4 @@
+import {RANK_LABEL_JS} from './rank-label.js';
 /** Shared platform choice transport, moved into JSFE so all hosts use one implementation. */
 export const FLOWS = [
   {
@@ -938,7 +939,7 @@ export const FLOWS = [
         "id": "rc_choices",
         "type": "SET",
         "variable": "rc_ranked",
-        "value": "(Array.isArray(choices) ? choices : []).filter(function(c,i,all){return c && c.key !== undefined && !((firm === true || firm === 'true') && String(c.key) === 'yes') && all.findIndex(function(o){return o && String(o.key) === String(c.key);}) === i;}).map(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p !== String(c.key);}).slice(0,6);return Object.assign({key:String(c.key),label:String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key))},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters.map(function(p){return {name:String(p.name),type:String(p.type || 'string'),description:String(p.description)};})} : {});}).concat(rc_stay ? [] : [{key:'__agent',label:'speak with a person (a live agent)'}])"
+        "value": `(Array.isArray(choices) ? choices : []).filter(function(c,i,all){return c && c.key !== undefined && !((firm === true || firm === 'true') && String(c.key) === 'yes') && all.findIndex(function(o){return o && String(o.key) === String(c.key);}) === i;}).map(function(c){return Object.assign({key:String(c.key),label:(${RANK_LABEL_JS})(c)},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters.map(function(p){return {name:String(p.name),type:String(p.type || 'string'),description:String(p.description)};})} : {});}).concat(rc_stay ? [] : [{key:'__agent',label:'speak with a person (a live agent)'}])`
       },
       {
         "id": "rc_clear",

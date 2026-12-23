@@ -1236,31 +1236,51 @@
                   "key": "1",
                   "words": [
                     "1"
-                  ]
+                  ],
+                  "form_client": {
+                    "label": "Product 1",
+                    "label_es": "Producto 1"
+                  }
                 },
                 {
                   "key": "2",
                   "words": [
                     "2"
-                  ]
+                  ],
+                  "form_client": {
+                    "label": "Product 2",
+                    "label_es": "Producto 2"
+                  }
                 },
                 {
                   "key": "3",
                   "words": [
                     "3"
-                  ]
+                  ],
+                  "form_client": {
+                    "label": "Product 3",
+                    "label_es": "Producto 3"
+                  }
                 },
                 {
                   "key": "4",
                   "words": [
                     "4"
-                  ]
+                  ],
+                  "form_client": {
+                    "label": "Product 4",
+                    "label_es": "Producto 4"
+                  }
                 },
                 {
                   "key": "5",
                   "words": [
                     "5"
-                  ]
+                  ],
+                  "form_client": {
+                    "label": "Product 5",
+                    "label_es": "Producto 5"
+                  }
                 }
               ]
             },
@@ -1887,7 +1907,7 @@
         "id": "product_variant_choices",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.forms[form_instance].data={options:options,question:'Which shown option of this product should I check? '+options.map(function(v){return v.key+'. '+v.label;}).join('; '),question_es:'¿Qué opción mostrada de este producto desea consultar? '+options.map(function(v){return v.key+'. '+v.label;}).join('; ')},cargo.forms[form_instance].specs[0].profile.choices=options.length?options.concat([{key:'other_product',label:'names or describes a product that is not in this list (one from an earlier search, another product, or a different size, price or feature), or says they have no number for it',label_es:'nombra o describe un producto que no está en esta lista (uno de una búsqueda anterior, otro producto, o un tamaño, precio o característica diferente), o dice que no tiene un número para él',route:'new_request'}]):[{key:'unavailable',words:['unavailable']}],true)"
+        "value": "(cargo.forms[form_instance].data={options:options,question:'Which shown option of this product should I check? '+options.map(function(v){return v.key+'. '+v.label;}).join('; '),question_es:'¿Qué opción mostrada de este producto desea consultar? '+options.map(function(v){return v.key+'. '+v.label;}).join('; ')},cargo.forms[form_instance].specs[0].profile.choices=options.length?options.map(function(o){return Object.assign({},o,{form_client:{label:o.label||'Option '+o.key,label_es:o.label||'Opción '+o.key}});}).concat([{key:'other_product',form_client:false,label:'names or describes a product that is not in this list (one from an earlier search, another product, or a different size, price or feature), or says they have no number for it',label_es:'nombra o describe un producto que no está en esta lista (uno de una búsqueda anterior, otro producto, o un tamaño, precio o característica diferente), o dice que no tiene un número para él',route:'new_request'}]):[{key:'unavailable',form_client:false,words:['unavailable']}],true)"
       },
       {
         "id": "product_variant_prefill",
@@ -2173,7 +2193,7 @@
         "id": "product_selection_limit",
         "type": "SET",
         "variable": "noop",
-        "value": "(function(){var s=cargo.forms[form].specs.find(function(s){return s.name==='selection';});var shown=cargo.shopifyShown;s.profile.choices=s.profile.choices.slice(0,shown.length).map(function(c,i){var p=shown[i];return Object.assign({},c,{label:language==='es'?p.label_es:p.label,label_es:p.label_es});}).concat([{key:'other_product',label:'names or describes a product that is not in this list (one from an earlier search, another product, or a different size, price or feature), or says they have no number for it',label_es:'nombra o describe un producto que no está en esta lista (uno de una búsqueda anterior, otro producto, o un tamaño, precio o característica diferente), o dice que no tiene un número para él',route:'new_request'}]);return true;})()"
+        "value": "(function(){var s=cargo.forms[form].specs.find(function(s){return s.name==='selection';});var shown=cargo.shopifyShown;s.profile.choices=s.profile.choices.slice(0,shown.length).map(function(c,i){var p=shown[i],title=String(p.title||'').trim(),name=(i+1)+'. '+(title.length>80?title.slice(0,79)+'…':title);return Object.assign({},c,{form_client:title?{label:name,label_es:name}:c.form_client,label:language==='es'?p.label_es:p.label,label_es:p.label_es});}).concat([{key:'other_product',form_client:false,label:'names or describes a product that is not in this list (one from an earlier search, another product, or a different size, price or feature), or says they have no number for it',label_es:'nombra o describe un producto que no está en esta lista (uno de una búsqueda anterior, otro producto, o un tamaño, precio o característica diferente), o dice que no tiene un número para él',route:'new_request'}]);return true;})()"
       }
     ]
   },
@@ -2206,7 +2226,7 @@
         "id": "product_dialog_prompt",
         "type": "SET",
         "variable": "noop",
-        "value": "(function(){var s=cargo.forms[form].specs.find(function(s){return s.name==='response';});var stores=typeof global_store_locations!=='undefined' && Array.isArray(global_store_locations) && global_store_locations.length>0;s.question='You can ask about stock, prices, or the cheapest shown product.'+(stores?' To check nearby stores, '+channelVerb('en',cargo)+' the product number.':'')+(cargo.voice && cargo.textTo?' Say TEXT for the links.':'')+' Or '+channelVerb('en',cargo)+' DONE.';s.question_es='Puede preguntar por disponibilidad, precios o el producto más barato.'+(stores?' Para consultar tiendas cercanas, '+channelVerb('es',cargo)+' el número del producto.':'')+(cargo.voice && cargo.textTo?' Diga TEXTO para recibir los enlaces.':'')+' O '+channelVerb('es',cargo)+' LISTO.';var f=cargo.forms[form];var shown=cargo.shopifyProducts&&Array.isArray(cargo.shopifyProducts.products)?cargo.shopifyProducts.products.slice(0,5):[];f.data=f.data||{};f.data.product_options=shown.length?shown.map(function(p,i){var t=String(p&&p.title||'').trim();return {key:String(i+1),label:(i+1)+'. '+(t.length>80?t.slice(0,79)+'…':t)};}).concat([{key:'done',label:'Done',label_es:'Listo'}]):[];return true;})()"
+        "value": "(function(){var s=cargo.forms[form].specs.find(function(s){return s.name==='response';});var stores=typeof global_store_locations!=='undefined' && Array.isArray(global_store_locations) && global_store_locations.length>0;s.question='You can ask about stock, prices, or the cheapest shown product.'+(stores?' To check nearby stores, '+channelVerb('en',cargo)+' the product number.':'')+(cargo.voice && cargo.textTo?' Say TEXT for the links.':'')+' Or '+channelVerb('en',cargo)+' DONE.';s.question_es='Puede preguntar por disponibilidad, precios o el producto más barato.'+(stores?' Para consultar tiendas cercanas, '+channelVerb('es',cargo)+' el número del producto.':'')+(cargo.voice && cargo.textTo?' Diga TEXTO para recibir los enlaces.':'')+' O '+channelVerb('es',cargo)+' LISTO.';var f=cargo.forms[form];var shown=cargo.shopifyProducts&&Array.isArray(cargo.shopifyProducts.products)?cargo.shopifyProducts.products.slice(0,5):[];f.data=f.data||{};f.data.product_options=shown.length?shown.map(function(p,i){var t=String(p&&p.title||'').trim();var name=(i+1)+'. '+(t.length>80?t.slice(0,79)+'…':t);return {key:String(i+1),label:name,label_es:name};}).concat([{key:'done',label:'Done',label_es:'Listo'}]):[];return true;})()"
       }
     ]
   },
@@ -7592,7 +7612,11 @@
                         "otro contacto",
                         "otro correo",
                         "otro teléfono"
-                      ]
+                      ],
+                      "form_client": {
+                        "label": "Another email or phone",
+                        "label_es": "Otro correo o teléfono"
+                      }
                     },
                     {
                       "key": "done",
@@ -7606,7 +7630,11 @@
                         "no gracias",
                         "ninguno",
                         "ninguna"
-                      ]
+                      ],
+                      "form_client": {
+                        "label": "Finish",
+                        "label_es": "Terminar"
+                      }
                     }
                   ]
                 },
@@ -7647,7 +7675,11 @@
                           "description": "The carrier tracking number, as the customer said it."
                         }
                       ],
-                      "exact": true
+                      "exact": true,
+                      "form_client": {
+                        "label": "Tracking number",
+                        "label_es": "Número de rastreo"
+                      }
                     }
                   ]
                 },
@@ -7682,7 +7714,11 @@
                         "en tienda",
                         "en una tienda",
                         "en la tienda"
-                      ]
+                      ],
+                      "form_client": {
+                        "label": "Store purchase",
+                        "label_es": "Compra en tienda"
+                      }
                     }
                   ]
                 },

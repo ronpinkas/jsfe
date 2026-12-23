@@ -1,3 +1,4 @@
+import {RANK_LABEL_JS} from './rank-label.js';
 import {ANSWER_WORDS} from '../helpers/answer.js';
 import {CONTEXTUAL_RESPONSES_REQUIREMENT,hasFormResponse,contextualResponseRuntimeSteps} from '../helpers/contextual-response.js';
 /**
@@ -203,6 +204,14 @@ function validateFormClientControls(id, inputs) {
    const all = (inputs || []).flatMap((input) => input.any_of || [input]);
    const fail = (input, message) => { throw new Error(`FORM ${id}: ${input.name} form_client ${message}`); };
    for (const input of all) {
+      for (const choice of input.profile?.choices || []) {
+         const display = choice.form_client;
+         if (display === undefined || display === false) continue;
+         if (!display || !['label','label_es'].every(k => typeof display[k] === 'string' && display[k].trim()) ||
+             Object.keys(display).some(k => k !== 'label' && k !== 'label_es')) {
+            fail(input, 'choice ' + choice.key + ' needs false or {label, label_es}');
+         }
+      }
       const declared = input.form_client;
       if (declared === undefined || declared === false) continue;
       else if (!declared || typeof declared !== 'object' || Array.isArray(declared)) fail(input, 'must be false or {control?, autofill?, ...}');
@@ -592,8 +601,6 @@ const rankedMiss=(id)=>SIDE(id,"(formMustComplete(cargo,form,input) ? (missFormI
 // call moved to text hangs up (prod 2026-10-28: 7 of 7 such picks were wrong). TEXTO and keypad 9 are read before it.
 const ESCAPES_JS="[{key:'__agent',label:'speak with a person (a live agent)'}]";
 const rankedChoices=(id,from)=>SET(id,'ranked',`(${from}).concat(${ESCAPES_JS})`);
-// A choice as the ranker is offered it: its key, and its label or its worded phrases.
-const RANK_LABEL_JS="function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));}";
 // The choices of this form's OTHER inputs that the answer could also set (the word reader reads them all: 'LO VENCIDO' at
 // the pay confirmation): the ranker is offered every choice the reader would accept (owner 2026-10-28). A confirmation
 // input is answered only when asked, a current_only choice only at its own question (as the reader reads it), and a key
