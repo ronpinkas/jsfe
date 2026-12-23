@@ -88,7 +88,7 @@ export const FIELD_PRESETS = {
    city: { label: 'city', label_es: 'ciudad', argument_description: 'The name of a city', profile: { kind: 'text' }, question: 'What city?', question_es: '¿En qué ciudad?' },
    state: { label: 'state', label_es: 'estado', profile: { kind: 'pattern', regex: '^\\s*(?:Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|District of Columbia|Puerto Rico|AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC|PR)\\s*$' },
       question: 'What state?', question_es: '¿En qué estado?' },
-   card_number: { label: 'card number', label_es: 'número de tarjeta', accumulate: true, accumulate_first: '^[2-6]', profile: { kind: 'digits', min: 13, max: 19 }, digits: { min: 13, max: 19, complete:[{first:'4',lengths:[16,19]},{first:'25',lengths:[16]},{first:'3',lengths:[15]},{first:'6',lengths:[16,19]}] },
+   card_number: { label: 'card number', label_es: 'número de tarjeta', accumulate: true, accumulate_first: '^[2-6]', profile: { kind: 'digits', min: 13, max: 19 }, digits: { min: 13, max: 19, complete:[{first:'4',lengths:[16]},{first:'25',lengths:[16]},{first:'3',lengths:[15]},{first:'6',lengths:[16]}] },
       rank_parameters: [{ name: 'card_number', description: 'The card number, every digit as the caller said it.' }],
       pii: true, validator: 'validate-card-number',
       length_message: 'I heard {heard} digits; a card number has 16, or 15 for American Express.', length_message_es: 'Escuché {heard} dígitos; el número de la tarjeta tiene 16, o 15 si es American Express.',
@@ -1037,10 +1037,12 @@ const formDone = {
 
 // ── validators (contract: { input, value } → cargo.inputCheck = { ok, value, message, message_es }) ────────────────
 const validators = [
+   // A Visa (4) or a number starting with 6 has 16 digits (owner 2026-12-23): one keyed too long passes Luhn one time in ten, and
+   // all 7 such charges since 11-09 failed at the gateway.
    { id: 'validate-card-number', name: 'ValidateCardNumber', version: '1.0.0', scope: 'isolated',
-      description: 'Validator: a card number passes the Luhn check (validateCardNumber); normalizes to its digits. Params: form, input, value, values, reading (it reads value).',
+      description: 'Validator: a card number passes the Luhn check (validateCardNumber), and one starting with 4 or 6 has 16 digits; normalizes to its digits. Params: form, input, value, values, reading (it reads value).',
       parameters: [{ name: 'input', type: 'string', description: 'input name' }, { name: 'value', type: 'string', description: 'the reading' }],
-      steps: [SIDE('vcn_check', "(cargo.inputCheck = validateCardNumber(value) ? { ok: true, value: String(value).replace(/\\D/g, '') } : { ok: false, message: \"That card number doesn't look right.\", message_es: 'Ese número de tarjeta no parece correcto.' }, true)")] },
+      steps: [SIDE('vcn_check', "(cargo.inputCheck = /^[46]/.test(String(value).replace(/\\D/g, '')) && String(value).replace(/\\D/g, '').length !== 16 ? { ok: false, message: 'I heard ' + String(value).replace(/\\D/g, '').length + ' digits; a card number has 16, or 15 for American Express.', message_es: 'Escuché ' + String(value).replace(/\\D/g, '').length + ' dígitos; el número de la tarjeta tiene 16, o 15 si es American Express.' } : validateCardNumber(value) ? { ok: true, value: String(value).replace(/\\D/g, '') } : { ok: false, message: \"That card number doesn't look right.\", message_es: 'Ese número de tarjeta no parece correcto.' }, true)")] },
    { id: 'validate-card-expiration', name: 'ValidateCardExpiration', version: '1.0.0', scope: 'isolated',
       description: 'Validator: month (a number or its English or Spanish name) and year, a real month, not expired (validateExpiration). Normalizes to MMYY. Params: form, input, value, values, reading (it reads value).',
       parameters: [{ name: 'input', type: 'string', description: 'input name' }, { name: 'value', type: 'string', description: 'the reading' }, { name: 'reading', type: 'object', description: 'the reading, with the answer as said (raw)' }],

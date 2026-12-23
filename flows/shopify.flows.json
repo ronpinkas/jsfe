@@ -4732,7 +4732,7 @@
         "id": "detail_not_found",
         "type": "SET",
         "variable": "missing",
-        "value": "!!result && (result.notFound === true || result.error === 'Order not found. Please verify the order number.')"
+        "value": "!!result && (result.notFound === true || result.identifierMismatch === true || result.error === 'Order not found. Please verify the order number.')"
       },
       {
         "id": "detail_service_failed",

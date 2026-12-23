@@ -6957,7 +6957,7 @@
         "id": "af_keypad",
         "type": "SET",
         "variable": "af_digits",
-        "value": "({ card: { min: 13, max: 19, complete: [{ first: '4', lengths: [16, 19] }, { first: '25', lengths: [16] }, { first: '3', lengths: [15] }, { first: '6', lengths: [16, 19] }] }, exp: { min: 3, max: 6 }, cvv: { min: 3, max: 4 }, zip: { min: 5, max: 5 } })[kind] || null"
+        "value": "({ card: { min: 13, max: 19, complete: [{ first: '4', lengths: [16] }, { first: '25', lengths: [16] }, { first: '3', lengths: [15] }, { first: '6', lengths: [16] }] }, exp: { min: 3, max: 6 }, cvv: { min: 3, max: 4 }, zip: { min: 5, max: 5 } })[kind] || null"
       },
       {
         "id": "af_sensitive",
@@ -6996,7 +6996,7 @@
         "id": "af_read",
         "type": "SET",
         "variable": "af_value",
-        "value": "cargo.choice === 'link' ? '' : (function() { var d = String(cargo.choiceText || '').replace(/[^0-9]/g, ''); if (kind === 'card') { return validateCardNumber(d) ? d : ''; } if (kind === 'exp') { if (d.length === 6 && /^(0[1-9]|1[0-2])20\\d\\d$/.test(d)) { d = d.slice(0, 2) + d.slice(4); } else if (d.length === 5 && /^[1-9]20\\d\\d$/.test(d)) { d = '0' + d.charAt(0) + d.slice(3); } var mm = d.length === 3 ? '0' + d.charAt(0) : d.slice(0, 2), yy = d.length === 3 ? d.slice(1) : d.slice(2, 4); return (d.length === 3 || d.length === 4) && parseInt(mm, 10) >= 1 && parseInt(mm, 10) <= 12 && validateExpiration(mm, yy) ? mm + yy : ''; } if (kind === 'cvv') { return /^\\d{3,4}$/.test(d) ? d : ''; } if (kind === 'zip') { return /^\\d{5}$/.test(d) ? d : ''; } return ''; })()"
+        "value": "cargo.choice === 'link' ? '' : (function() { var d = String(cargo.choiceText || '').replace(/[^0-9]/g, ''); if (kind === 'card') { return validateCardNumber(d) && (d.length === 16 || !/^[46]/.test(d)) ? d : ''; } if (kind === 'exp') { if (d.length === 6 && /^(0[1-9]|1[0-2])20\\d\\d$/.test(d)) { d = d.slice(0, 2) + d.slice(4); } else if (d.length === 5 && /^[1-9]20\\d\\d$/.test(d)) { d = '0' + d.charAt(0) + d.slice(3); } var mm = d.length === 3 ? '0' + d.charAt(0) : d.slice(0, 2), yy = d.length === 3 ? d.slice(1) : d.slice(2, 4); return (d.length === 3 || d.length === 4) && parseInt(mm, 10) >= 1 && parseInt(mm, 10) <= 12 && validateExpiration(mm, yy) ? mm + yy : ''; } if (kind === 'cvv') { return /^\\d{3,4}$/.test(d) ? d : ''; } if (kind === 'zip') { return /^\\d{5}$/.test(d) ? d : ''; } return ''; })()"
       },
       {
         "id": "af_reentry_check",
@@ -9562,7 +9562,7 @@
     "name": "ValidateCardNumber",
     "version": "1.0.0",
     "scope": "isolated",
-    "description": "Validator: a card number passes the Luhn check (validateCardNumber); normalizes to its digits. Params: form, input, value, values, reading (it reads value).",
+    "description": "Validator: a card number passes the Luhn check (validateCardNumber), and one starting with 4 or 6 has 16 digits; normalizes to its digits. Params: form, input, value, values, reading (it reads value).",
     "parameters": [
       {
         "name": "input",
@@ -9587,7 +9587,7 @@
         "id": "vcn_check",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "(cargo.inputCheck = validateCardNumber(value) ? { ok: true, value: String(value).replace(/\\D/g, '') } : { ok: false, message: \"That card number doesn't look right.\", message_es: 'Ese número de tarjeta no parece correcto.' }, true)"
+        "value": "(cargo.inputCheck = /^[46]/.test(String(value).replace(/\\D/g, '')) && String(value).replace(/\\D/g, '').length !== 16 ? { ok: false, message: 'I heard ' + String(value).replace(/\\D/g, '').length + ' digits; a card number has 16, or 15 for American Express.', message_es: 'Escuché ' + String(value).replace(/\\D/g, '').length + ' dígitos; el número de la tarjeta tiene 16, o 15 si es American Express.' } : validateCardNumber(value) ? { ok: true, value: String(value).replace(/\\D/g, '') } : { ok: false, message: \"That card number doesn't look right.\", message_es: 'Ese número de tarjeta no parece correcto.' }, true)"
       }
     ],
     "variables": {
@@ -9600,7 +9600,7 @@
         "type": "object",
         "value": {
           "version": 1,
-          "summary": "Validator: a card number passes the Luhn check (validateCardNumber); normalizes to its digits. Params: form, input, value, values, reading (it reads value).",
+          "summary": "Validator: a card number passes the Luhn check (validateCardNumber), and one starting with 4 or 6 has 16 digits; normalizes to its digits. Params: form, input, value, values, reading (it reads value).",
           "parametersFrom": "parameters",
           "role": "worker",
           "result": {
@@ -10087,8 +10087,7 @@
                 {
                   "first": "4",
                   "lengths": [
-                    16,
-                    19
+                    16
                   ]
                 },
                 {
@@ -10106,8 +10105,7 @@
                 {
                   "first": "6",
                   "lengths": [
-                    16,
-                    19
+                    16
                   ]
                 }
               ]
@@ -11726,8 +11724,7 @@
                 {
                   "first": "4",
                   "lengths": [
-                    16,
-                    19
+                    16
                   ]
                 },
                 {
@@ -11745,8 +11742,7 @@
                 {
                   "first": "6",
                   "lengths": [
-                    16,
-                    19
+                    16
                   ]
                 }
               ]
