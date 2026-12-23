@@ -1,5 +1,5 @@
 /** An order number that is under another email or phone is not found for this customer, so the shared question (another contact,
- * a tracking number, a store purchase) is asked (owner 2026-12-23; prod 12-23 05:39 S1459270 ended with "I wasn't able to help").
+ * a tracking number, a store purchase) is asked (owner 2026-12-23; prod 2026-12-23: it ended with "I wasn't able to help").
  * A failed service is still a failed service. */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
