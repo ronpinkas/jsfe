@@ -1323,7 +1323,8 @@
             },
             "validator": "shopify-ql-product-city-validate",
             "question": "What city and state, or ZIP code, are you near? I'll find stores with this item in stock.",
-            "question_es": "¿Cerca de qué ciudad y estado, o código postal, está? Buscaré tiendas con este producto disponible."
+            "question_es": "¿Cerca de qué ciudad y estado, o código postal, está? Buscaré tiendas con este producto disponible.",
+            "checked_by": "shopify-ql-product-city-validate"
           }
         ]
       },
@@ -2660,7 +2661,8 @@
             },
             "validator": "shopify-ql-product-city-validate",
             "question": "I couldn't find that location. What city and state, or ZIP code, are you near?",
-            "question_es": "No encontré ese lugar. ¿Cerca de qué ciudad y estado, o código postal, está?"
+            "question_es": "No encontré ese lugar. ¿Cerca de qué ciudad y estado, o código postal, está?",
+            "checked_by": "shopify-ql-product-city-validate"
           }
         ]
       },
@@ -5359,7 +5361,7 @@
         "id": "dk_follow_up_offers",
         "type": "SET",
         "variable": "offers",
-        "value": "(cargo.orderListShown=false,(function orderOffers(){ /* owner 2026-11-20: offer only what this order can answer now, never the question just answered */\n const o=((cargo.orderDetails || {})[cargo.orderFocus] || {}).order || {};\n const shipped=!o.cancelled && ((o.fulfillments || []).some(f=>(f.tracking || []).some(t=>t && t.number)) || ['FULFILLED','PARTIALLY_FULFILLED'].includes(String(o.fulfillmentStatus || '')));\n const ask=cargo.orderAsk || 'details';\n const say=es=>{const offers=[shipped && ask!=='track' && (es?'dónde está':'where it is'),shipped && ask!=='delivery' && (es?'cuándo llega':'when it arrives'),!['items','details'].includes(ask) && (es?'qué tiene':'what is in it')].filter(Boolean);\n  if(!offers.length)return '';\n  const last=offers[offers.length-1],list=offers.length===1?last:offers.slice(0,-1).join(', ')+(es?' o ':offers.length>2?', or ':' or ')+last;\n  return (es?' Puede preguntar ':' You can ask ')+list+'.';};\n return {en:say(false),es:say(true)};\n})())"
+        "value": "(cargo.orderListShown=false,(function orderOffers(){ /* owner 2026-11-20: offer only what this order can answer now, never the question just answered */\n const o=((cargo.orderDetails || {})[cargo.orderFocus] || {}).order || {};\n const shipped=!o.cancelled && ((o.fulfillments || []).some(f=>(f.tracking || []).some(t=>t && t.number)) || ['FULFILLED','PARTIALLY_FULFILLED'].includes(String(o.fulfillmentStatus || '')));\n const ask=cargo.orderAsk || 'details';\n const say=es=>{const offers=[shipped && ask!=='track' && (es?'dónde está':'where it is'),shipped && ask!=='delivery' && (es?'cuándo llega':'when it arrives'),!['items','details'].includes(ask) && (es?'qué tiene':'what is in it')].filter(Boolean),report=o.orderNumber?(es?'reportar un problema con él':'report a problem with it'):'';\n  if(!offers.length)return report?(es?' Puede ':' You can ')+report+'.':'';\n  const last=offers[offers.length-1],list=offers.length===1?last:offers.slice(0,-1).join(', ')+(es?' o ':offers.length>2?', or ':' or ')+last;\n  return (es?' Puede preguntar ':' You can ask ')+list+(report?(es?', o ':', or ')+report:'')+'.';};\n return {en:say(false),es:say(true)};\n})())"
       },
       {
         "id": "dk_follow_up",
@@ -6807,6 +6809,9 @@
           ]
         }
       },
+      "problem_item": "",
+      "problem_context": "",
+      "problem_context_es": "",
       "order_other": {
         "type": "array",
         "value": [
@@ -6824,8 +6829,19 @@
             "route": "new_request"
           },
           {
+            "key": "problem",
+            "label": "reports a problem with an order, received, not yet or cancelled: they ordered the wrong item, size, color or quantity by mistake, the store cancelled it, an item is missing from it, the wrong item came, something is damaged or not working, a package shown as delivered never arrived or went to the wrong address, or says they want to report a problem with the order; never a request to cancel or change it",
+            "parameters": [
+              {
+                "name": "item",
+                "type": "string",
+                "description": "The item with the problem, as said: its name or its number in the order; 'the whole order' when it says the order or package itself never arrived. Empty when the message says neither."
+              }
+            ]
+          },
+          {
             "key": "other",
-            "label": "asks something about an order that its status, delivery date, tracking or items cannot answer (a refund or money back, a package shown as delivered that never arrived, delivered to the wrong address, missing items); never a request to speak to a person (agent, human, representative) or to open a case, ticket or complaint"
+            "label": "asks something about an order that its status, delivery date, tracking or items cannot answer (such as a refund or money back); never a problem with the order; never a request to speak to a person (agent, human, representative) or to open a case, ticket or complaint"
           }
         ]
       }
@@ -7008,6 +7024,59 @@
         }
       },
       {
+        "id": "order_reply_problem_item",
+        "type": "SET",
+        "variable": "problem_item",
+        "value": "response && response.arguments ? String(response.arguments.item || '').trim() : ''"
+      },
+      {
+        "id": "order_reply_problem_context",
+        "type": "SET",
+        "variable": "problem_context",
+        "value": "cargo.orderFocus ? 'order ' + cargo.orderFocus : 'order'"
+      },
+      {
+        "id": "order_reply_problem_context_es",
+        "type": "SET",
+        "variable": "problem_context_es",
+        "value": "cargo.orderFocus ? 'pedido ' + cargo.orderFocus : 'pedido'"
+      },
+      {
+        "id": "order_reply_problem",
+        "type": "CASE",
+        "branches": {
+          "condition: !!response && response.key === 'problem' && !!(cargo.shopifyOptions && cargo.shopifyOptions.problem_flow)": {
+            "id": "order_reply_problem_handler",
+            "type": "FLOW",
+            "value": "{{cargo.shopifyOptions.problem_flow}}",
+            "callType": "reboot",
+            "parameters": {
+              "order": "{{cargo.orderFocus}}",
+              "said": "{{value}}",
+              "item": "{{problem_item}}"
+            }
+          },
+          "condition: !!response && response.key === 'problem'": {
+            "id": "order_reply_problem_support",
+            "type": "FLOW",
+            "value": "contact-support",
+            "callType": "reboot",
+            "parameters": {
+              "opening_prompt": "I'm sorry about the problem with your order.",
+              "opening_prompt_es": "Lamento el problema con su pedido.",
+              "support_context": "{{problem_context}}",
+              "support_context_es": "{{problem_context_es}}"
+            }
+          },
+          "default": {
+            "id": "order_reply_problem_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "order_reply_reverify",
         "type": "FLOW",
         "value": "shopify-ql-order-gate",
@@ -7138,7 +7207,8 @@
             "digits": {
               "min": 1,
               "max": 1
-            }
+            },
+            "checked_by": "shopify-ql-order-reply-check"
           }
         ]
       },

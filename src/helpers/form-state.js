@@ -38,6 +38,12 @@ export function resolveFormInputs(inputs, presets = {}) {
       if(input.declinable!==undefined&&(input.declinable!==true||!input.profile||input.form||input.any_of||input.bind||input.confirmation||input.profile.kind==='choice'||input.proposal!==undefined))throw new Error(`FORM declinable ${input.name} must be true on a readable leaf input that is not a choice, a confirmation or a proposal`);
       if(input.meaning!==undefined)throw new Error('FORM meaning is retired; use a contextual response description');
       if(input.response!==undefined){if(!input.profile || input.form || input.any_of || input.bind)throw new Error('FORM response requires a readable leaf input');validateFormResponse(input.response);}
+      if(input.checked_by!==undefined&&(typeof input.checked_by!=='string'||!input.checked_by||!input.profile||input.form||input.any_of||input.bind||input.response!==undefined||input.confirmation))throw new Error(`FORM checked_by ${input.name} names the flow that ranks its answer, on a readable leaf input without a response or a confirmation`);
+      // on_question: what a reply about the question itself does: a flow that answers it (the question follows), or 'answer' (it is the answer).
+      if(input.on_question!==undefined&&(typeof input.on_question!=='string'||!/^[\w-]+$/.test(input.on_question)||!input.profile||input.form||input.any_of||input.bind||input.checked_by||input.confirmation||input.on_question==='answer'&&input.validator))throw new Error(`FORM on_question ${input.name} names a flow, or is 'answer' on an input without a validator, on a leaf input the reply ranker judges`);
+      if(input.revise!==undefined&&input.revise!=='dispatch')throw new Error(`FORM revise ${input.name} is 'dispatch'`);
+      // contact_answer: the answer is a phone or an email; given in a sentence, the reply ranker judges it and a model extracts it before the validator.
+      if(input.contact_answer!==undefined&&(input.contact_answer!==true||!input.validator||input.profile?.accept_other!==true&&input.profile?.kind!=='text'||input.checked_by||input.response||input.confirmation))throw new Error(`FORM contact_answer ${input.name} is true, on a free-text input with a validator`);
       if(input.proposal!==undefined){
          if(!input.profile || input.form || input.any_of || input.bind)throw new Error('FORM proposal requires a readable leaf input; declare it on each group member or inside the subform');
          validateFormProposalPolicy(input.proposal);
@@ -125,7 +131,9 @@ export function nextFormInput(state, cargo = {}) {
    return ready?.name || (missing.length||relevant.some(input=>formCondition(input,state.values,cargo,state)===null||requirement(input)===null)?'__blocked__':'');
 }
 export function formInputChain(forms, id, cargo = {}) {
-   const out = [], seen = new Set();
+   const out = [], seen = new Set(), origin = id;
+   // A confirmation of a proposed value still takes a correction of it.
+   const proposing = !!forms[origin]?.proposalPrompt;
    const walk=(target,scope,prefix='',prefixEs='',activation=null,entries=null)=>{
       if(!forms[target]||seen.has(target))return;
       seen.add(target);
@@ -151,6 +159,9 @@ export function formInputChain(forms, id, cargo = {}) {
             walk(child,scope,spec.label || prefix,spec.label_es || spec.label || prefixEs,activation||dormant,dormant?spec.activate_on:childEntries);
          } else for(const input of spec.any_of || [spec]) {
             if(entries&&!entries.includes(input.name))continue;
+            // `revise: 'dispatch'`: once another form has accepted this value, a sub-form does not read a change of it;
+            // the change is a new request (the ranker's new_request, then intent detection).
+            if(input.revise==='dispatch'&&target!==origin&&!proposing&&hasFormValue(state.values[input.name]))continue;
             const inputCondition=formCondition(input,state.values,cargo,state);
             // A dormant plain input that declares activate proposes its controllers when it is answered.
             const inputDormant=inputCondition!==true&&!activation&&!input.form&&input.activate!==undefined?dormantActivation(input,state,cargo):null;
@@ -179,6 +190,20 @@ export function formLengthMessage(spec,miss,language='en'){
    const lengths=miss.min===miss.max?String(miss.min):(es?`de ${miss.min} a ${miss.max}`:`${miss.min} to ${miss.max}`);
    const template=(es?spec.length_message_es:spec.length_message)||(es?'Escuché {heard} dígitos; se necesitan {lengths}.':`I heard {heard} digits; the ${String(spec.label||'answer').split(': ').pop()} has {lengths}.`);
    return String(template).replace(/\{heard\}/g,String(miss.heard)).replace(/\{lengths\}/g,lengths);
+}
+/** Whether the reply ranker must judge this answer before it is accepted or refused (docs/copilot-reference.md, "Unconfirmed answers").
+ * An open reading (the reader took the words as they are) with no validator, or that its validator refused or kept without
+ * confirming (`unverified: true`), and only as the reply to the field's own question (`answered`): elsewhere (a read-back, an
+ * extracted argument) the ranker has read the reply already. A value a reader recognized or a validator confirmed is never ranked,
+ * nor is a field that names the flow that ranks its answer itself (`checked_by`), or whose own reader does (`response`, `confirmation`),
+ * nor any answer of a form that opts out (`rank_answers: false`, its sub-forms included). A card's fields are never `answered`: what is
+ * typed into a labelled field is that field's value (owner 2026-12-22). */
+export function formAnswerNeedsGate(cargo,reading,check) {
+   const state=cargo.forms[reading.form],spec=state&&state.specs.flatMap(s=>s.any_of||[s]).find(s=>s.name===reading.name);
+   if(!spec||spec.checked_by||spec.response!==undefined||spec.confirmation||reading.answered!==true||reading.declined===true||reading.keypad===true||reading.origin&&reading.origin!=='answer'
+      ||reading.fromPending||reading.proposalResume||reading.proposalApproval||reading.revalidate)return false;
+   for(let form=state,seen=new Set();form&&!seen.has(form.id);form=cargo.forms[form.parent]){seen.add(form.id);if(form.rank_answers===false)return false;}
+   return !!check&&reading.open===true&&/\p{L}/u.test(String(reading.value??''))&&(!reading.validator||check.ok!==true||check.unverified===true);
 }
 /** Attach the canonical field contract to every claim, including independent ambiguity groups. */
 export function enrichFormMatches(matches,chain,form,names=[],asked='') {
@@ -234,7 +259,7 @@ export function settleFormActivations(batch={},cargo=null) {
       rejected:rejected.map(h=>h.activation_inferred?{...h,...h.activation_entry,activation_inferred:false}:h),pending:pending.concat(accepted.filter(h=>held.has(h.activation_group))).filter(h=>!discarded.has(h.activation_group)).map(h=>held.has(h.activation_group)?{...h,ok:undefined,outcome:'pending',silent:true}:h)};
 }
 /** Explicit ownership: unrelated tasks and sibling inputs never share an instance by definition id. */
-export function openFormInstance(cargo, definition, specs, { parent = null, input = '', resume = '', task = '', providers = null, questions = null, context = false, resume_on_parent_change = undefined, incomplete_outcome = undefined, on_exhausted = undefined, on_no = undefined, acknowledge = undefined, must_complete = undefined, first_task = undefined, first_task_es = undefined, user_description = undefined, user_description_es = undefined } = {}) {
+export function openFormInstance(cargo, definition, specs, { parent = null, input = '', resume = '', task = '', providers = null, questions = null, context = false, resume_on_parent_change = undefined, incomplete_outcome = undefined, on_exhausted = undefined, on_no = undefined, acknowledge = undefined, must_complete = undefined, first_task = undefined, first_task_es = undefined, user_description = undefined, user_description_es = undefined, process = undefined, rank_answers = undefined } = {}) {
    const incomplete=validateFormIncompleteOutcome(incomplete_outcome);
    validateFormExhaustion(on_exhausted);
    if(acknowledge!==undefined&&acknowledge!=='all'&&acknowledge!=='data')throw new Error("FORM acknowledge must be 'all' or 'data'");
@@ -252,6 +277,8 @@ export function openFormInstance(cargo, definition, specs, { parent = null, inpu
       if(first_task_es!==undefined)existing.first_task_es=first_task_es;
       if(user_description!==undefined)existing.user_description=user_description;
       if(user_description_es!==undefined)existing.user_description_es=user_description_es;
+      if(process!==undefined)existing.process=process;
+      if(rank_answers!==undefined)existing.rank_answers=rank_answers;
       if(acknowledge!==undefined)existing.acknowledge=acknowledge;
       return resume;
    }
@@ -270,6 +297,8 @@ export function openFormInstance(cargo, definition, specs, { parent = null, inpu
          if(first_task_es!==undefined)cargo.forms[child].first_task_es=first_task_es;
          if(user_description!==undefined)cargo.forms[child].user_description=user_description;
          if(user_description_es!==undefined)cargo.forms[child].user_description_es=user_description_es;
+         if(process!==undefined)cargo.forms[child].process=process;
+         if(rank_answers!==undefined)cargo.forms[child].rank_answers=rank_answers;
          if(acknowledge!==undefined)cargo.forms[child].acknowledge=acknowledge;
          return child;
       }
@@ -277,7 +306,7 @@ export function openFormInstance(cargo, definition, specs, { parent = null, inpu
    cargo.formSequence = Number(cargo.formSequence || 0) + 1;
    const id = `${definition}:${cargo.formSequence}`;
    cargo.forms[id] = { id, definition, task: owner?.task || task || id, parent, result_input: input,
-      on_exhausted:on_exhausted || '', on_no:on_no || '', must_complete:must_complete===true, ...(first_task!==undefined?{first_task}:{}), ...(first_task_es!==undefined?{first_task_es}:{}), ...(user_description!==undefined?{user_description}:{}), ...(user_description_es!==undefined?{user_description_es}:{}), ...(acknowledge!==undefined?{acknowledge}:{}), incomplete_outcome:incomplete, context_only:!!context, resume_on_parent_change:resume_on_parent_change===true, parent_revision:owner?.revision ?? null, specs, values: {}, accepted: {}, errors: {}, pending: {}, seeds:{}, attempts: {}, misses:{}, feedback:{}, prepared: {}, data:{}, arguments:{}, contexts:{}, children: {}, childResults:{}, revision: 0,
+      on_exhausted:on_exhausted || '', on_no:on_no || '', must_complete:must_complete===true, ...(first_task!==undefined?{first_task}:{}), ...(first_task_es!==undefined?{first_task_es}:{}), ...(user_description!==undefined?{user_description}:{}), ...(user_description_es!==undefined?{user_description_es}:{}), ...(process!==undefined?{process}:{}), ...(rank_answers!==undefined?{rank_answers}:{}), ...(acknowledge!==undefined?{acknowledge}:{}), incomplete_outcome:incomplete, context_only:!!context, resume_on_parent_change:resume_on_parent_change===true, parent_revision:owner?.revision ?? null, specs, values: {}, accepted: {}, errors: {}, pending: {}, seeds:{}, attempts: {}, misses:{}, feedback:{}, prepared: {}, data:{}, arguments:{}, contexts:{}, children: {}, childResults:{}, revision: 0,
       providers: providers || owner?.providers || null, questions: questions?.length ? questions : owner?.questions || [], status: 'collecting' };
    if (owner) {if(context){owner.contexts ||= {};owner.contexts[definition]=id;}else owner.children[input]=id;}
    return id;
@@ -711,6 +740,11 @@ export function formParentResume(cargo, id, explicit = false, ownerWork = null) 
       const parent=forms[state.parent];
       if(!parent || parent.task!==state.task || (state.context_only ? parent.contexts?.[state.definition]!==state.id : parent.children?.[state.result_input]!==state.id))return null;
       if(state.context_only && (state.resume_on_parent_change===true || state.id===id && explicit===true) && (parent.revision!==state.parent_revision || typeof ownerWork==='function' && ownerWork(cargo,parent.id)))selected={owner:parent.id,child:state.id};
+      // A sub-form yields to a change awaiting the caller's consent on the form that owns it, and keeps what it has
+      // collected (`keep`): unasked, that proposal holds every later answer behind it and the sub-form asks again
+      // for ever (prod 2026-12-21 CA2e2475af: a ZIP asked six times).
+      else if(!state.context_only && typeof ownerWork==='function' && ownerWork(cargo,parent.id))selected={owner:parent.id,child:state.id,keep:true};
+      else { /* nothing above asks for this form's turn */ }
       state=parent;
    }
    return selected && formInstanceApplies(cargo,selected.owner) ? selected : null;

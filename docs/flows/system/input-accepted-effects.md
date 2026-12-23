@@ -28,7 +28,7 @@ flowchart TD
    c4{"case"}
    n3 --> c4
    b5["set assignment_side_effect"]
-   c4 -- "ca_h.outcome === 'rejected'" --> b5
+   c4 -- "ca_h.outcome === 'rejected' && !ca_h.answered_question" --> b5
    n6["set ca_ack, ca_ack_es"]
    b5 --> n6
    c4 -- "else" --> n6

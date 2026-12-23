@@ -11,6 +11,8 @@
  *                is asked again and no flow moves. A reason question does not offer it.
  *   concern      the caller doubts the current process is what they need (offered only when a form declares
  *                user_description, passed as `concern`): the form says what it does and how to cancel, then asks again
+ *   asks         the reply is about the question itself (why it is asked, which one is meant); offered at a field's own
+ *                question (DISPATCH responseGate) and returned to the flow, which answers it or asks again
  *   choice:<key> the reply picks one of the question's declared choices (only when the step declares them); `answers`
  *                is then a reply that picks none of them
  *
@@ -20,7 +22,7 @@
 
 export const REPLY_OPTIONS = ['answers', 'abort', 'new_request', 'irrelevant'] as const;
 /** The fixed options, or `choice:<key>` for a declared choice. */
-export type ReplyOption = typeof REPLY_OPTIONS[number] | 'concern' | 'none' | `choice:${string}`;
+export type ReplyOption = typeof REPLY_OPTIONS[number] | 'concern' | 'none' | 'asks' | `choice:${string}`;
 /** A rules question's result when its message fits no rule, or no rule clears its cut: the host answers (owner 2026-12-16). */
 export const NONE_OPTION = 'none' as const;
 /** Offered when the question names what its process does (DISPATCH responseConcern, from a form's user_description). */
@@ -75,7 +77,7 @@ export interface ReplyRankRequest {
   /** what the process does (the step's responseConcern): offers `concern` */
   concern?: string;
   /** 'rules': instructions in order, one selection; `none` when nothing fits (buildReplyRankRules) */
-  mode?: 'rules';
+  mode?: 'rules' | 'gate';
   llm: { system: string; user: string; schema: Record<string, unknown> };
   systemOne: { state: Record<string, unknown>; questions: Record<string, unknown>; index: { id: string; option: ReplyOption; value?: string }[] };
 }
@@ -269,6 +271,40 @@ export function buildReplyRankRules(input: string, conversation: ReplyTurn[], ru
   };
 }
 
+/**
+ * A field's own question (DISPATCH responseGate, owner 2026-12-22): what the reply does with it, as ONE choice among options that
+ * exclude each other, judged with the least that tells them apart: the process, the question and what it expects. The best option
+ * wins; nothing is an answer by default. Measured 2026-12-22 on 274 labelled prod replies: off-topic stopped 114 of 114 runs
+ * (one yes/no per option: 63), answers kept 95%.
+ */
+export interface ReplyGate { process?: string; question: string; expects: string }
+const GATE_TASK = "What does the latest message do with the current question?";
+const GATE_CRITERIA: [ReplyOption, string][] = [
+  ['answers', 'The latest message answers the question: it gives what the question expects, or says the caller does not know it, does not have it or will not give it.'],
+  ['asks', 'The latest message is about the question itself: why it is asked, what it means or which one is meant. It gives no answer yet.'],
+  ['new_request', 'The latest message starts something else: a different service, action or topic the caller wants now, instead of answering.'],
+  ['abort', 'The latest message only withdraws the current request and asks for nothing else.'],
+  ['irrelevant', 'The latest message is a stray word, an unfinished sentence or noise, and does not say what the caller means.'],
+];
+const gateChoice = (c: ReplyChoice) => c.key === '__agent' ? 'The latest message asks to speak with a person now, instead of answering.' : `The latest message answers the question with "${c.label}", in any words.`;
+export function buildReplyGate(input: string, gate: ReplyGate, choices: ReplyChoice[] = []): ReplyRankRequest {
+  const process = String(gate.process || '').trim(), question = String(gate.question || '').trim(), expects = String(gate.expects || '').trim();
+  if (!question || !expects) throw new Error('rank_reply: a gate needs the question and what it expects');
+  const ordered: [ReplyOption, string][] = [...choices.map(c => [`${CHOICE_PREFIX}${c.key}` as ReplyOption, gateChoice(c)] as [ReplyOption, string]), ...GATE_CRITERIA];
+  const options = ordered.map(o => o[0]);
+  const facts = { ...(process ? { process } : {}), current_question: question, expects };
+  const schema = { type: 'object', additionalProperties: false, required: ['option'], properties: { option: { type: 'string', enum: options } } };
+  const system = [GATE_TASK, '', ...Object.entries(facts).map(([k, v]) => `<${k}>${v}</${k}>`), '', ...ordered.map(([o, text]) => `- ${o}: ${text}`), '', '<json-schema>', JSON.stringify(schema), '</json-schema>', '', 'Respond ONLY with valid JSON matching the schema. No other text.'].join('\n');
+  const criteria: Record<string, string> = {};
+  const index: { id: string; option: ReplyOption; value?: string }[] = [];
+  ordered.forEach(([option, text], i) => { criteria[`o${i}`] = text; index.push({ id: 'pick', option, value: `o${i}` }); });
+  return {
+    task: 'rank_reply', mode: 'gate', input, conversation: [], question, options, ...(choices.length ? { choices } : {}),
+    llm: { system, user: conversationText([], input), schema },
+    systemOne: { state: { ...facts, latest_message: input }, questions: { pick: { type: 'choice', criteria, instructions: GATE_TASK } }, index },
+  };
+}
+
 /** A text model's answer as the canonical reply; throws when it names no offered option. */
 export function decodeReplyRankLlm(text: string, request: ReplyRankRequest): { option: ReplyOption } {
   const parsed = parseJsonObject(text);
@@ -289,14 +325,21 @@ export function decodeReplyRankSystemOne(
   { threshold = REPLY_YES_THRESHOLD, cuts = REPLY_CUTS }: { threshold?: number; cuts?: Partial<Record<ReplyOption, number>> } = {}
 ): { option: ReplyOption; also?: string[]; scores: Record<string, number>; fallback: boolean } {
   const scores: Record<string, number> = {};
-  if (request.mode === 'rules') {
+  if (request.mode === 'rules' || request.mode === 'gate') {
     // One selection: the highest-rated option, if it clears its own cut; otherwise none (the host answers).
     for (const q of request.systemOne.index) {
-      const p = Number(answers?.[q.id]?.probabilities?.[q.value!]);
-      if (!Number.isFinite(p)) throw new Error(`System One: question ${q.id} unanswered`);
+      const p = answers?.[q.id]?.probabilities?.[q.value!];
+      if (typeof p !== 'number' || !(p >= 0 && p <= 1)) throw new Error(`System One: question ${q.id} unanswered`);
       scores[q.option] = p;
     }
     const best = request.options.reduce((a, b) => (scores[b] > scores[a] ? b : a));
+    // A gate's options exclude each other and cover every reply: the best one is the verdict, with no cut. A tie with `answers` is an
+    // answer (the field's validator still applies); no weight on any option is no verdict, so the host's alternate decides.
+    if (request.mode === 'gate') {
+      if (!(scores[best] > 0)) throw new Error('System One: no option of the gate has any weight');
+      return { option: scores.answers === scores[best] ? 'answers' : best, scores, fallback: false };
+    }
+    else { /* a rules question: its cut decides */ }
     return scores[best] >= (cuts[best] ?? threshold) ? { option: best, scores, fallback: false } : { option: NONE_OPTION, scores, fallback: true };
   } else {
     // the independent questions below

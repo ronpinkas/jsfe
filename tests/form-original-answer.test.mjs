@@ -8,7 +8,7 @@ const S=(id,value)=>({id,type:'SET',variable:'noop',value});
 const component=(long_name,short_name,types)=>({long_name,short_name,types});
 const tools=['geocode-zip','geocode-street','validate-address'].map(id=>({id,name:id,description:'Synthetic geocoder',parameters:{type:'object',properties:{components:{type:'string'},address:{type:'string'}}},implementation:{type:'local',function:id,retries:0}}));
 function setup(flow,{language='en',voice=true,functions={},toolDefs=[]}={}){
- const warnings=[],ai=[];const engine=new WorkflowEngine({info(){},debug(){},error(){},warn(...args){warnings.push(args.join(' '));}},async(system,user)=>{ai.push({system,user});return /voice input cleaner/.test(system)?'90015':'{"flowName":"None"}';},linkFormSchemas([...FLOWS,flow]),toolDefs,{...STANDARD_FUNCTIONS,...functions},{},false,language);engine.disableCommands();
+ const warnings=[],ai=[];const engine=new WorkflowEngine({info(){},debug(){},error(){},warn(...args){warnings.push(args.join(' '));}},async(system,user,_schema,request)=>{if(request?.task==='rank_reply')return '{"option":"answers"}';ai.push({system,user});return /voice input cleaner/.test(system)?'90015':'{"flowName":"None"}';},linkFormSchemas([...FLOWS,flow]),toolDefs,{...STANDARD_FUNCTIONS,...functions},{},false,language);engine.disableCommands();
  let session=engine.initSession('test',crypto.randomUUID(),language);session.cargo.voice=voice;
  return {ai,warnings,get session(){return session;},say:async(content,start=false)=>{session=JSON.parse(JSON.stringify(await engine.updateActivity({role:'user',content,...(start?{start:{flow:flow.id}}:{})},JSON.parse(JSON.stringify(session)))));return String(session.response||'');}};
 }

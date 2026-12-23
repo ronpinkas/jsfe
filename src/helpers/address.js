@@ -117,7 +117,7 @@ export function streetCheck(state,values,verdict,value,reading,keys,unit) {
    data.check_unit=unit&&verdict&&verdict.street?{unit:String(unit),confirmed:verdict.unit_confirmed===true}:null;
    data.check=null;data.street_city=cityFrom(verdict);data.check_street=verdict&&verdict.street?verdict.street:'';data.check_rid=verdict?verdict.response_id:'';
    // Google could not be asked, found nothing or named no street: the form goes on as before
-   if(!verdict||!verdict.street){data.validation=null;units(null);return {ok:true,value:said};}
+   if(!verdict||!verdict.street){data.validation=null;units(null);return {ok:true,value:said,unverified:true};}
    // a city the form derived from the ZIP code follows Google's, as it follows an exact street match
    if(derived&&verdict.city&&cur.city!==verdict.city){state.values.city=verdict.city;cur.city=verdict.city;}
    const ask=verdict.ask==='place'&&!verdict.zip_replaced&&derived?'':verdict.ask;
@@ -128,10 +128,10 @@ export function streetCheck(state,values,verdict,value,reading,keys,unit) {
          :['That ZIP code is in '+verdict.city+'. Is that right?','Ese código postal está en '+verdict.city+'. ¿Es correcto?'];
       const proposal={question:q[0]+' '+keys.en,question_es:q[1]+' '+keys.es,on_declined:'address-check-declined'};
       data.check={kind:ask,said,verdict,proposal,place:String(cur.zip ?? '')+'|'+String(cur.city || cur.city_state || '')};
-      return {ok:true,value:ask==='street'?verdict.street:said,proposal};
+      return {ok:true,value:ask==='street'?verdict.street:said,proposal,unverified:true};
    }
    // asked once and declined: the caller's words, not verified
-   if(ask){data.validation=null;data.street={street:said,said,verified:false,city:''};units(Object.assign({},verdict,{verified:false}));return {ok:true,value:said};}
+   if(ask){data.validation=null;data.street={street:said,said,verified:false,city:''};units(Object.assign({},verdict,{verified:false}));return {ok:true,value:said,unverified:true};}
    take(verdict,said);units(verdict);
    return {ok:true,value:said};
 }

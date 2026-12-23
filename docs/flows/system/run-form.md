@@ -24,7 +24,7 @@ flowchart TD
    c1{"case"}
    n0 --> c1
    b2["set assignment_side_effect"]
-   c1 -- "rf_parent_resume" --> b2
+   c1 -- "rf_parent_resume && !rf_parent_resume.keep" --> b2
    c3{"case"}
    b2 --> c3
    c1 -- "else" --> c3

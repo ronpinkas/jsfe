@@ -1,7 +1,8 @@
-/** A reason question (owner 2026-10-31; prod 2026-10-30: "No, la uso", "No necesito más" at a membership cancellation's
- * reason were ranked `abort` and the request ended as withdrawn). A form field whose response names what the caller does
- * not want (`reason_for` / `reason_for_from`) has its reply ranked as the reason for not wanting it: the ranker's request
- * carries `reasonFor`, offers only answers / new_request (no abort) to both executors; without it the ranking is generic. Fixture decisions only. */
+/** A reason question (owner 2026-10-31; prod 2026-10-30: "No, la uso", "No necesito más" at a membership cancellation's reason were
+ * ranked `abort` and the request ended as withdrawn). Since 2026-12-22 a form's reason question is judged by the field gate, whose
+ * process says what is being cancelled ("Cancelling your membership"), from the form's `process` or an older declaration's
+ * `reason_for` / `reason_for_from`; measured live, no reason was read as a withdrawal. The ranker's own `reasonFor` mode stays for a
+ * DISPATCH that declares responseReasonFor. Fixture decisions only. */
 import assert from 'node:assert/strict';
 import {WorkflowEngine} from '../dist/index.js';
 import {FLOWS,defineForm,linkFormSchemas} from '../dist/forms/index.js';
@@ -17,10 +18,10 @@ function fixture(response){
   inputs:[{name:'reason',profile:{kind:'text',narrative:true},response,question:'Why do you want to cancel your membership?'}],
   after:[{id:'filed',type:'SET',variable:'noop',value:'(cargo.filed=cargo.forms[form_instance].values.reason,true)'}]});
  const calls=[];
- // a stand-in ranker that withdraws on a leading "no" unless it is told the question asks for a reason
+ // a stand-in ranker that withdraws unless it is told what is being cancelled
  const ai=async(system,user,schema,r)=>{
   calls.push(r);
-  if(r.task==='rank_reply')return JSON.stringify({option:r.reasonFor ? 'answers' : 'abort'});
+  if(r.task==='rank_reply')return JSON.stringify({option:/^Cancelling/.test(r.systemOne.state.process||'') ? 'answers' : 'abort'});
   return JSON.stringify(r.task==='detect_flow'?{flowName:'None'}:{parameters:{answer:r.input}});
  };
  const engine=new WorkflowEngine(quiet,ai,linkFormSchemas([...FLOWS,form]),[],STANDARD_FUNCTIONS,{},false,'en');engine.disableCommands();engine.intentDetection='two-stage';
@@ -34,22 +35,22 @@ await test('reason_for_from: the ranker is told what the caller does not want, a
  assert.match(await t.say('start',true),/Why do you want to cancel/);
  await t.say("No, I don't use it.");
  const [r]=ranked(t);
- assert.equal(r.reasonFor,'your membership');
- assert.match(r.llm.system,/does not want \(your membership\), and asked for the reason/);
- assert.deepEqual(r.options,['answers','new_request'],'a reason question offers no abort');
- assert.ok(!/abort/.test(r.llm.system)&&r.systemOne.index.every(q=>q.option!=='abort'),'neither executor is asked about a withdrawal');
- assert.match(JSON.stringify(r.systemOne.questions),/ya no la necesito, I no longer need it/);
- assert.match(r.systemOne.state.assistant_instructions,/does not want \(your membership\)/);
+ assert.deepEqual(r.systemOne.state,{process:'Cancelling your membership',current_question:'Why do you want to cancel your membership?',expects:description,latest_message:"No, I don't use it."});
  assert.equal(t.session.cargo.filed,"No, I don't use it.");
 });
 await test('reason_for: literal words work the same',async()=>{
  const t=fixture({description,reason_for:'the service'});await t.say('start',true);await t.say('No necesito más.');
- assert.equal(ranked(t)[0].reasonFor,'the service');assert.equal(t.session.cargo.filed,'No necesito más.');
+ assert.equal(ranked(t)[0].systemOne.state.process,'Cancelling the service');assert.equal(t.session.cargo.filed,'No necesito más.');
 });
-await test('without it the ranking is generic (today\'s behaviour)',async()=>{
+await test('without it no process is stated',async()=>{
  const t=fixture({description});await t.say('start',true);await t.say('No necesito más.');
- const [r]=ranked(t);assert.equal(r.reasonFor,undefined);assert.match(r.llm.system,/I no longer want it/);assert.ok(r.options.includes('abort'));
+ const [r]=ranked(t);assert.equal(r.systemOne.state.process,undefined);assert.ok(r.options.includes('abort'));
  assert.equal(t.session.cargo.filed,undefined,'the stand-in withdrew it');
+});
+await test('a DISPATCH that declares responseReasonFor keeps the reason question',()=>{
+ const r=buildReplyRank("No, I don't use it.",[],'Why?',[],{reasonFor:'your membership'});
+ assert.match(r.llm.system,/does not want \(your membership\), and asked for the reason/);assert.deepEqual(r.options,['answers','new_request'],'no abort');
+ assert.ok(!/abort/.test(r.llm.system)&&r.systemOne.index.every(q=>q.option!=='abort'));
 });
 await test('declarations are checked',()=>{
  assert.throws(()=>fixture({description,reason_for:''}),/reason_for/);

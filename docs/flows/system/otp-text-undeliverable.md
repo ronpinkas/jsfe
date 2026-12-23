@@ -21,28 +21,33 @@ flowchart TD
    n1[["call collect-service-answer"]]
    class n1 flowstep
    n0 --> n1
-   n2["set user_choice, choice_digits, choice_email, cell_number, email"]
+   n2["set user_choice, choice_digits, choice_email, cell_number, email, choice_…"]
    n1 --> n2
    c3{"case"}
    n2 --> c3
-   b4(["replace → authenticate-user"])
+   b4(["dispatch: intent detection"])
    class b4 endstep
-   c3 -- "choice_email && validateEmail(choice_email)" --> b4
-   b5(["replace → authenticate-user"])
-   class b5 endstep
-   c3 -- "validatePhone(choice_digits)" --> b5
-   b6(["reboot → live-agent-requested"])
+   c3 -- "/[^\W\d_]/.test(user_choice) && !(choice_email && validateEmail(choic…" --> b4
+   c5{"case"}
+   c3 -- "else" --> c5
+   b6(["replace → authenticate-user"])
    class b6 endstep
-   c3 -- "isAgentRequest(user_choice)" --> b6
-   b7(["reboot → #123;#123;cargo.authCancelFlow #124;#124; 'contact-support'#125;#125;"])
+   c5 -- "choice_email && validateEmail(choice_email)" --> b6
+   b7(["replace → authenticate-user"])
    class b7 endstep
-   c3 -- "isAnswer(user_choice, 'exit') && String(user_choice #124;#124; '').trim().spl…" --> b7
-   b8(["replace → otp-text-undeliverable"])
+   c5 -- "validatePhone(choice_digits)" --> b7
+   b8(["reboot → live-agent-requested"])
    class b8 endstep
-   c3 -- "readInternationalPhone(user_choice)" --> b8
-   b9(["replace → authenticate-user"])
+   c5 -- "isAgentRequest(user_choice) #124;#124; !!choice_reply && choice_reply.key ===…" --> b8
+   b9(["reboot → #123;#123;cargo.authCancelFlow #124;#124; 'contact-support'#125;#125;"])
    class b9 endstep
-   c3 -- "else" --> b9
+   c5 -- "isAnswer(user_choice, 'exit') && String(user_choice #124;#124; '').trim().spl…" --> b9
+   b10(["replace → otp-text-undeliverable"])
+   class b10 endstep
+   c5 -- "readInternationalPhone(user_choice)" --> b10
+   b11(["replace → authenticate-user"])
+   class b11 endstep
+   c5 -- "else" --> b11
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

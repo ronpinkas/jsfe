@@ -12,7 +12,7 @@ export {attachScheduling,schedulingChangeForms} from './scheduling-flows.js';
 export const FLOWS=[...FORM_FLOWS,...ADDRESS_FLOWS,...CHOICE_FLOWS,...IDENTITY,...SEND_COPY,...TRANSFER_LINE,...STORE_CITY,...SCHEDULING].map(flow=>withSafetyRevision(flow,'dispatch-intake-2026-10-22'));
 export { FIELD_PRESETS, formFlow, declinedFlow, textValue, confirmationFirmness } from './flows.js';
 export {FLOWS as IDENTITY_FLOWS} from './identity-flows.js';
-export { linkFormSchemas, defineWorker, defineProvider, defineForm, definePerformer, validateFlowContracts, operationWorkers, providerQuestions, providerParameter } from './contracts.js';
+export { linkFormSchemas, defineWorker, defineProvider, defineForm, definePerformer, validateFlowContracts, validateReplyGates, operationWorkers, providerQuestions, providerParameter } from './contracts.js';
 
 export {compileFormPrompts} from './prompt-compiler.js';
 

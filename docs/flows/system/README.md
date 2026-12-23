@@ -1,7 +1,7 @@
 # System flows
 
 <!-- generated:start -->
-99 flows (3 entry points), 15 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
+100 flows (3 entry points), 15 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
 
 ```mermaid
 flowchart LR
@@ -32,7 +32,7 @@ flowchart LR
 | flow | kind | what it is |
 |---|---|---|
 | [no-action-needed](no-action-needed.md) | steps | Handle case where no action is needed like when user is already authenticated |
-| [contact-support](contact-support.md) | steps | Worker: give the tenant's customer-service contact information. Params: support_context(_es), closing_prompt(_es). |
+| [contact-support](contact-support.md) | steps | Worker: give the tenant's customer-service contact information. Params: support_context(_es), opening_prompt(_es), closing_prompt(_es). |
 | [authenticate-user](authenticate-user.md) | steps | Authenticate a contact using shared FORM collection and one-time-code services. |
 | [get-cell-or-email](get-cell-or-email.md) | steps | Identify a supplied contact or account number; collect missing data through a FORM, with caller-ID eligibility and bounded contact validati… |
 | [get-and-validate-otp-code](get-and-validate-otp-code.md) | steps | Collect a one-time-code answer through the owning FORM ancestry, preserving protocol commands for validation. |
@@ -90,7 +90,7 @@ flowchart LR
 | [confirm-input-proposal](confirm-input-proposal.md) | form + steps | Confirm an owned validated input candidate; retain it on yield and authorize only normal input acceptance. |
 | [confirm-input-proposal-declined](confirm-input-proposal-declined.md) | steps | Reject an owned input proposal without accepting its candidate or handing incomplete data to its parent. |
 | [request-cancelled](request-cancelled.md) | steps | Retire an explicitly withdrawn owning request and acknowledge it; preserve unknown actions for reconciliation. |
-| [read-form-response](read-form-response.md) | steps | Read the requested field with contextual DISPATCH: an answer continues, an answer with nothing usable is asked again, a withdrawal or a new… |
+| [read-form-response](read-form-response.md) | steps | Judge the reply to an open question: an answer continues as said, a stray reply is asked again, a question about the question returns to th… |
 | [collect-contextual-answer](collect-contextual-answer.md) | form + steps | Collect one open-ended answer using contextual DISPATCH and preserve the caller wording. |
 | [address-city-prompt](address-city-prompt.md) | steps | Ask which of the ZIP code's place names the address carries. |
 | [read-form-choice](read-form-choice.md) | steps | Rank an unreadable answer to a choice question and take the offered option it picks, or a request for a person or for text; otherwise ask a… |
@@ -127,6 +127,7 @@ flowchart LR
 | [store-city-check](store-city-check.md) | steps | Ask "Did you mean <store city>?" about a place that sounds like a store city and is far from every store. |
 | [store-city-declined](store-city-declined.md) | steps | NO to the store city: the caller's own words are searched, as said. |
 | [nearby-sound-alikes](nearby-sound-alikes.md) | steps | The known places (anchors) a heard place name may really be: those it sounds like, when it is far from every anchor or is no place at all. |
+| [gate-form-answer](gate-form-answer.md) | steps | Judge an unconfirmed answer with the reply ranker before the form accepts or refuses it. |
 <!-- generated:end -->
 
 ## How to read these docs

@@ -24,7 +24,7 @@ function fixture({option='answers',key='no',soft=false}={}){
  let session=engine.initSession('synthetic',crypto.randomUUID(),'en');session.cargo.voice=false;
  return {calls,contexts,cfg,get session(){return session;},async say(content,start){session=JSON.parse(JSON.stringify(await engine.updateActivity({role:'user',content,...(start?{start:{flow:'pay',arguments:{}}}:{})},session)));return session.response||'';}};
 }
-async function atConfirm(t){await t.say('start',true);const r=await t.say('fifty');assert.match(r,/Charge it now/);t.calls.length=0;t.contexts.length=0;}
+async function atConfirm(t){await t.say('start',true);const {option,key}=t.cfg;Object.assign(t.cfg,{option:'answers',key:null});const r=await t.say('fifty');Object.assign(t.cfg,{option,key});assert.match(r,/Charge it now/);t.calls.length=0;t.contexts.length=0;}
 await test('an unread decline is the NO, ranked with the confirmation question',async()=>{
  const t=fixture();await atConfirm(t);await t.say('that card was lost and I have another one');
  assert.equal(t.session.cargo.paid,undefined);assert.deepEqual(Object.values(t.session.cargo.formConfirm),['no']);assert.equal(t.session.lastTurnDispatch,undefined);

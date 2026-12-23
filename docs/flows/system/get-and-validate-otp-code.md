@@ -6,7 +6,7 @@
 > Collect a one-time-code answer through the owning FORM ancestry, preserving protocol commands for validation.
 
 - **Parameters:** none
-- **Calls:** [collect-service-answer](collect-service-answer.md) (call), [validate-otp-code](validate-otp-code.md) (replace)
+- **Calls:** [validate-otp-code](validate-otp-code.md) (checked_by, replace), [collect-service-answer](collect-service-answer.md) (call)
 - **Tools:** none
 - **Called by:** [authenticate-user](authenticate-user.md), [validate-otp-code](validate-otp-code.md)
 

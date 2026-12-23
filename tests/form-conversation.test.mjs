@@ -126,7 +126,7 @@ await test('genuine validator rejections retain max_attempts and invoke declared
 await test('a form validator message is said with the re-ask only, never before give-up',async()=>{
  const word=name=>({name,label:name,profile:{kind:'text'},question:'Say the '+name+' word.'});
  const check=W('pair-check',[S('pair',"(cargo.formCheck=values.a===values.b?{ok:true}:{ok:false,invalid:[{name:'a'},{name:'b'}],message:'THE WORDS DIFFER.',message_es:'LAS PALABRAS DIFIEREN.'},true)")],[{name:'form',type:'string'},{name:'values',type:'object'}]);
- const t=fixture([formFlow({id:'pair',name:'Pair',version:'1',inputs:[word('a'),word('b')],validator:'pair-check'}),check]);
+ const t=fixture([formFlow({id:'pair',name:'Pair',version:'1',inputs:[word('a'),word('b')],validator:'pair-check'}),check],{rank:()=>'answers'});
  await t.say('begin','pair');await t.say('x');let response=await t.say('y');
  assert.equal(response,'THE WORDS DIFFER.\n\nSay the a word.','the validator message leads the first re-asked question');
  response=await t.say('x');assert.doesNotMatch(response,/DIFFER/,'said once, with the first re-asked question');

@@ -115,6 +115,26 @@ export function formUserDescriptionSource(cargo,id,es) {
    }
    return null;
 }
+/**
+ * What the reply ranker needs to judge a reply to this input's question (owner 2026-12-22), and no more: the process (the `process` of
+ * the outermost form in the chain that declares one, so a shared sub-form speaks for the task that opened it; {{name}} is one of that
+ * form's data or values), the question, and what it expects.
+ */
+export function formGate(cargo,id,input,language='en') {
+   const state=cargo.forms[id],group=state.specs.find(s=>s.name===input||(s.any_of||[]).some(m=>m.name===input));
+   const own=group.any_of?.find(m=>m.name===input)||group,spec={...group,...own};
+   for(const key of ['question','question_es','question_from'])spec[key]=own[key]||group[key];
+   let process='';const seen=new Set();
+   for(let at=id;at&&cargo.forms[at]&&!seen.has(at);at=cargo.forms[at].parent){
+      seen.add(at);const form=cargo.forms[at];
+      if(form.process)process=form.process.replace(/\{\{(\w+)\}\}/g,(_,name)=>String(form.data?.[name]??form.values?.[name]??'')).replace(/\s+/g,' ').trim();
+   }
+   // an older declaration of a reason question names what is not wanted instead of a process
+   const unwanted=own.response?.reason_for||own.response?.reason_for_from&&state.data?.[own.response.reason_for_from];
+   if(!process&&unwanted)process='Cancelling '+unwanted;
+   const expects=[own.response?.description||own.argument_description||own.label||own.name,own.reply_context].filter(Boolean).join(' ');
+   return {process,question:formInputPrompt(cargo,id,input,spec,state.data||{},language),expects};
+}
 /** CONCERN: the description as the engine rendered it for this verdict (state.concernText), how to cancel (the global exit:
  * *, EXIT, SALIR), then the question again. */
 export function formConcernLine(cargo,id,es) {

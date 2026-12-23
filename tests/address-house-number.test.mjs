@@ -13,7 +13,7 @@ const check = (ok, label) => { assert.ok(ok, label); checks++; };
 const comp = city => [{long_name: city, short_name: city, types: ['locality']}, {long_name: 'California', short_name: 'CA', types: ['administrative_area_level_1']}];
 const ZIP = {'90023': {status: 'OK', components: comp('Commerce'), localities: ['Commerce', 'East Los Angeles', 'Los Angeles', 'Vernon']}, '91352': {status: 'OK', components: comp('Los Angeles'), localities: []}};
 const tools = ['geocode-zip', 'geocode-street'].map(id => ({id, name: id, description: 'Synthetic geocoder', parameters: {type: 'object', properties: {components: {type: 'string'}, address: {type: 'string'}}}, implementation: {type: 'local', function: id, retries: 0}}));
-const engine = new WorkflowEngine(quiet, async () => '{"flowName":"None"}', linkFormSchemas(FLOWS), tools,
+const engine = new WorkflowEngine(quiet, async(_s,_u,_m,request)=>request?.task==='rank_reply'?'{"option":"answers"}':'{"flowName":"None"}', linkFormSchemas(FLOWS), tools,
   {...STANDARD_FUNCTIONS, 'geocode-zip': async a => ZIP[(String((a && a.components) || a).match(/\d{5}/) || [])[0]] || null, 'geocode-street': async () => null}, {}, false, 'en');
 engine.disableCommands();
 let session;

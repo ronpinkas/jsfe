@@ -88,7 +88,9 @@ const atPart = async () => {
    const t = address();
    await t.say('start', true); await t.say('90001'); await t.say('Los Angeles CA'); await t.say('100 Main Street');
    assert.match(await t.say('NONE'), /100 Main/);
+   assert.deepEqual(rank.seen, ['Los Angeles CA'], 'set-up: only the city and state, which nothing confirms, were judged (gate)');
    assert.match(await t.say('wrong'), /Which part is wrong/);
+   rank.seen = [];
    return t;
 };
 const street = (t) => Object.values(t.session.cargo.forms).map((s) => s.values && s.values.street).find(Boolean);

@@ -15,8 +15,8 @@
   {
     "id": "contact-support",
     "name": "ContactSupport",
-    "version": "1.4.0",
-    "description": "Worker: give the tenant's customer-service contact information. Params: support_context(_es), closing_prompt(_es).",
+    "version": "1.5.0",
+    "description": "Worker: give the tenant's customer-service contact information. Params: support_context(_es), opening_prompt(_es), closing_prompt(_es).",
     "parameters": [
       {
         "name": "support_context",
@@ -27,6 +27,16 @@
         "name": "support_context_es",
         "type": "string",
         "description": "The same in Spanish, e.g. 'pago'"
+      },
+      {
+        "name": "opening_prompt",
+        "type": "string",
+        "description": "English sentence spoken first; default \"Sorry I couldn't help!\", or a thank-you when the exit was resolved"
+      },
+      {
+        "name": "opening_prompt_es",
+        "type": "string",
+        "description": "The same in Spanish"
       },
       {
         "name": "closing_prompt",
@@ -62,13 +72,13 @@
         "id": "set_support_message",
         "type": "SET",
         "variable": "support_message",
-        "value": "((typeof exit_outcome !== 'undefined' && exit_outcome === 'resolved') ? \"Thank you for contacting us! \" : \"Sorry I couldn't help! \") + (cargo.support_context ? \"For assistance with your \" + String(cargo.support_context).replace(/^(your|my)\\s+/i, \"\") + \", \" : \"\") + contact_info + \".\" + \" \" + (typeof closing_prompt !== \"undefined\" && closing_prompt ? closing_prompt : \"Is there anything else I can help you with?\")"
+        "value": "(typeof opening_prompt !== 'undefined' && opening_prompt ? opening_prompt + ' ' : (typeof exit_outcome !== 'undefined' && exit_outcome === 'resolved') ? \"Thank you for contacting us! \" : \"Sorry I couldn't help! \") + (cargo.support_context ? \"For assistance with your \" + String(cargo.support_context).replace(/^(your|my)\\s+/i, \"\") + \", \" : \"\") + contact_info + \".\" + \" \" + (typeof closing_prompt !== \"undefined\" && closing_prompt ? closing_prompt : \"Is there anything else I can help you with?\")"
       },
       {
         "id": "set_support_message_es",
         "type": "SET",
         "variable": "support_message_es",
-        "value": "((typeof exit_outcome !== 'undefined' && exit_outcome === 'resolved') ? \"¡Gracias por comunicarte con nosotros! \" : \"¡Lo siento, no pude ayudar! \") + (cargo.support_context ? \"Para asistencia con tu \" + String(cargo.support_context_es || cargo.support_context).replace(/^(su|sus|tu|tus|mi|mis)\\s+/i, \"\") + \", \" : \"\") + contact_info_es + \".\" + \" \" + (typeof closing_prompt_es !== \"undefined\" && closing_prompt_es ? closing_prompt_es : \"¿Hay algo más en lo que pueda ayudarte?\")"
+        "value": "(typeof opening_prompt_es !== 'undefined' && opening_prompt_es ? opening_prompt_es + ' ' : (typeof exit_outcome !== 'undefined' && exit_outcome === 'resolved') ? \"¡Gracias por comunicarte con nosotros! \" : \"¡Lo siento, no pude ayudar! \") + (cargo.support_context ? \"Para asistencia con tu \" + String(cargo.support_context_es || cargo.support_context).replace(/^(su|sus|tu|tus|mi|mis)\\s+/i, \"\") + \", \" : \"\") + contact_info_es + \".\" + \" \" + (typeof closing_prompt_es !== \"undefined\" && closing_prompt_es ? closing_prompt_es : \"¿Hay algo más en lo que pueda ayudarte?\")"
       },
       {
         "id": "say_support_message",
@@ -1419,9 +1429,11 @@
             "name": "raw",
             "label": "answer",
             "label_es": "respuesta",
+            "argument_description": "An answer to the question",
             "profile": {
               "kind": "text"
             },
+            "checked_by": "get-cell-or-email",
             "form_client": false
           }
         ]
@@ -1842,7 +1854,7 @@
         "id": "identity_contact_rank_offers",
         "type": "SET",
         "variable": "contact_rank_offers",
-        "value": "[{key:'gives_contact',label:'gives a phone number, email or account number for the account',parameters:[{name:'phone',type:'string',description:'The phone number the caller gave, as said; empty if none.'},{name:'email',type:'string',description:cargo.voice ? 'The email address the caller gave, written as an email address; empty if none. The reply is a speech transcript from a phone line, and an email is the hardest thing to say over one: everything said before at or arroba is the name part, even words that sound like a name, joined with no spaces or accents; join the spelled letters and the spoken pieces into one address (at or arroba is @, dot or punto is a period, underscore or guion bajo is _, dash or guion is -), write a spoken provider as its domain (gmail, g mail or GM is gmail.com, hotmail or hot mail is hotmail.com, yahoo is yahoo.com), when the caller corrects themselves keep only the corrected address, and never add a letter or digit the caller did not say.' : 'The email address the caller gave, as said; empty if none.'}].concat(contact_options.account_pattern ? [{name:'account_number',type:'string',description:'The account number the caller gave, as said; empty if none.'}] : [])},{key:'no_identifier',label:'does not know or does not have the phone number, email or account number on the account'},{key:'other_contact',label:'has or wants to give a different phone number or email'},{key:'__agent',label:'speak with a person (a live agent)'},{key:'exit',label:'does not want to continue and stops here'}].concat(callerTextNumber(cargo) ? [{key:'text',label:'continue by text message'}] : [])"
+        "value": "[{key:'gives_contact',label:'gives a phone number, email or account number for the account',parameters:contactArguments(cargo.voice).concat(contact_options.account_pattern ? [{name:'account_number',type:'string',description:'The account number the caller gave, as said; empty if none.'}] : [])},{key:'no_identifier',label:'does not know or does not have the phone number, email or account number on the account'},{key:'other_contact',label:'has or wants to give a different phone number or email'},{key:'__agent',label:'speak with a person (a live agent)'},{key:'exit',label:'does not want to continue and stops here'}].concat(callerTextNumber(cargo) ? [{key:'text',label:'continue by text message'}] : [])"
       },
       {
         "id": "identity_contact_rank_clear",
@@ -2363,9 +2375,11 @@
             "name": "raw",
             "label": "answer",
             "label_es": "respuesta",
+            "argument_description": "An answer to the question",
             "profile": {
               "kind": "text"
             },
+            "checked_by": "validate-otp-code",
             "form_client": false
           }
         ]
@@ -3975,9 +3989,11 @@
             "name": "raw",
             "label": "answer",
             "label_es": "respuesta",
+            "argument_description": "An answer to the question",
             "profile": {
               "kind": "text"
             },
+            "checked_by": "generic-retry-with-options",
             "form_client": false
           }
         ]
@@ -4644,6 +4660,28 @@
       "other_contact_question_es": {
         "type": "string",
         "description": "The question, Spanish"
+      },
+      "choice_asked": {
+        "type": "string",
+        "description": "The question as asked, for the reply ranker"
+      },
+      "choice_reply": {
+        "type": "object",
+        "description": "The reply ranker's verdict on an answer nothing here reads"
+      },
+      "choice_offers": {
+        "type": "array",
+        "description": "What a reply may choose besides giving a contact",
+        "value": [
+          {
+            "key": "exit",
+            "label": "does not want to give another contact and stops here"
+          },
+          {
+            "key": "__agent",
+            "label": "speak with a person (a live agent)"
+          }
+        ]
       }
     },
     "parameters": [
@@ -4691,7 +4729,18 @@
           },
           "parent_form": "{{cargo.authOptions.parent_form}}",
           "context": "account verification",
-          "context_es": "verificación de cuenta"
+          "context_es": "verificación de cuenta",
+          "profiles": [
+            {
+              "name": "raw",
+              "label": "answer",
+              "label_es": "respuesta",
+              "profile": {
+                "kind": "text"
+              },
+              "checked_by": "otp-text-undeliverable"
+            }
+          ]
         }
       },
       {
@@ -4725,6 +4774,34 @@
         "value": "''"
       },
       {
+        "id": "choice_asked",
+        "type": "SET",
+        "variable": "choice_asked",
+        "value": "language === 'es' ? other_contact_question_es : other_contact_question"
+      },
+      {
+        "id": "rank_other_contact",
+        "type": "CASE",
+        "branches": {
+          "condition: /[^\\W\\d_]/.test(user_choice) && !(choice_email && validateEmail(choice_email)) && !validatePhone(choice_digits) && !isAgentRequest(user_choice) && !isExitRequest(user_choice) && !readInternationalPhone(user_choice)": {
+            "id": "rank_other_contact_reply",
+            "type": "DISPATCH",
+            "outcome": "unresolved",
+            "reason": "auth_prompt_off_topic",
+            "onResponse": "continue",
+            "responseContext": "Current question: {{choice_asked}}",
+            "responseChoices": "choice_offers",
+            "responseVariable": "choice_reply"
+          },
+          "default": {
+            "id": "rank_other_contact_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "handle_choice",
         "type": "CASE",
         "branches": {
@@ -4748,13 +4825,13 @@
             },
             "toParent": true
           },
-          "condition: isAgentRequest(user_choice)": {
+          "condition: isAgentRequest(user_choice) || !!choice_reply && choice_reply.key === '__agent'": {
             "id": "goto_live_agent",
             "type": "FLOW",
             "value": "live-agent-requested",
             "callType": "reboot"
           },
-          "condition: isAnswer(user_choice, 'exit') && String(user_choice || '').trim().split(/\\s+/).length <= 2": {
+          "condition: isAnswer(user_choice, 'exit') && String(user_choice || '').trim().split(/\\s+/).length <= 2 || !!choice_reply && choice_reply.key === 'exit'": {
             "id": "abort_process",
             "type": "FLOW",
             "value": "{{cargo.authCancelFlow || 'contact-support'}}",
@@ -6138,9 +6215,11 @@
             "name": "raw",
             "label": "answer",
             "label_es": "respuesta",
+            "argument_description": "An answer to the question",
             "profile": {
               "kind": "text"
             },
+            "checked_by": "ask-email",
             "form_client": false
           }
         ]
@@ -6187,9 +6266,11 @@
             "name": "raw",
             "label": "answer",
             "label_es": "respuesta",
+            "argument_description": "An answer to the question",
             "profile": {
               "kind": "text"
-            }
+            },
+            "checked_by": "ask-email"
           }
         ]
       },
@@ -7232,7 +7313,7 @@
         "id": "rf_ancestor_close",
         "type": "CASE",
         "branches": {
-          "condition: rf_parent_resume": {
+          "condition: rf_parent_resume && !rf_parent_resume.keep": {
             "id": "rf_ancestor_release",
             "type": "SET",
             "variable": "assignment_side_effect",
@@ -8435,7 +8516,7 @@
         "id": "ci_enrich",
         "type": "SET",
         "variable": "ci_m",
-        "value": "enrichFormMatches(ci_m, ci_chain, form, ci_names, current)"
+        "value": "(function(m){return Object.assign({},m,{hits:m.hits.map(function(h){return h.current ? Object.assign({},h,{answered:true}) : h;})});})(enrichFormMatches(ci_m, ci_chain, form, ci_names, current))"
       },
       {
         "id": "ci_question_key",
@@ -9604,7 +9685,8 @@
     "description": "Sub-form: street address, city, state, ZIP, in any order. Result: the parent's result input (or cargo.formResults['collect-address']).",
     "scope": "isolated",
     "metadata": {
-      "formProtocol": 2
+      "formProtocol": 2,
+      "process": "Taking an address"
     },
     "parameters": [
       {
@@ -9674,6 +9756,7 @@
           {
             "label": "street address",
             "label_es": "dirección",
+            "argument_description": "A street number and street name",
             "profile": {
               "kind": "text"
             },
@@ -9685,6 +9768,7 @@
           {
             "label": "city",
             "label_es": "ciudad",
+            "argument_description": "The name of a city",
             "profile": {
               "kind": "text"
             },
@@ -9784,6 +9868,10 @@
         "type": "boolean",
         "value": false
       },
+      "form_process": {
+        "type": "string",
+        "value": "Taking an address"
+      },
       "contract": {
         "type": "object",
         "value": {
@@ -9818,7 +9906,7 @@
         "id": "collect-address_open",
         "type": "SET",
         "variable": "form_instance",
-        "value": "openFormInstance(cargo, \"collect-address\", inputs, { parent: parent_form || null, input: result_input || '', context:!!parent_form && !result_input, resume_on_parent_change: false, resume: form_instance || (!parent_form ? (cargo.formTasks || {})[\"collect-address\"] || '' : ''), providers: provides, questions: questions, incomplete_outcome: form_incomplete_outcome, on_exhausted: form_on_exhausted, on_no: form_on_no, must_complete: form_must_complete })"
+        "value": "openFormInstance(cargo, \"collect-address\", inputs, { parent: parent_form || null, input: result_input || '', context:!!parent_form && !result_input, resume_on_parent_change: false, resume: form_instance || (!parent_form ? (cargo.formTasks || {})[\"collect-address\"] || '' : ''), providers: provides, questions: questions, incomplete_outcome: form_incomplete_outcome, on_exhausted: form_on_exhausted, on_no: form_on_no, must_complete: form_must_complete, process: form_process })"
       },
       {
         "id": "collect-address_task",
@@ -11594,6 +11682,7 @@
           "street_address": {
             "label": "street address",
             "label_es": "dirección",
+            "argument_description": "A street number and street name",
             "profile": {
               "kind": "text"
             },
@@ -11603,6 +11692,7 @@
           "city": {
             "label": "city",
             "label_es": "ciudad",
+            "argument_description": "The name of a city",
             "profile": {
               "kind": "text"
             },
@@ -12786,6 +12876,18 @@
         "type": "boolean",
         "value": false
       },
+      "vb_picked": {
+        "type": "string",
+        "value": ""
+      },
+      "vb_asks": {
+        "type": "string",
+        "value": ""
+      },
+      "vb_contact": {
+        "type": "boolean",
+        "value": false
+      },
       "vb_ready": {
         "type": "boolean",
         "value": false
@@ -13000,6 +13102,53 @@
         }
       },
       {
+        "id": "vb_contact",
+        "type": "SET",
+        "variable": "vb_contact",
+        "value": "vb_ready === true && vb_h.current && vb_h.answered === true && !vb_known && !vb_h.invalid && vb_h.open === true && (formInputSpec(cargo,vb_h.form,vb_h.name) || {}).contact_answer === true && !contactAlone(vb_h.value)"
+      },
+      {
+        "id": "vb_contact_gate",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_contact": {
+            "id": "vb_contact_answer",
+            "type": "FLOW",
+            "value": "gate-form-answer",
+            "callType": "call",
+            "parameters": {
+              "form": "{{vb_h.form}}",
+              "input": "{{vb_h.name}}",
+              "contact": "{{vb_h.value}}"
+            }
+          },
+          "default": {
+            "id": "vb_contact_gate_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "vb_contact_value",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_contact": {
+            "id": "vb_contact_read",
+            "type": "SET",
+            "variable": "vb_h",
+            "value": "Object.assign({},vb_h,{open:false},cargo.inputCheck && cargo.inputCheck.contact !== undefined ? {value:cargo.inputCheck.contact} : {})"
+          },
+          "default": {
+            "id": "vb_contact_value_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "vb_validator",
         "type": "CASE",
         "branches": {
@@ -13018,6 +13167,160 @@
           },
           "default": {
             "id": "vb_validator_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "vb_gate",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_ready === true && !vb_known && !vb_h.invalid && formAnswerNeedsGate(cargo,vb_h,cargo.inputCheck)": {
+            "id": "vb_gate_answer",
+            "type": "FLOW",
+            "value": "gate-form-answer",
+            "callType": "call",
+            "parameters": {
+              "form": "{{vb_h.form}}",
+              "input": "{{vb_h.name}}"
+            }
+          },
+          "default": {
+            "id": "vb_gate_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "vb_asks",
+        "type": "SET",
+        "variable": "vb_asks",
+        "value": "cargo.inputCheck && cargo.inputCheck.asks === true ? String((formInputSpec(cargo,vb_h.form,vb_h.name) || {}).on_question || '') : ''"
+      },
+      {
+        "id": "vb_asks_keep",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_asks === 'answer'": {
+            "id": "vb_asks_kept",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(cargo.inputCheck={ok:true,value:vb_h.value},true)"
+          },
+          "default": {
+            "id": "vb_asks_keep_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "vb_asks_flow",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_asks && vb_asks !== 'answer'": {
+            "id": "vb_asks_answer",
+            "type": "FLOW",
+            "value": "{{vb_asks}}",
+            "callType": "call",
+            "parameters": {
+              "form": "{{vb_h.form}}",
+              "input": "{{vb_h.name}}",
+              "reply": "{{vb_h.value}}"
+            }
+          },
+          "default": {
+            "id": "vb_asks_flow_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "vb_asks_done",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_asks && vb_asks !== 'answer'": {
+            "id": "vb_asks_answered",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(cargo.inputCheck={ok:false,quiet:true,answered_question:true},true)"
+          },
+          "default": {
+            "id": "vb_asks_done_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "vb_picked",
+        "type": "SET",
+        "variable": "vb_picked",
+        "value": "cargo.inputCheck && cargo.inputCheck.picked || ''"
+      },
+      {
+        "id": "vb_picked_reading",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_picked": {
+            "id": "vb_picked_value",
+            "type": "SET",
+            "variable": "vb_h",
+            "value": "Object.assign({},vb_h,{value:vb_picked,open:false})"
+          },
+          "default": {
+            "id": "vb_picked_reading_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "vb_picked_check",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_picked": {
+            "id": "vb_picked_reset",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(cargo.inputCheck=vb_h.validator ? null : {ok:true,value:vb_picked},true)"
+          },
+          "default": {
+            "id": "vb_picked_check_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "vb_picked_validator",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_picked && vb_h.validator": {
+            "id": "vb_picked_validate",
+            "type": "FLOW",
+            "value": "{{vb_h.validator}}",
+            "callType": "call",
+            "parameters": {
+              "form": "{{vb_h.form}}",
+              "input": "{{vb_h.name}}",
+              "value": "{{vb_h.value}}",
+              "values": "{{vb_values}}",
+              "reading": "{{vb_h}}"
+            }
+          },
+          "default": {
+            "id": "vb_picked_validator_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"
@@ -13046,7 +13349,7 @@
         "id": "vb_candidate",
         "type": "SET",
         "variable": "vb_candidate",
-        "value": "Object.assign({},vb_h,{ok:!!(cargo.inputCheck && cargo.inputCheck.ok === true),value:cargo.inputCheck && cargo.inputCheck.value !== undefined && cargo.inputCheck.value !== null ? cargo.inputCheck.value : vb_h.value,message:cargo.inputCheck && cargo.inputCheck.message,message_es:cargo.inputCheck && cargo.inputCheck.message_es,quiet:!!(cargo.inputCheck && cargo.inputCheck.quiet)})"
+        "value": "Object.assign({},vb_h,{ok:!!(cargo.inputCheck && cargo.inputCheck.ok === true),value:cargo.inputCheck && cargo.inputCheck.value !== undefined && cargo.inputCheck.value !== null ? cargo.inputCheck.value : vb_h.value,message:cargo.inputCheck && cargo.inputCheck.message,message_es:cargo.inputCheck && cargo.inputCheck.message_es,quiet:!!(cargo.inputCheck && cargo.inputCheck.quiet),...(cargo.inputCheck && cargo.inputCheck.answered_question ? {answered_question:true} : {})})"
       },
       {
         "id": "vb_proposal_policy",
@@ -13214,7 +13517,7 @@
         "id": "ie_reject",
         "type": "CASE",
         "branches": {
-          "condition: ca_h.outcome === 'rejected'": {
+          "condition: ca_h.outcome === 'rejected' && !ca_h.answered_question": {
             "id": "ie_attempt",
             "type": "SET",
             "variable": "assignment_side_effect",
@@ -13859,7 +14162,8 @@
     "description": "Collect one protocol answer against explicit profiles and the owning FORM ancestry; return its accepted readings and original text.",
     "scope": "isolated",
     "metadata": {
-      "formProtocol": 2
+      "formProtocol": 2,
+      "process": "Answering one question"
     },
     "parameters": [
       {
@@ -13978,6 +14282,7 @@
                 "name": "raw",
                 "label": "answer",
                 "label_es": "respuesta",
+                "argument_description": "An answer to the question",
                 "profile": {
                   "kind": "text"
                 },
@@ -14034,6 +14339,10 @@
       "form_should_confirm": {
         "type": "boolean",
         "value": false
+      },
+      "form_process": {
+        "type": "string",
+        "value": "Answering one question"
       },
       "profiles": {
         "type": "array",
@@ -14125,7 +14434,7 @@
         "id": "collect-service-answer_open",
         "type": "SET",
         "variable": "form_instance",
-        "value": "openFormInstance(cargo, \"collect-service-answer\", inputs, { parent: parent_form || null, input: result_input || '', context:!!parent_form && !result_input, resume_on_parent_change: false, resume: form_instance || (!parent_form ? (cargo.formTasks || {})[\"collect-service-answer\"] || '' : ''), providers: provides, questions: questions, incomplete_outcome: form_incomplete_outcome, on_exhausted: form_on_exhausted, on_no: form_on_no, must_complete: form_must_complete })"
+        "value": "openFormInstance(cargo, \"collect-service-answer\", inputs, { parent: parent_form || null, input: result_input || '', context:!!parent_form && !result_input, resume_on_parent_change: false, resume: form_instance || (!parent_form ? (cargo.formTasks || {})[\"collect-service-answer\"] || '' : ''), providers: provides, questions: questions, incomplete_outcome: form_incomplete_outcome, on_exhausted: form_on_exhausted, on_no: form_on_no, must_complete: form_must_complete, process: form_process })"
       },
       {
         "id": "collect-service-answer_task",
@@ -14209,7 +14518,7 @@
         "id": "service_declaration",
         "type": "SET",
         "variable": "noop",
-        "value": "(function () {var state=cargo.forms[form_instance];state.data={question:question,question_es:question_es};state.specs=[{name:'answer',any_of:Array.isArray(profiles) && profiles.length?profiles:[{name:'raw',label:'answer',label_es:'respuesta',profile:{kind:'text'}}],question_from:'question',digits:keypad,answer_precheck:'service-answer-raw',as_spoken:true,own_identifiers:own_identifiers===true||own_identifiers==='true'}];return true;})()"
+        "value": "(function () {var state=cargo.forms[form_instance];state.data={question:question,question_es:question_es};state.specs=[{name:'answer',any_of:Array.isArray(profiles) && profiles.length?profiles:[{name:'raw',label:'answer',label_es:'respuesta',argument_description:'An answer to the question',profile:{kind:'text'}}],question_from:'question',digits:keypad,answer_precheck:'service-answer-raw',as_spoken:true,own_identifiers:own_identifiers===true||own_identifiers==='true'}];return true;})()"
       },
       {
         "id": "service_chain",
@@ -14668,7 +14977,8 @@
     "description": "Collect a mailing address in any order, project geocoder evidence, check it with Google Address Validation, and read the complete address back for confirmation.",
     "scope": "isolated",
     "metadata": {
-      "formProtocol": 2
+      "formProtocol": 2,
+      "process": "Taking an address"
     },
     "parameters": [
       {
@@ -14991,6 +15301,10 @@
         "type": "boolean",
         "value": false
       },
+      "form_process": {
+        "type": "string",
+        "value": "Taking an address"
+      },
       "given": {
         "type": "string",
         "value": ""
@@ -15065,7 +15379,7 @@
         "id": "collect-geocoded-address_open",
         "type": "SET",
         "variable": "form_instance",
-        "value": "openFormInstance(cargo, \"collect-geocoded-address\", inputs, { parent: parent_form || null, input: result_input || '', context:!!parent_form && !result_input, resume_on_parent_change: false, resume: form_instance || (!parent_form ? (cargo.formTasks || {})[\"collect-geocoded-address\"] || '' : ''), providers: provides, questions: questions, incomplete_outcome: form_incomplete_outcome, on_exhausted: form_on_exhausted, on_no: form_on_no, must_complete: form_must_complete })"
+        "value": "openFormInstance(cargo, \"collect-geocoded-address\", inputs, { parent: parent_form || null, input: result_input || '', context:!!parent_form && !result_input, resume_on_parent_change: false, resume: form_instance || (!parent_form ? (cargo.formTasks || {})[\"collect-geocoded-address\"] || '' : ''), providers: provides, questions: questions, incomplete_outcome: form_incomplete_outcome, on_exhausted: form_on_exhausted, on_no: form_on_no, must_complete: form_must_complete, process: form_process })"
       },
       {
         "id": "collect-geocoded-address_task",
@@ -15973,7 +16287,7 @@
         "id": "address_street_checked",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.inputCheck=(function streetCheck(state,values,verdict,value,reading,keys,unit) {\n   const data=state.data,said=String(value),cur=Object.assign({},state.values,values);\n   const derived=state.accepted?.city?.origin==='derived',cityInput=data.city_known===true;\n   const setCity=v=>{if(!v.city)return;if(cityInput){state.values.city=v.city;cur.city=v.city;}else{state.values.city_state=v.city+(v.state?', '+v.state:'');cur.city_state=state.values.city_state;}};\n   const units=v=>{data.units_needed=!!(v&&v.units_needed);};\n   // the city Google names, when the form has none yet: one of the ZIP code's listed names (accents, case, punctuation folded), or any city when it lists none\n   const fold=x=>String(x ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\n   const cityFrom=v=>{if(!v||!v.city||!cityInput||cur.city)return '';const list=data.city_choices || [];if(!list.length)return v.city;const hit=list.find(c=>fold(c.key)===fold(v.city));return hit?String(hit.key):'';};\n   const take=(v,street)=>{\n      data.validation=Object.assign({},v,{input:{street,city:String(cur.city || data.street_city || cur.city_state || ''),zip:String(cur.zip || '')}});\n      data.street={street:v.street,said:data.check?data.check.said:said,verified:v.verified,city:v.city};\n   };\n   // the staged version checked again while it waits for the caller (the proposal's refresh): the same question, while\n   // the ZIP code and city it was checked with stand (prod 2026-12-13 CA746c1e: a ZIP corrected at the proposal kept\n   // asking about the street as checked in the old one)\n   const place=String(cur.zip ?? '')+'|'+String(cur.city || cur.city_state || '');\n   if(reading&&reading.proposalResume&&!reading.proposalApproval&&data.check&&data.check.place===place)return {ok:true,value:said,proposal:data.check.proposal};\n   // YES to Google's version (the proposal's revalidation): its street, city and ZIP code\n   if(reading&&reading.proposalApproval&&data.check){\n      const v=data.check.verdict;\n      if(v.city_replaced||derived&&v.city&&cur.city!==v.city)setCity(v);\n      if(v.zip_replaced&&v.zip){state.values.zip=v.zip;cur.zip=v.zip;}\n      data.street_city=cityFrom(v);take(v,said);units(v);data.check=null;\n      return {ok:true,value:said};\n   }\n   // the unit checked with the street, and whether Google confirmed it: the unit's own check and the form's check read it\n   data.check_unit=unit&&verdict&&verdict.street?{unit:String(unit),confirmed:verdict.unit_confirmed===true}:null;\n   data.check=null;data.street_city=cityFrom(verdict);data.check_street=verdict&&verdict.street?verdict.street:'';data.check_rid=verdict?verdict.response_id:'';\n   // Google could not be asked, found nothing or named no street: the form goes on as before\n   if(!verdict||!verdict.street){data.validation=null;units(null);return {ok:true,value:said};}\n   // a city the form derived from the ZIP code follows Google's, as it follows an exact street match\n   if(derived&&verdict.city&&cur.city!==verdict.city){state.values.city=verdict.city;cur.city=verdict.city;}\n   const ask=verdict.ask==='place'&&!verdict.zip_replaced&&derived?'':verdict.ask;\n   if(ask&&!data.check_declined){\n      const q=ask==='street'?['Did you mean '+verdict.street+'?','¿Quiso decir '+verdict.street+'?']\n         :ask==='street_unconfirmed'?['I could not confirm '+said+'. Is that right?','No pude confirmar '+said+'. ¿Es correcto?']\n         :verdict.zip_replaced?['The ZIP code for that address is '+verdict.zip+'. Is that right?','El código postal de esa dirección es '+verdict.zip+'. ¿Es correcto?']\n         :['That ZIP code is in '+verdict.city+'. Is that right?','Ese código postal está en '+verdict.city+'. ¿Es correcto?'];\n      const proposal={question:q[0]+' '+keys.en,question_es:q[1]+' '+keys.es,on_declined:'address-check-declined'};\n      data.check={kind:ask,said,verdict,proposal,place:String(cur.zip ?? '')+'|'+String(cur.city || cur.city_state || '')};\n      return {ok:true,value:ask==='street'?verdict.street:said,proposal};\n   }\n   // asked once and declined: the caller's words, not verified\n   if(ask){data.validation=null;data.street={street:said,said,verified:false,city:''};units(Object.assign({},verdict,{verified:false}));return {ok:true,value:said};}\n   take(verdict,said);units(verdict);\n   return {ok:true,value:said};\n})(cargo.forms[form],values,verdict,value,reading,({en:yesNoKeys('en',cargo),es:yesNoKeys('es',cargo)}),unit), true)"
+        "value": "(cargo.inputCheck=(function streetCheck(state,values,verdict,value,reading,keys,unit) {\n   const data=state.data,said=String(value),cur=Object.assign({},state.values,values);\n   const derived=state.accepted?.city?.origin==='derived',cityInput=data.city_known===true;\n   const setCity=v=>{if(!v.city)return;if(cityInput){state.values.city=v.city;cur.city=v.city;}else{state.values.city_state=v.city+(v.state?', '+v.state:'');cur.city_state=state.values.city_state;}};\n   const units=v=>{data.units_needed=!!(v&&v.units_needed);};\n   // the city Google names, when the form has none yet: one of the ZIP code's listed names (accents, case, punctuation folded), or any city when it lists none\n   const fold=x=>String(x ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\n   const cityFrom=v=>{if(!v||!v.city||!cityInput||cur.city)return '';const list=data.city_choices || [];if(!list.length)return v.city;const hit=list.find(c=>fold(c.key)===fold(v.city));return hit?String(hit.key):'';};\n   const take=(v,street)=>{\n      data.validation=Object.assign({},v,{input:{street,city:String(cur.city || data.street_city || cur.city_state || ''),zip:String(cur.zip || '')}});\n      data.street={street:v.street,said:data.check?data.check.said:said,verified:v.verified,city:v.city};\n   };\n   // the staged version checked again while it waits for the caller (the proposal's refresh): the same question, while\n   // the ZIP code and city it was checked with stand (prod 2026-12-13 CA746c1e: a ZIP corrected at the proposal kept\n   // asking about the street as checked in the old one)\n   const place=String(cur.zip ?? '')+'|'+String(cur.city || cur.city_state || '');\n   if(reading&&reading.proposalResume&&!reading.proposalApproval&&data.check&&data.check.place===place)return {ok:true,value:said,proposal:data.check.proposal};\n   // YES to Google's version (the proposal's revalidation): its street, city and ZIP code\n   if(reading&&reading.proposalApproval&&data.check){\n      const v=data.check.verdict;\n      if(v.city_replaced||derived&&v.city&&cur.city!==v.city)setCity(v);\n      if(v.zip_replaced&&v.zip){state.values.zip=v.zip;cur.zip=v.zip;}\n      data.street_city=cityFrom(v);take(v,said);units(v);data.check=null;\n      return {ok:true,value:said};\n   }\n   // the unit checked with the street, and whether Google confirmed it: the unit's own check and the form's check read it\n   data.check_unit=unit&&verdict&&verdict.street?{unit:String(unit),confirmed:verdict.unit_confirmed===true}:null;\n   data.check=null;data.street_city=cityFrom(verdict);data.check_street=verdict&&verdict.street?verdict.street:'';data.check_rid=verdict?verdict.response_id:'';\n   // Google could not be asked, found nothing or named no street: the form goes on as before\n   if(!verdict||!verdict.street){data.validation=null;units(null);return {ok:true,value:said,unverified:true};}\n   // a city the form derived from the ZIP code follows Google's, as it follows an exact street match\n   if(derived&&verdict.city&&cur.city!==verdict.city){state.values.city=verdict.city;cur.city=verdict.city;}\n   const ask=verdict.ask==='place'&&!verdict.zip_replaced&&derived?'':verdict.ask;\n   if(ask&&!data.check_declined){\n      const q=ask==='street'?['Did you mean '+verdict.street+'?','¿Quiso decir '+verdict.street+'?']\n         :ask==='street_unconfirmed'?['I could not confirm '+said+'. Is that right?','No pude confirmar '+said+'. ¿Es correcto?']\n         :verdict.zip_replaced?['The ZIP code for that address is '+verdict.zip+'. Is that right?','El código postal de esa dirección es '+verdict.zip+'. ¿Es correcto?']\n         :['That ZIP code is in '+verdict.city+'. Is that right?','Ese código postal está en '+verdict.city+'. ¿Es correcto?'];\n      const proposal={question:q[0]+' '+keys.en,question_es:q[1]+' '+keys.es,on_declined:'address-check-declined'};\n      data.check={kind:ask,said,verdict,proposal,place:String(cur.zip ?? '')+'|'+String(cur.city || cur.city_state || '')};\n      return {ok:true,value:ask==='street'?verdict.street:said,proposal,unverified:true};\n   }\n   // asked once and declined: the caller's words, not verified\n   if(ask){data.validation=null;data.street={street:said,said,verified:false,city:''};units(Object.assign({},verdict,{verified:false}));return {ok:true,value:said,unverified:true};}\n   take(verdict,said);units(verdict);\n   return {ok:true,value:said};\n})(cargo.forms[form],values,verdict,value,reading,({en:yesNoKeys('en',cargo),es:yesNoKeys('es',cargo)}),unit), true)"
       },
       {
         "id": "address_street_unit_question",
@@ -17470,9 +17784,9 @@
   {
     "id": "read-form-response",
     "name": "ReadFormResponse",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "scope": "isolated",
-    "description": "Read the requested field with contextual DISPATCH: an answer continues, an answer with nothing usable is asked again, a withdrawal or a new request leaves with saved form progress.",
+    "description": "Judge the reply to an open question: an answer continues as said, a stray reply is asked again, a question about the question returns to the form, a withdrawal or a new request leaves with saved form progress.",
     "parameters": [
       {
         "name": "form",
@@ -17489,21 +17803,13 @@
         "scope": "flow",
         "value": false
       },
-      "group": {
+      "gate": {
         "type": "object",
         "value": null
       },
-      "spec": {
-        "type": "object",
-        "value": null
-      },
-      "question": {
-        "type": "string",
-        "value": ""
-      },
-      "reason_for": {
-        "type": "string",
-        "value": ""
+      "ranked": {
+        "type": "array",
+        "value": []
       },
       "reply": {
         "type": "object",
@@ -17513,7 +17819,7 @@
         "type": "object",
         "value": {
           "version": 1,
-          "summary": "Read the requested field with contextual DISPATCH: an answer continues, an answer with nothing usable is asked again, a withdrawal or a new request leaves with saved form progress.",
+          "summary": "Judge the reply to an open question: an answer continues as said, a stray reply is asked again, a question about the question returns to the form, a withdrawal or a new request leaves with saved form progress.",
           "parametersFrom": "parameters",
           "role": "worker",
           "requires": [
@@ -17539,41 +17845,23 @@
         "requireTrue": true
       },
       {
-        "id": "response_group",
-        "type": "SET",
-        "variable": "group",
-        "value": "cargo.forms[form].specs.find(function(s){return s.name===input || s.any_of && s.any_of.some(function(member){return member.name===input;});})"
-      },
-      {
-        "id": "response_spec",
-        "type": "SET",
-        "variable": "spec",
-        "value": "group && (group.any_of ? group.any_of.find(function(s){return s.name===input;}) : group)"
-      },
-      {
         "id": "response_declared",
         "type": "SET",
         "variable": "noop",
-        "value": "!!spec && !!validateFormResponse(spec.response)",
+        "value": "!!validateFormResponse(cargo.forms[form].specs.flatMap(function(s){return s.any_of || [s];}).find(function(s){return s.name===input;}).response)",
         "requireTrue": true
       },
       {
-        "id": "response_question",
+        "id": "response_facts",
         "type": "SET",
-        "variable": "question",
-        "value": "formInputPrompt(cargo,form,input,Object.assign({},group,spec,{question:spec.question || group.question,question_es:spec.question_es || group.question_es,question_from:spec.question_from || group.question_from}),cargo.forms[form].data || {},language)"
+        "variable": "gate",
+        "value": "formGate(cargo,form,input,language)"
       },
       {
-        "id": "response_reason_for",
+        "id": "response_ranked",
         "type": "SET",
-        "variable": "reason_for",
-        "value": "spec.response.reason_for_from ? String((cargo.forms[form].data || {})[spec.response.reason_for_from] || '') : String(spec.response.reason_for || '')"
-      },
-      {
-        "id": "response_clear",
-        "type": "SET",
-        "variable": "reply",
-        "value": "null"
+        "variable": "ranked",
+        "value": "([]).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
       },
       {
         "id": "response_dispatch",
@@ -17588,23 +17876,56 @@
           "flow": "{{formConversationOutcome(cargo,form,'input_not_matched',false,\"resume\").recovery.flow || ''}}"
         },
         "onResponse": "continue",
-        "responseContext": "Current question: {{question}}. Requested answer: {{spec.response.description}}.",
-        "responseReasonFor": "{{reason_for}}",
-        "responseParameters": [
-          {
-            "name": "answer",
-            "type": "string",
-            "description": "{{spec.response.description}}",
-            "verbatim": true
-          }
-        ],
+        "responseContext": "{{gate.question}}",
+        "responseGate": {
+          "process": "{{gate.process}}",
+          "question": "{{gate.question}}",
+          "expects": "{{gate.expects}}"
+        },
+        "responseChoices": "ranked",
         "responseVariable": "reply"
+      },
+      {
+        "id": "response_escape_agent",
+        "type": "CASE",
+        "branches": {
+          "condition: reply && reply.key === '__agent'": {
+            "id": "response_escape_agent_flow",
+            "type": "FLOW",
+            "value": "live-agent-requested",
+            "callType": "reboot"
+          },
+          "default": {
+            "id": "response_escape_agent_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "response_asks",
+        "type": "CASE",
+        "branches": {
+          "condition: reply && reply.asks === true": {
+            "id": "response_asks_back",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(cargo.inputCheck={ok:false,quiet:true,asks:true},true)"
+          },
+          "default": {
+            "id": "response_asks_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
       },
       {
         "id": "response_missing",
         "type": "CASE",
         "branches": {
-          "condition: !reply || typeof reply.answer !== 'string' || !reply.answer.trim()": {
+          "condition: !reply || !reply.asks && (!!reply.key || reply.irrelevant === true)": {
             "id": "response_rejected",
             "type": "SET",
             "variable": "assignment_side_effect",
@@ -17627,7 +17948,8 @@
     "description": "Collect one open-ended answer using contextual DISPATCH and preserve the caller wording.",
     "scope": "isolated",
     "metadata": {
-      "formProtocol": 2
+      "formProtocol": 2,
+      "process": "{{process_context}}"
     },
     "parameters": [
       {
@@ -17779,6 +18101,10 @@
         "type": "boolean",
         "value": false
       },
+      "form_process": {
+        "type": "string",
+        "value": "{{process_context}}"
+      },
       "question": {
         "type": "string",
         "value": ""
@@ -17863,7 +18189,7 @@
         "id": "collect-contextual-answer_open",
         "type": "SET",
         "variable": "form_instance",
-        "value": "openFormInstance(cargo, \"collect-contextual-answer\", inputs, { parent: parent_form || null, input: result_input || '', context:!!parent_form && !result_input, resume_on_parent_change: false, resume: form_instance || (!parent_form ? (cargo.formTasks || {})[\"collect-contextual-answer\"] || '' : ''), providers: provides, questions: questions, incomplete_outcome: form_incomplete_outcome, on_exhausted: form_on_exhausted, on_no: form_on_no, must_complete: form_must_complete })"
+        "value": "openFormInstance(cargo, \"collect-contextual-answer\", inputs, { parent: parent_form || null, input: result_input || '', context:!!parent_form && !result_input, resume_on_parent_change: false, resume: form_instance || (!parent_form ? (cargo.formTasks || {})[\"collect-contextual-answer\"] || '' : ''), providers: provides, questions: questions, incomplete_outcome: form_incomplete_outcome, on_exhausted: form_on_exhausted, on_no: form_on_no, must_complete: form_must_complete, process: form_process })"
       },
       {
         "id": "collect-contextual-answer_task",
@@ -17942,7 +18268,7 @@
         "id": "response_declaration",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "(function(){var state=cargo.forms[form_instance];state.data={question:question,question_es:question_es};state.specs[0].response={description:description};state.specs[0].profile=choices.length ? {kind:'choice',choices:choices,accept_other:true,narrative:true} : {kind:'text',narrative:true};state.specs[0].digits=digits;return true;})()"
+        "value": "(function(){var state=cargo.forms[form_instance];state.data={question:question,question_es:question_es,process_context:context};state.specs[0].response={description:description};state.specs[0].profile=choices.length ? {kind:'choice',choices:choices,accept_other:true,narrative:true} : {kind:'text',narrative:true};state.specs[0].digits=digits;return true;})()"
       },
       {
         "id": "response_context",
@@ -22601,7 +22927,7 @@
         "id": "address_city_check",
         "type": "SET",
         "variable": "noop",
-        "value": "(function(choices,listed){cargo.inputCheck=!choices.length?{ok:true,value:String(value)}:listed?{ok:true,value:listed}:{ok:false,quiet:true};return true;})(cargo.forms[form].data.city_choices || [],(function listedPlace(value,choices) {\n   const fold=s=>String(s ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\n   const said=fold(value),hit=said?(choices || []).find(c=>fold(c.key)===said||fold(c.label)===said):null;\n   return hit?String(hit.key):'';\n})(value,cargo.forms[form].data.city_choices))"
+        "value": "(function(choices,listed){cargo.inputCheck=!choices.length?{ok:true,value:String(value),unverified:true}:listed?{ok:true,value:listed}:{ok:false,quiet:true};return true;})(cargo.forms[form].data.city_choices || [],(function listedPlace(value,choices) {\n   const fold=s=>String(s ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\n   const said=fold(value),hit=said?(choices || []).find(c=>fold(c.key)===said||fold(c.label)===said):null;\n   return hit?String(hit.key):'';\n})(value,cargo.forms[form].data.city_choices))"
       }
     ],
     "variables": {
@@ -24254,6 +24580,219 @@
         "type": "SET",
         "variable": "noop",
         "value": "(cargo.soundAlikes=nearerSoundAlikes(alike,place,anchors,far_miles),true)"
+      }
+    ],
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "id": "gate-form-answer",
+    "name": "GateFormAnswer",
+    "version": "1.0.0",
+    "scope": "isolated",
+    "description": "Judge an unconfirmed answer with the reply ranker before the form accepts or refuses it.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string"
+      },
+      {
+        "name": "input",
+        "type": "string"
+      },
+      {
+        "name": "contact",
+        "type": "string",
+        "description": "The reply, when a phone or an email must be extracted from it"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "gate": {
+        "type": "object",
+        "value": null
+      },
+      "ranked": {
+        "type": "array",
+        "value": []
+      },
+      "choices": {
+        "type": "array",
+        "value": []
+      },
+      "reply": {
+        "type": "object",
+        "value": null
+      },
+      "stay": {
+        "type": "boolean",
+        "value": false
+      },
+      "contact": {
+        "type": "string",
+        "value": ""
+      },
+      "rank_params": {
+        "type": "array",
+        "value": []
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "summary": "Judge an unconfirmed answer with the reply ranker before the form accepts or refuses it.",
+          "parametersFrom": "parameters",
+          "role": "worker",
+          "requires": [
+            "jsfe:contextual-responses:v1",
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "gate-form-answer_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "gate-form-answer_contextual_response_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "contextualResponseProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "gate_facts",
+        "type": "SET",
+        "variable": "gate",
+        "value": "formGate(cargo,form,input,language)"
+      },
+      {
+        "id": "gate_stay",
+        "type": "SET",
+        "variable": "stay",
+        "value": "formMustComplete(cargo,form,input)"
+      },
+      {
+        "id": "gate_choices",
+        "type": "SET",
+        "variable": "choices",
+        "value": "(function(){var own=formInputChain(cargo.forms,form,cargo).filter(function(i){return i.form===form && i.name===input;})[0];return own && own.profile && own.profile.narrative!==true && own.profile.choices || [];})()"
+      },
+      {
+        "id": "gate_ranked",
+        "type": "SET",
+        "variable": "ranked",
+        "value": "(choices.map(function(c){return {key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c)};})).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
+      },
+      {
+        "id": "gate_contact_params",
+        "type": "SET",
+        "variable": "rank_params",
+        "value": "contact ? contactArguments(cargo.voice) : []"
+      },
+      {
+        "id": "gate_dispatch",
+        "type": "DISPATCH",
+        "outcome": "{{formConversationOutcome(cargo,form,'input_not_matched',false,\"resume\").outcome}}",
+        "reason": "{{formConversationOutcome(cargo,form,'input_not_matched',false,\"resume\").reason}}",
+        "recovery": {
+          "version": 1,
+          "mode": "{{formConversationOutcome(cargo,form,'input_not_matched',false,\"resume\").recovery.mode}}",
+          "reason": "{{formConversationOutcome(cargo,form,'input_not_matched',false,\"resume\").recovery.reason}}",
+          "form": "{{formConversationOutcome(cargo,form,'input_not_matched',false,\"resume\").recovery.form || ''}}",
+          "flow": "{{formConversationOutcome(cargo,form,'input_not_matched',false,\"resume\").recovery.flow || ''}}"
+        },
+        "onResponse": "continue",
+        "responseContext": "{{gate.question}}",
+        "responseGate": {
+          "process": "{{gate.process}}",
+          "question": "{{gate.question}}",
+          "expects": "{{gate.expects}}"
+        },
+        "responseChoices": "ranked",
+        "responseParameters": "rank_params",
+        "responseVariable": "reply",
+        "responseStay": "stay"
+      },
+      {
+        "id": "gate_escape_agent",
+        "type": "CASE",
+        "branches": {
+          "condition: reply && reply.key === '__agent'": {
+            "id": "gate_escape_agent_flow",
+            "type": "FLOW",
+            "value": "live-agent-requested",
+            "callType": "reboot"
+          },
+          "default": {
+            "id": "gate_escape_agent_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "gate_asks",
+        "type": "CASE",
+        "branches": {
+          "condition: reply && reply.asks === true": {
+            "id": "gate_asks_back",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(cargo.inputCheck={ok:false,quiet:true,asks:true},true)"
+          },
+          "default": {
+            "id": "gate_asks_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "gate_not_an_answer",
+        "type": "CASE",
+        "branches": {
+          "condition: !reply || !reply.asks && (!!reply.key || reply.irrelevant === true || reply.stayed === true)": {
+            "id": "gate_refused",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(cargo.inputCheck={ok:false,quiet:true,picked:reply && choices.some(function(c){return String(c.key)===reply.key;}) ? reply.key : ''},true)"
+          },
+          "default": {
+            "id": "gate_not_an_answer_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "gate_contact",
+        "type": "CASE",
+        "branches": {
+          "condition: contact && reply && !reply.asks && !reply.key && reply.irrelevant !== true && reply.stayed !== true": {
+            "id": "gate_contact_read",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(cargo.inputCheck={contact:contactAnswer(reply,contact)},true)"
+          },
+          "default": {
+            "id": "gate_contact_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"

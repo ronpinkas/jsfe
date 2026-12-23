@@ -171,6 +171,22 @@ export function operationWorkers(tools) {
    return workers;
 }
 
+/**
+ * For the authors of a flow set (its build or tests call this; an engine loading a tenant's forms does not): every question whose reply the
+ * reply ranker judges says what it expects (`response.description` or `argument_description`), and its form says the `process`.
+ */
+export function validateReplyGates(flows) {
+   const gated=i=>i&&i.profile&&!i.checked_by&&!i.confirmation&&!i.form&&!i.bind&&(i.response||i.profile.kind==='text'||i.profile.accept_other===true||i.profile.spoken_digits==='house_number');
+   for (const flow of flows) {
+      if(flow.form?.rank_answers===false) continue;   // it opted out
+      // a declaration (form.inputs), or a built flow (its inputs variable and metadata.process)
+      const list=flow.form?.inputs||(flow.metadata?.formProtocol===2?flow.variables?.inputs?.value:null),process=flow.form?.process||flow.metadata?.process;
+      const asked=(Array.isArray(list)?list:[]).flatMap(i=>i.any_of||[i]).map(i=>({...(i.field?FIELD_PRESETS[i.field]:{}),...i})).filter(gated);
+      for (const input of asked) if(!(input.response?.description||input.argument_description)) fail(flow.id,`input ${input.name} needs argument_description: what its question expects, for the reply ranker`);
+      if(asked.length&&!process) fail(flow.id,`needs process: what the form does, in a few words, for the reply ranker (${asked.map(i=>i.name).join(', ')})`);
+   }
+   return true;
+}
 /** Validate compiled declarations and all static references against the actual combined flow/tool registry. */
 export function validateFlowContracts(flows, tools=[], {externalFlows=[],requireAll=true,presets=FIELD_PRESETS}={}) {
    flows=flows.filter(flow=>!(flow&&flow.library!==undefined));   // shared entries are not flows
@@ -180,6 +196,16 @@ export function validateFlowContracts(flows, tools=[], {externalFlows=[],require
       if (names.has(flow.name)) fail(flow.id,'duplicate name');
       ids.add(flow.id);names.add(flow.name);
    }
+   // `checked_by` keeps an answer from the reply ranker's gate, so the flow it names must rank that answer itself.
+   const ranks=node=>!!node&&typeof node==='object'&&(node.type==='DISPATCH'&&node.onResponse==='continue'||Object.values(node).some(ranks));
+   const checkers=(node,found=[])=>{if(node&&typeof node==='object'){if(typeof node.checked_by==='string'&&node.profile)found.push(node.checked_by);for(const child of Object.values(node))checkers(child,found);}return found;};
+   for (const flow of flows) for (const id of new Set(checkers(flow))) {
+      if(!ids.has(id))fail(flow.id,`unknown checked_by flow ${id}`);
+      const target=flows.find(f=>f.id===id);
+      if(target&&!ranks(target))fail(flow.id,`checked_by flow ${id} never asks the reply ranker (a DISPATCH with onResponse "continue")`);
+   }
+   const askers=(node,found=[])=>{if(node&&typeof node==='object'){if(typeof node.on_question==='string'&&node.profile&&node.on_question!=='answer')found.push(node.on_question);for(const child of Object.values(node))askers(child,found);}return found;};
+   for (const flow of flows) for (const id of new Set(askers(flow))) if(!ids.has(id))fail(flow.id,`unknown on_question flow ${id}`);
    const missing=[];
    for (const flow of flows) {
       const contract=flow.variables?.contract?.value;

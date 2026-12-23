@@ -1,0 +1,32 @@
+/** At the order follow-up, a problem with an order, received or not yet (ordered by mistake, missing, wrong or damaged item, or a
+ * package shown as delivered that never came) is its own choice, `problem` (owner 2026-12-22; prod 12-22: "Missing item." went to the Guru, which
+ * could do nothing). A tenant names its handler (cargo.shopifyOptions.problem_flow), started with the order, the reply and the
+ * item it names; without one the caller gets the configured support contact. */
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const flows=JSON.parse(readFileSync(new URL('../flows/shopify.flows.json',import.meta.url)));
+const flow=flows.find(f=>f.id==='shopify-ql-order-reply-check'),choices=flow.variables.order_other.value;
+const problem=choices.find(c=>c.key==='problem'),other=choices.find(c=>c.key==='other');
+assert.ok(problem);assert.equal(problem.route,undefined,'it stays in the flow');assert.match(problem.label,/received, not yet or cancelled: they ordered the wrong item/);
+assert.deepEqual(problem.parameters.map(p=>p.name),['item']);
+assert.doesNotMatch(other.label,/missing items|wrong address|never arrived/,'`other` no longer names a problem');
+console.log('PASS a problem with an order is the `problem` choice, and `other` no longer names it');
+const steps=xs=>xs.flatMap(s=>[s,...steps(Object.values(s.branches || {}))]),flat=steps(flow.steps),step=id=>flat.find(s=>s.id===id);
+const branches=Object.keys(step('order_reply_problem').branches),picks=(cargo,response)=>branches.findIndex(b=>b==='default' || new Function('cargo','response','return ('+b.replace('condition: ','')+')')(cargo,response));
+assert.equal(picks({shopifyOptions:{problem_flow:'x'}},{key:'problem'}),0,'the handler');
+assert.equal(picks({},{key:'problem'}),1,'no handler: support contact');
+for(const response of [null,{key:'late'},{key:'other'},{ask:'track'}])assert.equal(picks({shopifyOptions:{problem_flow:'x'}},response),2,'anything else passes');
+assert.deepEqual(step('order_reply_problem_handler').parameters,{order:'{{cargo.orderFocus}}',said:'{{value}}',item:'{{problem_item}}'});
+assert.equal(step('order_reply_problem_handler').value,'{{cargo.shopifyOptions.problem_flow}}');assert.equal(step('order_reply_problem_support').value,'contact-support');
+const support=JSON.parse(readFileSync(new URL('../flows/system.flows.json',import.meta.url))).find(f=>f.id==='contact-support').steps,said=(es,opening)=>new Function('cargo','contact_info','contact_info_es','opening_prompt','opening_prompt_es','return '+support.find(s=>s.id==='set_support_message'+es).value)({support_context:'order S1',support_context_es:'pedido S1'},'please call 555-0100','llame al 555-0100',opening,opening);
+const p=step('order_reply_problem_support').parameters;
+assert.match(said('',p.opening_prompt),/^I'm sorry about the problem with your order\. For assistance with your order S1, please call 555-0100\./);assert.match(said('_es',p.opening_prompt_es),/^Lamento el problema con su pedido\. Para asistencia con tu pedido S1, llame al 555-0100\./);
+assert.match(said('',''),/^Sorry I couldn't help! /,'every other caller is unchanged');
+console.log('PASS the tenant handler takes it with the order, the words and the item; without one, the support contact');
+const code=flows.find(f=>f.id==='shopify-ql-order-desk').steps.flatMap(s=>steps([s])).find(s=>s.id==='dk_follow_up_offers').value;
+const offers=(status,ask,cancelled=false)=>new Function('cargo','return '+code)({orderFocus:'S1',orderAsk:ask,orderDetails:{S1:{order:{orderNumber:'S1',fulfillmentStatus:status,cancelled}}}});
+assert.match(offers('FULFILLED','track').en,/ You can ask when it arrives or what is in it, or report a problem with it\.$/);
+assert.match(offers('FULFILLED','track').es,/ Puede preguntar cuándo llega o qué tiene, o reportar un problema con él\.$/);
+assert.equal(offers('UNFULFILLED','details').en,' You can report a problem with it.','not shipped yet: the wrong item may have been ordered (owner 2026-12-22)');
+assert.equal(offers('UNFULFILLED','details').es,' Puede reportar un problema con él.');assert.equal(offers('UNFULFILLED','details',true).en,' You can report a problem with it.','a cancelled order too');
+console.log('PASS it is offered for every order, not shipped yet or cancelled too');

@@ -13,7 +13,7 @@ import { FLOWS } from './flows.js';
 const WORKER_FLOW_IDS = new Set(FLOWS.map((flow) => flow.id));
 
 // Declared flow references, by how the runtime invokes them. `on_exhausted`, cancel flows and offers reboot.
-const CALLED_INPUT_KEYS = ['form', 'validator', 'prepare', 'refresh', 'after', 'answer_precheck', 'answer_validator', 'on_no', 'on_declined'];
+const CALLED_INPUT_KEYS = ['form', 'validator', 'prepare', 'refresh', 'after', 'answer_precheck', 'answer_validator', 'on_no', 'on_declined', 'on_question'];
 const CALLED_PARAMETERS = ['validate_flow', 'code_validator', 'answer_handler', 'failed_flow', 'cell_validator', 'email_validator', 'switch_reset'];
 const REPLACED_PARAMETERS = ['restart'];
 const CALLED_HOLDERS = ['gate', 'source', 'action'];

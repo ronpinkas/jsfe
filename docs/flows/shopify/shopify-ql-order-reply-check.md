@@ -8,9 +8,9 @@
 - **Parameters:** 
   - `value`: Original order question or selection
   - `form`: Owning FORM instance
-- **Calls:** [shopify-ql-order-gate](shopify-ql-order-gate.md) (call), [shopify-ql-order-desk](shopify-ql-order-desk.md) (reboot), [shopify-ql-order-question](shopify-ql-order-question.md) (call), {{cargo.shopifyOptions.late_flow}} (reboot)
+- **Calls:** [shopify-ql-order-gate](shopify-ql-order-gate.md) (call), [shopify-ql-order-desk](shopify-ql-order-desk.md) (reboot), [shopify-ql-order-question](shopify-ql-order-question.md) (call), {{cargo.shopifyOptions.late_flow}} (reboot), {{cargo.shopifyOptions.problem_flow}} (reboot), [contact-support](../system/contact-support.md) (system) (reboot)
 - **Tools:** none
-- **Called by:** [shopify-ql-order-question](shopify-ql-order-question.md) (validator)
+- **Called by:** [shopify-ql-order-question](shopify-ql-order-question.md) (validator, checked_by)
 
 ### Steps
 
@@ -44,19 +44,29 @@ flowchart TD
    b10(["reboot → #123;#123;cargo.shopifyOptions.late_flow#125;#125;"])
    class b10 endstep
    c9 -- "!!response && response.key === 'late' && !!(cargo.shopifyOptions && c…" --> b10
-   n11[["call shopify-ql-order-gate"]]
-   class n11 flowstep
+   n11["set problem_item, problem_context, problem_context_es"]
    c9 -- "else" --> n11
    c12{"case"}
    n11 --> c12
-   b13(["reboot → shopify-ql-order-desk"])
+   b13(["reboot → #123;#123;cargo.shopifyOptions.problem_flow#125;#125;"])
    class b13 endstep
-   c12 -- "subject !== cargo.shopifyOrderIdentity #124;#124; !cargo.forms[form] #124;#124; cargo…" --> b13
-   n14["set read"]
-   c12 -- "else" --> n14
+   c12 -- "!!response && response.key === 'problem' && !!(cargo.shopifyOptions &…" --> b13
+   b14(["reboot → contact-support"])
+   class b14 endstep
+   c12 -- "!!response && response.key === 'problem'" --> b14
+   n15[["call shopify-ql-order-gate"]]
+   class n15 flowstep
+   c12 -- "else" --> n15
+   c16{"case"}
+   n15 --> c16
+   b17(["reboot → shopify-ql-order-desk"])
+   class b17 endstep
+   c16 -- "subject !== cargo.shopifyOrderIdentity #124;#124; !cargo.forms[form] #124;#124; cargo…" --> b17
+   n18["set read"]
+   c16 -- "else" --> n18
    DONE(["end (back to caller)"])
    class DONE endstep
-   n14 --> DONE
+   n18 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

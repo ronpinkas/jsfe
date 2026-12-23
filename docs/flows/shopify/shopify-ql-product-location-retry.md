@@ -8,7 +8,7 @@
 - **Parameters:** 
   - `variant`: Chosen variant
   - `form_instance`: Internal instance to resume
-- **Calls:** [shopify-ql-product-city-validate](shopify-ql-product-city-validate.md) (validator), [collect-input-accept](../system/collect-input-accept.md) (system) (call), [run-form](../system/run-form.md) (system) (call), [form-done](../system/form-done.md) (system) (call), [operation:shopify-store-availability](operation:shopify-store-availability.md) (call), [shopify-ql-product-stores-present](shopify-ql-product-stores-present.md) (call)
+- **Calls:** [shopify-ql-product-city-validate](shopify-ql-product-city-validate.md) (validator, checked_by), [collect-input-accept](../system/collect-input-accept.md) (system) (call), [run-form](../system/run-form.md) (system) (call), [form-done](../system/form-done.md) (system) (call), [operation:shopify-store-availability](operation:shopify-store-availability.md) (call), [shopify-ql-product-stores-present](shopify-ql-product-stores-present.md) (call)
 - **Tools:** none
 - **Called by:** [shopify-ql-products-fetch](shopify-ql-products-fetch.md) (by name), [shopify-ql-product-stores](shopify-ql-product-stores.md)
 

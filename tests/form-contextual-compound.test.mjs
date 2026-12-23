@@ -19,7 +19,7 @@ function fixture({choice='ContinueCurrent',reject=false}={}){
 }
 {
  const t=fixture();assert.match(await t.say('begin',true),/What date/);const raw='October 12, I paid online';await t.say(raw);
- assert.deepEqual(t.session.cargo.completed,{date:raw,method:'Online'});assert.equal(t.calls.filter(c=>c.task==='rank_reply').length,1);assert.equal(t.calls.filter(c=>c.task==='detect_flow').length,0);assert.equal(t.calls.filter(c=>c.task==='extract_parameters').length,1);
+ assert.deepEqual(t.session.cargo.completed,{date:raw,method:'Online'});assert.equal(t.calls.filter(c=>c.task==='rank_reply').length,1);assert.equal(t.calls.filter(c=>c.task==='detect_flow').length,0);assert.equal(t.calls.filter(c=>c.task==='extract_parameters').length,0,'the reply is the value; nothing is extracted');
  assert.deepEqual(t.session.cargo.checked.map(c=>[c.field,c.value,c.committed]),[['date',raw,{}],['method','Online',{}]],'Both validators run before the atomic commit');
  console.log('PASS compound requested narrative and shaped sibling share one reply ranking and normal validation/commit');
 }

@@ -83,9 +83,9 @@ export const FIELD_PRESETS = {
       question: 'What are the last four digits of your Social Security number?', question_es: '¿Cuáles son los últimos cuatro dígitos de su Seguro Social?' },
    amount: { label: 'amount', label_es: 'monto', profile: { kind: 'amount', min: 0.01 }, amount: true,
       question: 'How much?', question_es: '¿Cuánto?' },
-   street_address: { label: 'street address', label_es: 'dirección', profile: { kind: 'text' },
+   street_address: { label: 'street address', label_es: 'dirección', argument_description: 'A street number and street name', profile: { kind: 'text' },
       question: 'What is your street address?', question_es: '¿Cuál es su dirección?' },
-   city: { label: 'city', label_es: 'ciudad', profile: { kind: 'text' }, question: 'What city?', question_es: '¿En qué ciudad?' },
+   city: { label: 'city', label_es: 'ciudad', argument_description: 'The name of a city', profile: { kind: 'text' }, question: 'What city?', question_es: '¿En qué ciudad?' },
    state: { label: 'state', label_es: 'estado', profile: { kind: 'pattern', regex: '^\\s*(?:Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|District of Columbia|Puerto Rico|AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC|PR)\\s*$' },
       question: 'What state?', question_es: '¿En qué estado?' },
    card_number: { label: 'card number', label_es: 'número de tarjeta', accumulate: true, accumulate_first: '^[2-6]', profile: { kind: 'digits', min: 13, max: 19 }, digits: { min: 13, max: 19, complete:[{first:'4',lengths:[16,19]},{first:'25',lengths:[16]},{first:'3',lengths:[15]},{first:'6',lengths:[16,19]}] },
@@ -258,11 +258,13 @@ function validateFormClientControls(id, inputs) {
 export function confirmationFirmness(performs) {
    return Array.isArray(performs) && performs.some((action) => action?.effect === 'charge') ? 'firm' : 'soft';
 }
-export function formFlow({ id, name, version, description, inputs, after = [], extraVars = {}, parameters = [], confirm = null, confirm_soft = confirmationFirmness([]) === 'soft', before_confirm = [], declined = [], stop = '', close_on_stop = false, on_no = '', resume_on_parent_change = false, before = [], done = true, primary = false, scope = 'isolated', validator = '', confirmation_condition = 'true', prompt = undefined, prompt_es = undefined, incomplete_outcome = null, on_exhausted = null, must_complete = false, first_task = '', first_task_es = '', user_description = '', user_description_es = '', introduction = '', introduction_es = '', acknowledge = 'all' }) {
+export function formFlow({ id, name, version, description, inputs, after = [], extraVars = {}, parameters = [], confirm = null, confirm_soft = confirmationFirmness([]) === 'soft', before_confirm = [], declined = [], stop = '', close_on_stop = false, on_no = '', resume_on_parent_change = false, before = [], done = true, primary = false, scope = 'isolated', validator = '', confirmation_condition = 'true', prompt = undefined, prompt_es = undefined, incomplete_outcome = null, on_exhausted = null, must_complete = false, first_task = '', first_task_es = '', user_description = '', user_description_es = '', process = '', rank_answers = true, introduction = '', introduction_es = '', acknowledge = 'all' }) {
    validateFormExhaustion(on_exhausted);
    for (const [key, text] of Object.entries({ introduction, introduction_es })) if (typeof text !== 'string' || text.includes('{{')) throw new Error(`FORM ${id}: ${key} must be plain text`);
    if (introduction_es && !introduction) throw new Error(`FORM ${id}: introduction_es needs introduction`);
    if (acknowledge !== 'all' && acknowledge !== 'data') throw new Error(`FORM ${id}: acknowledge must be 'all' or 'data'`);
+   if (typeof process !== 'string') throw new Error(`FORM ${id}: process must be plain text`);
+   if (typeof rank_answers !== 'boolean') throw new Error(`FORM ${id}: rank_answers must be true or false`);
    if (on_no !== '' && (typeof on_no !== 'string' || !/^[\w-]+$/.test(on_no))) throw new Error(`FORM ${id}: on_no must be a flow id`);
    if (typeof must_complete !== 'boolean') throw new Error(`FORM ${id}: must_complete must be true or false`);
    validateAcceptanceDeclarations(id, inputs);
@@ -293,14 +295,14 @@ export function formFlow({ id, name, version, description, inputs, after = [], e
          default: NOOP(`${id}_confirmed_yes`) } },
    ] : [];
    return {
-      id, name, version, description, scope, metadata:{formProtocol:2}, parameters: [...parameters, { name: 'form_instance', type: 'string', internal: true, description: 'Internal instance to resume' }], ...(primary ? { primary: true } : {}), ...(prompt ? { prompt, prompt_es } : {}),
-      variables: vars({ form_on_exhausted:on_exhausted, form_on_no:on_no, form_must_complete:must_complete, form_incomplete_outcome:incompleteFrom?null:incomplete_outcome, form_instance: '', form_internal_resume: false, form_resume_owner:'', form_arguments:{}, form_exhaustion:null, form_values: {}, form_validation: '', initial_readings: [], inputs: resolveFormInputs(inputs, FIELD_PRESETS), parent_form: '', result_input: '', questions: [], provides: null, exit_context: '', exit_context_es: '', form_confirm_q: '', form_confirm_q_es: '', form_confirm_firmness: '', form_confirmation:confirm || {}, form_should_confirm:false, ...(user_description ? { form_user_description:user_description } : {}), ...(user_description_es ? { form_user_description_es:user_description_es } : {}), ...extraVars }),
+      id, name, version, description, scope, metadata:{formProtocol:2, ...(process ? { process } : {})}, parameters: [...parameters, { name: 'form_instance', type: 'string', internal: true, description: 'Internal instance to resume' }], ...(primary ? { primary: true } : {}), ...(prompt ? { prompt, prompt_es } : {}),
+      variables: vars({ form_on_exhausted:on_exhausted, form_on_no:on_no, form_must_complete:must_complete, form_incomplete_outcome:incompleteFrom?null:incomplete_outcome, form_instance: '', form_internal_resume: false, form_resume_owner:'', form_arguments:{}, form_exhaustion:null, form_values: {}, form_validation: '', initial_readings: [], inputs: resolveFormInputs(inputs, FIELD_PRESETS), parent_form: '', result_input: '', questions: [], provides: null, exit_context: '', exit_context_es: '', form_confirm_q: '', form_confirm_q_es: '', form_confirm_firmness: '', form_confirmation:confirm || {}, form_should_confirm:false, ...(process ? { form_process:process } : {}), ...(user_description ? { form_user_description:user_description } : {}), ...(user_description_es ? { form_user_description_es:user_description_es } : {}), ...extraVars }),
       steps: [
          ...contextualResponseRuntimeSteps(id,[],hasFormResponse(inputs)?[CONTEXTUAL_RESPONSES_REQUIREMENT]:[]),
          ...(hasFormResponse(inputs)?[{...SET(`${id}_response_reader_required`,'noop',"typeof validateFormResponse === 'function'"),requireTrue:true}]:[]),
          ...proposalRuntimeSteps(id,[],hasInputProposals(inputs)?[INPUT_PROPOSALS_REQUIREMENT]:[]),
          SET(`${id}_resume_kind`, 'form_internal_resume', '!!form_instance'),
-         SET(`${id}_open`, 'form_instance', `openFormInstance(cargo, ${JSON.stringify(id)}, inputs, { parent: parent_form || null, input: result_input || '', context:!!parent_form && !result_input, resume_on_parent_change: ${resume_on_parent_change===true}, resume: form_instance || (!parent_form ? (cargo.formTasks || {})[${JSON.stringify(id)}] || '' : ''), providers: provides, questions: questions, incomplete_outcome: ${incompleteExpression}, on_exhausted: form_on_exhausted, on_no: form_on_no, must_complete: form_must_complete${first_task ? `, first_task: ${JSON.stringify(first_task)}` : ''}${first_task_es ? `, first_task_es: ${JSON.stringify(first_task_es)}` : ''}${user_description ? ', user_description: form_user_description' : ''}${user_description_es ? ', user_description_es: form_user_description_es' : ''}${acknowledge === 'data' ? ", acknowledge: 'data'" : ''} })`),
+         SET(`${id}_open`, 'form_instance', `openFormInstance(cargo, ${JSON.stringify(id)}, inputs, { parent: parent_form || null, input: result_input || '', context:!!parent_form && !result_input, resume_on_parent_change: ${resume_on_parent_change===true}, resume: form_instance || (!parent_form ? (cargo.formTasks || {})[${JSON.stringify(id)}] || '' : ''), providers: provides, questions: questions, incomplete_outcome: ${incompleteExpression}, on_exhausted: form_on_exhausted, on_no: form_on_no, must_complete: form_must_complete${first_task ? `, first_task: ${JSON.stringify(first_task)}` : ''}${first_task_es ? `, first_task_es: ${JSON.stringify(first_task_es)}` : ''}${user_description ? ', user_description: form_user_description' : ''}${user_description_es ? ', user_description_es: form_user_description_es' : ''}${process ? ', process: form_process' : ''}${rank_answers ? '' : ', rank_answers: false'}${acknowledge === 'data' ? ", acknowledge: 'data'" : ''} })`),
          SIDE(`${id}_task`, `(!parent_form ? (cargo.formTasks = cargo.formTasks || {}, cargo.formTasks[${JSON.stringify(id)}] = form_instance) : true, true)`),
          SIDE(`${id}_provider_reset`, '(delete cargo.forms[form_instance].providerRequests, delete cargo.forms[form_instance].activeGates, delete cargo.forms[form_instance].afterRunning, delete cargo.forms[form_instance].providerGateActive, true)'),
          SIDE(`${id}_pass_reset`, '(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={}), true)'),
@@ -357,7 +359,7 @@ const runForm = {
    steps: [
       SIDE('rf_resume_policy', '(rf_resume_parent === true && cargo.forms[rf_form] && cargo.forms[rf_form].context_only ? (cargo.forms[rf_form].resume_on_parent_change=true) : true, true)'),
       SET('rf_ancestor_resume','rf_parent_resume','formParentResume(cargo,rf_form,rf_resume_parent,nextFormProposal)'),
-      WHEN('rf_ancestor_close','rf_parent_resume',SIDE('rf_ancestor_release','(closeFormInstance(cargo,rf_parent_resume.child,false),true)')),
+      WHEN('rf_ancestor_close','rf_parent_resume && !rf_parent_resume.keep',SIDE('rf_ancestor_release','(closeFormInstance(cargo,rf_parent_resume.child,false),true)')),
       WHEN('rf_ancestor_reboot','rf_parent_resume',FLOW('rf_ancestor_owner','resume-form','reboot',{form:'{{rf_parent_resume.owner}}'})),
       SIDE('rf_pass_count', '(cargo.forms[rf_form] ? (cargo.forms[rf_form].replays = Number(cargo.forms[rf_form].replays || 0) + 1) : true, true)'),
       SET('rf_pass', 'rf_status', "formInstanceApplies(cargo, rf_form) ? '' : (closeFormInstance(cargo, rf_form, false), 'unwound')"),
@@ -474,7 +476,8 @@ const collectInput = {
       SET('ci_match', 'ci_m', "readFormAnswer(cargo.choiceText, ci_chain, Array.isArray(ci_spec.any_of) ? { form: form, names: ci_names } : { form: form, name: current }, cargo.choice, provides && Array.isArray(questions) ? questions : [])"),
       SIDE('ci_acceptance_trace', "(cargo.formAcceptance = formAcceptanceTrace(cargo.formAcceptance, ci_m), true)"),
       // The labels and validators ride on each reading, so the presets stay in this one flow.
-      SET('ci_enrich','ci_m','enrichFormMatches(ci_m, ci_chain, form, ci_names, current)'),
+      // `answered`: this turn's reading of the question just asked, the only one a gate judges (formAnswerNeedsGate)
+      SET('ci_enrich','ci_m','(function(m){return Object.assign({},m,{hits:m.hits.map(function(h){return h.current ? Object.assign({},h,{answered:true}) : h;})});})(enrichFormMatches(ci_m, ci_chain, form, ci_names, current))'),
       SET('ci_question_key', 'ci_qkey', "ci_m.questions.length ? ci_m.questions[0] : !ci_m.hits.length && !ci_m.ambiguous.length && Array.isArray(questions) && questions.length && provides ? pickChoice(cargo.choiceText, questions.map(function(question){return Object.assign({},question,{exact:true});}), false) : ''"),
       WHEN('ci_understood','ci_m.hits.length || ci_m.ambiguous.length || ci_m.questions.length || ci_qkey && ci_qkey.indexOf("__") !== 0',SIDE('ci_clear_misses','clearFormMisses(cargo,form,current)')),
       // Any answer no reader matched goes to the reply ranker, whatever it holds, as long as it is not empty (owner 2026-11-28:
@@ -515,7 +518,7 @@ const validateBatch = {
    id: 'validate-input-batch', name: 'ValidateInputBatch', version: '2.0.0', scope: 'isolated',
    description: 'Worker: validate dependency-ordered candidates; return accepted, rejected and pending readings before a single commit.',
    parameters: ['hits','accepted','rejected','pending','ignored'].map(name=>({name,type:'array'})),
-   variables: vars({ accepted: [], rejected: [], pending:[], ignored:[], vb_h: null, vb_rest: [], vb_values: {}, vb_known: false, vb_ready: false, vb_relevant:false, vb_outcome: '',vb_candidate:null,vb_response:null,vb_proposal_values:{},vb_proposal:null,vb_proposal_ok:true }),
+   variables: vars({ accepted: [], rejected: [], pending:[], ignored:[], vb_h: null, vb_rest: [], vb_values: {}, vb_known: false, vb_picked: '', vb_asks: '', vb_contact: false, vb_ready: false, vb_relevant:false, vb_outcome: '',vb_candidate:null,vb_response:null,vb_proposal_values:{},vb_proposal:null,vb_proposal_ok:true }),
    steps: [
       SET('vb_init_accepted','accepted','Array.isArray(accepted) ? accepted : []'),
       SET('vb_init_rejected','rejected','Array.isArray(rejected) ? rejected : []'),
@@ -534,9 +537,23 @@ const validateBatch = {
       SIDE('vb_reset',"(cargo.inputCheck = vb_h.invalid ? (vb_h.lengthMiss ? { ok: false, message: vb_h.message, message_es: vb_h.message_es } : { ok: false }) : (vb_h.validator && !vb_known ? null : { ok: true, value: vb_h.value }), true)"),
       SET('vb_response','vb_response',"(function(){var state=cargo.forms[vb_h.form],spec=state && state.specs.flatMap(function(s){return s.any_of || [s];}).find(function(s){return s.name===vb_h.name;});return spec && spec.response || null;})()"),
       WHEN('vb_contextual_needed',"vb_ready === true && vb_h.current && vb_response && !vb_known && !vb_h.invalid && vb_h.origin !== 'activation' && !vb_h.fromPending",FLOW('vb_read_response','read-form-response','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}'})),
+      // contact_answer: a phone or an email given in a sentence is judged and extracted first; the validator then reads the value alone
+      SET('vb_contact','vb_contact',"vb_ready === true && vb_h.current && vb_h.answered === true && !vb_known && !vb_h.invalid && vb_h.open === true && (formInputSpec(cargo,vb_h.form,vb_h.name) || {}).contact_answer === true && !contactAlone(vb_h.value)"),
+      WHEN('vb_contact_gate','vb_contact',FLOW('vb_contact_answer','gate-form-answer','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}',contact:'{{vb_h.value}}'})),
+      WHEN('vb_contact_value','vb_contact',SET('vb_contact_read','vb_h',"Object.assign({},vb_h,{open:false},cargo.inputCheck && cargo.inputCheck.contact !== undefined ? {value:cargo.inputCheck.contact} : {})")),
       WHEN('vb_validator','vb_ready === true && vb_h.validator && !vb_known && !vb_h.invalid && !(cargo.inputCheck && cargo.inputCheck.ok === false)',FLOW('vb_validate','{{vb_h.validator}}','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}',value:'{{vb_h.value}}',values:'{{vb_values}}',reading:'{{vb_h}}'})),
+      WHEN('vb_gate','vb_ready === true && !vb_known && !vb_h.invalid && formAnswerNeedsGate(cargo,vb_h,cargo.inputCheck)',FLOW('vb_gate_answer','gate-form-answer','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}'})),
+      // A question about the question (on_question): 'answer' keeps it as what the caller said; a flow answers it, and the question follows.
+      SET('vb_asks','vb_asks',"cargo.inputCheck && cargo.inputCheck.asks === true ? String((formInputSpec(cargo,vb_h.form,vb_h.name) || {}).on_question || '') : ''"),
+      WHEN('vb_asks_keep',"vb_asks === 'answer'",SIDE('vb_asks_kept','(cargo.inputCheck={ok:true,value:vb_h.value},true)')),
+      WHEN('vb_asks_flow',"vb_asks && vb_asks !== 'answer'",FLOW('vb_asks_answer','{{vb_asks}}','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}',reply:'{{vb_h.value}}'})),
+      WHEN('vb_asks_done',"vb_asks && vb_asks !== 'answer'",SIDE('vb_asks_answered','(cargo.inputCheck={ok:false,quiet:true,answered_question:true},true)')),
+      SET('vb_picked','vb_picked',"cargo.inputCheck && cargo.inputCheck.picked || ''"),
+      WHEN('vb_picked_reading','vb_picked',SET('vb_picked_value','vb_h','Object.assign({},vb_h,{value:vb_picked,open:false})')),
+      WHEN('vb_picked_check','vb_picked',SIDE('vb_picked_reset','(cargo.inputCheck=vb_h.validator ? null : {ok:true,value:vb_picked},true)')),
+      WHEN('vb_picked_validator','vb_picked && vb_h.validator',FLOW('vb_picked_validate','{{vb_h.validator}}','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}',value:'{{vb_h.value}}',values:'{{vb_values}}',reading:'{{vb_h}}'})),
       WHEN('vb_refused','vb_h.refused === true || vb_h.incompleteMoney === true',SIDE('vb_withhold_refusal',"(cargo.inputCheck=Object.assign({},cargo.inputCheck || {},{ok:false}),true)")),
-      SET('vb_candidate','vb_candidate',"Object.assign({},vb_h,{ok:!!(cargo.inputCheck && cargo.inputCheck.ok === true),value:cargo.inputCheck && cargo.inputCheck.value !== undefined && cargo.inputCheck.value !== null ? cargo.inputCheck.value : vb_h.value,message:cargo.inputCheck && cargo.inputCheck.message,message_es:cargo.inputCheck && cargo.inputCheck.message_es,quiet:!!(cargo.inputCheck && cargo.inputCheck.quiet)})"),
+      SET('vb_candidate','vb_candidate',"Object.assign({},vb_h,{ok:!!(cargo.inputCheck && cargo.inputCheck.ok === true),value:cargo.inputCheck && cargo.inputCheck.value !== undefined && cargo.inputCheck.value !== null ? cargo.inputCheck.value : vb_h.value,message:cargo.inputCheck && cargo.inputCheck.message,message_es:cargo.inputCheck && cargo.inputCheck.message_es,quiet:!!(cargo.inputCheck && cargo.inputCheck.quiet),...(cargo.inputCheck && cargo.inputCheck.answered_question ? {answered_question:true} : {})})"),
       SET('vb_proposal_policy','vb_proposal','vb_candidate.declined !== true && vb_relevant === true && vb_ready === true && vb_candidate.ok && !vb_known ? formProposalPolicy(cargo,vb_candidate,cargo.inputCheck,accepted) : null'),
       SET('vb_proposal_values','vb_proposal_values','proposedFormValues(cargo,vb_h.form,accepted.concat([vb_candidate]))'),
       SIDE('vb_proposal_reset','(cargo.proposalCheck=undefined,true)'),
@@ -558,23 +575,6 @@ const requestCancelled={
  {id:'cancel_request_notice',type:'SAY',value:"{{cancelled.recovery.mode === 'hold' ? 'The result of your earlier request is still unknown. Our team needs to check it before another attempt.' : 'Okay, I stopped this request. Is there anything else I can help you with?'}}",value_es:"{{cancelled.recovery.mode === 'hold' ? 'El resultado de su solicitud anterior sigue sin confirmarse. Nuestro equipo debe revisarlo antes de otro intento.' : 'De acuerdo, detuve esta solicitud. ¿Hay algo más en lo que le pueda ayudar?'}}",outcome:'{{cancelled.outcome}}',reason:'{{cancelled.reason}}',recovery:{version:1,mode:'{{cancelled.recovery.mode}}',reason:'{{cancelled.recovery.reason}}',form:"{{cancelled.recovery.form || ''}}",flow:"{{cancelled.recovery.flow || ''}}"}}]
 };
 // Open-ended answers use the same contextual intent/extraction path as other DISPATCH replies.
-const readFormResponse={
- id:'read-form-response',name:'ReadFormResponse',version:'1.0.0',scope:'isolated',description:'Read the requested field with contextual DISPATCH: an answer continues, an answer with nothing usable is asked again, a withdrawal or a new request leaves with saved form progress.',
- parameters:[{name:'form',type:'string'},{name:'input',type:'string'}],
- variables:vars({group:null,spec:null,question:'',reason_for:'',reply:null}),
- steps:[SET('response_group','group',"cargo.forms[form].specs.find(function(s){return s.name===input || s.any_of && s.any_of.some(function(member){return member.name===input;});})"),
-  SET('response_spec','spec',"group && (group.any_of ? group.any_of.find(function(s){return s.name===input;}) : group)"),
-  {...SET('response_declared','noop','!!spec && !!validateFormResponse(spec.response)'),requireTrue:true},
-  SET('response_question','question',"formInputPrompt(cargo,form,input,Object.assign({},group,spec,{question:spec.question || group.question,question_es:spec.question_es || group.question_es,question_from:spec.question_from || group.question_from}),cargo.forms[form].data || {},language)"),
-  // a reason question: what the caller does not want, so the ranker reads "I don't use it" as the reason, not a withdrawal
-  SET('response_reason_for','reason_for',"spec.response.reason_for_from ? String((cargo.forms[form].data || {})[spec.response.reason_for_from] || '') : String(spec.response.reason_for || '')"),
-  SET('response_clear','reply','null'),
-  { ...yieldDispatch('response_dispatch','form',"'input_not_matched'"),onResponse:'continue',responseContext:'Current question: {{question}}. Requested answer: {{spec.response.description}}.',responseReasonFor:'{{reason_for}}',responseParameters:[{name:'answer',type:'string',description:'{{spec.response.description}}',verbatim:true}],responseVariable:'reply'},
-  // Nothing usable (only after a default `answers`: a confident one carries the reply as said): the reading is
-  // rejected, so the form asks the question again (the question alone: it was not a wrong answer). The answer never
-  // goes to the host.
-  WHEN('response_missing',"!reply || typeof reply.answer !== 'string' || !reply.answer.trim()",SIDE('response_rejected','(cargo.inputCheck={ok:false,quiet:true},true)'))]
-};
 // An answer the field's reader could not read goes to the reply ranker, never straight to the host (owner 2026-10-26: a form
 // gives up only for a real new intent). The ranker is offered the question's declared choices and the two escapes every
 // question supports (owner 2026-10-28): a person, and on a call with a textable number, text. Every declared choice is
@@ -651,6 +651,42 @@ const RANK_ARGUMENTS_JS=`(function(){
  // return conflict ? {hits:[],ambiguous:[],conflict:true} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false}; // until 2026-12-17
  return conflict ? {hits:[],ambiguous:[],conflict:true} : unsure ? {hits:[],ambiguous:ambiguous,conflict:false} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false};
 })()`;
+// Owner 2026-12-22: an answer nothing confirmed is judged by the reply ranker before it is accepted or refused
+// (formAnswerNeedsGate says when), as one exclusive choice given the process, the question and what it expects (formGate).
+// `answers`: the validator's verdict stands; one of the field's own choices is that choice; a stray reply: the question again; a new
+// request or a withdrawal leaves with saved form progress; a question about the question goes back to the form (on_question).
+const ASKS_JS="(cargo.inputCheck={ok:false,quiet:true,asks:true},true)";
+const GATE_STEP={process:'{{gate.process}}',question:'{{gate.question}}',expects:'{{gate.expects}}'};
+const gateFormAnswer={
+ id:'gate-form-answer',name:'GateFormAnswer',version:'1.0.0',scope:'isolated',description:'Judge an unconfirmed answer with the reply ranker before the form accepts or refuses it.',
+ parameters:[{name:'form',type:'string'},{name:'input',type:'string'},{name:'contact',type:'string',description:'The reply, when a phone or an email must be extracted from it'}],
+ variables:vars({gate:null,ranked:[],choices:[],reply:null,stay:false,contact:'',rank_params:[]}),
+ steps:[SET('gate_facts','gate','formGate(cargo,form,input,language)'),
+  SET('gate_stay','stay','formMustComplete(cargo,form,input)'),
+  // the field's own choices are offered too: a reply that names one in other words is that choice
+  SET('gate_choices','choices',"(function(){var own=formInputChain(cargo.forms,form,cargo).filter(function(i){return i.form===form && i.name===input;})[0];return own && own.profile && own.profile.narrative!==true && own.profile.choices || [];})()"),
+  rankedChoices('gate_ranked',`choices.map(function(c){return {key:String(c.key),label:(${RANK_LABEL_JS})(c)};})`),
+  SET('gate_contact_params','rank_params','contact ? contactArguments(cargo.voice) : []'),
+  {...yieldDispatch('gate_dispatch','form',"'input_not_matched'"),onResponse:'continue',responseContext:'{{gate.question}}',responseGate:GATE_STEP,responseChoices:'ranked',responseParameters:'rank_params',responseVariable:'reply',responseStay:'stay'},
+  ...escapeRoutes('gate_escape'),
+  WHEN('gate_asks','reply && reply.asks === true',SIDE('gate_asks_back',ASKS_JS)),
+  WHEN('gate_not_an_answer','!reply || !reply.asks && (!!reply.key || reply.irrelevant === true || reply.stayed === true)',SIDE('gate_refused',"(cargo.inputCheck={ok:false,quiet:true,picked:reply && choices.some(function(c){return String(c.key)===reply.key;}) ? reply.key : ''},true)")),
+  WHEN('gate_contact',"contact && reply && !reply.asks && !reply.key && reply.irrelevant !== true && reply.stayed !== true",SIDE('gate_contact_read','(cargo.inputCheck={contact:contactAnswer(reply,contact)},true)'))]
+};
+// Every reply to an open question (`response`) is judged the same way. What the caller said is the value (the reader keeps it), so an
+// answer needs no extraction; until 2026-12-22 a second model call extracted it and only its emptiness was read.
+const readFormResponse={
+ id:'read-form-response',name:'ReadFormResponse',version:'1.1.0',scope:'isolated',description:'Judge the reply to an open question: an answer continues as said, a stray reply is asked again, a question about the question returns to the form, a withdrawal or a new request leaves with saved form progress.',
+ parameters:[{name:'form',type:'string'},{name:'input',type:'string'}],
+ variables:vars({gate:null,ranked:[],reply:null}),
+ steps:[{...SET('response_declared','noop',"!!validateFormResponse(cargo.forms[form].specs.flatMap(function(s){return s.any_of || [s];}).find(function(s){return s.name===input;}).response)"),requireTrue:true},
+  SET('response_facts','gate','formGate(cargo,form,input,language)'),
+  rankedChoices('response_ranked','[]'),
+  {...yieldDispatch('response_dispatch','form',"'input_not_matched'"),onResponse:'continue',responseContext:'{{gate.question}}',responseGate:GATE_STEP,responseChoices:'ranked',responseVariable:'reply'},
+  ...escapeRoutes('response_escape'),
+  WHEN('response_asks','reply && reply.asks === true',SIDE('response_asks_back',ASKS_JS)),
+  WHEN('response_missing','!reply || !reply.asks && (!!reply.key || reply.irrelevant === true)',SIDE('response_rejected','(cargo.inputCheck={ok:false,quiet:true},true)'))]
+};
 const readFormChoice={
  id:'read-form-choice',name:'ReadFormChoice',version:'1.6.1',scope:'isolated',description:'Rank an unreadable answer to a choice question and take the offered option it picks, or a request for a person or for text; otherwise ask again. A withdrawal or a new request leaves with saved form progress.',
  parameters:[{name:'form',type:'string'},{name:'input',type:'string'},{name:'question',type:'string'},{name:'question_es',type:'string'},{name:'choices',type:'array'},{name:'firm',type:'string'}],
@@ -769,12 +805,12 @@ const readConfirmReply={
   WHEN('confirm_args_accept','!picked && args.hits.length',FLOW('confirm_args_accept_flow','collect-input-accept','call',{hits:'{{args.hits}}'})),
   SIDE('confirm_ranked',"(cargo.confirmRanked=reading && reading.hits.length || field || args.hits.length || edit_hits.length ? 'changed' : reply && reply.key==='yes' && confirmation!=='soft' ? 'soft_yes' : reply && (reply.key==='yes' || reply.key==='no') ? reply.key : 'none',true)")]
 };
-const collectContextualAnswer=formFlow({id:'collect-contextual-answer',name:'CollectContextualAnswer',description:'Collect one open-ended answer using contextual DISPATCH and preserve the caller wording.',
+const collectContextualAnswer=formFlow({id:'collect-contextual-answer',name:'CollectContextualAnswer',description:'Collect one open-ended answer using contextual DISPATCH and preserve the caller wording.',process:'{{process_context}}',
  parameters:[...['question','question_es','description','context','context_es'].map(name=>({name,type:'string'})),{name:'choices',type:'array'},{name:'digits',type:'object'}],
  extraVars:{question:'',question_es:'',description:'',context:'your request',context_es:'su solicitud',choices:[],digits:null},
  inputs:[{name:'answer',profile:{kind:'text',narrative:true},response:{description:'The answer to the current question, in the caller’s words.'},question_from:'question'}],
  before:[{...SET('response_policy_required','noop',"typeof description==='string' && !!description.trim()"),requireTrue:true},
- SIDE('response_declaration',"(function(){var state=cargo.forms[form_instance];state.data={question:question,question_es:question_es};state.specs[0].response={description:description};state.specs[0].profile=choices.length ? {kind:'choice',choices:choices,accept_other:true,narrative:true} : {kind:'text',narrative:true};state.specs[0].digits=digits;return true;})()"),SET('response_context','exit_context','context'),SET('response_context_es','exit_context_es','context_es')],
+ SIDE('response_declaration',"(function(){var state=cargo.forms[form_instance];state.data={question:question,question_es:question_es,process_context:context};state.specs[0].response={description:description};state.specs[0].profile=choices.length ? {kind:'choice',choices:choices,accept_other:true,narrative:true} : {kind:'text',narrative:true};state.specs[0].digits=digits;return true;})()"),SET('response_context','exit_context','context'),SET('response_context_es','exit_context_es','context_es')],
  after:[SIDE('response_return',"(cargo.choice=cargo.forms[form_instance].values.answer,true)")]});
 const accept = {
    id: 'collect-input-accept', name: 'CollectInputAccept', version: '2.0.0', scope: 'isolated',
@@ -814,7 +850,7 @@ const acceptedEffects = {
       SET('ie_first','ca_h','readings.length ? readings[0] : null'),
       WHEN('ie_none','!ca_h',END('ie_end')),
       SET('ie_rest','ca_rest','readings.slice(1)'),
-      WHEN('ie_reject',"ca_h.outcome === 'rejected'",SIDE('ie_attempt',"(cargo.forms[ca_h.form].attempts[ca_h.asked || ca_h.name] = Number(cargo.forms[ca_h.form].attempts[ca_h.asked || ca_h.name] || 0) + 1, cargo.forms[ca_h.form].feedback=cargo.forms[ca_h.form].feedback || {}, cargo.forms[ca_h.form].feedback[ca_h.asked || ca_h.name]='invalid', true)")),
+      WHEN('ie_reject',"ca_h.outcome === 'rejected' && !ca_h.answered_question",SIDE('ie_attempt',"(cargo.forms[ca_h.form].attempts[ca_h.asked || ca_h.name] = Number(cargo.forms[ca_h.form].attempts[ca_h.asked || ca_h.name] || 0) + 1, cargo.forms[ca_h.form].feedback=cargo.forms[ca_h.form].feedback || {}, cargo.forms[ca_h.form].feedback[ca_h.asked || ca_h.name]='invalid', true)")),
       SET('ie_say_en','ca_ack',"ca_h.outcome === 'rejected' && ca_h.quiet ? '' : ca_h.outcome === 'rejected' ? (ca_h.message || ('That ' + (ca_h.label || ca_h.name) + \" doesn't look right.\")) : ca_h.silent === true || ca_h.fromPending || !formAcknowledges(cargo, ca_h) ? '' : ca_h.outcome === 'known' && !ca_h.current ? ('Thank you, I already have your ' + ca_h.label + '.') : ca_h.outcome === 'changed' && ca_h.origin !== 'activation' ? ('Okay, I noted your ' + ca_h.label + '.') : (ca_h.outcome === 'taken' || ca_h.outcome === 'pending') && ca_h.origin !== 'activation' ? ('Got it, your ' + ca_h.label + '.') : ''"),
       // The Spanish rejection names the label without an article or adjective ("No pude usar eso como ciudad o código postal."): labels are
       // feminine and masculine, and some carry their own article; 'Ese ' + label + ' no parece correcto' was wrong for every feminine one
@@ -1028,7 +1064,7 @@ const validators = [
 
 // ── sub-forms ──────────────────────────────────────────────────────────────────────────────────
 const subForms = [
-   formFlow({ id: 'collect-address', name: 'CollectAddress', version: '1.0.0',
+   formFlow({ id: 'collect-address', name: 'CollectAddress', version: '1.0.0', process: 'Taking an address',
       description: "Sub-form: street address, city, state, ZIP, in any order. Result: the parent's result input (or cargo.formResults['collect-address']).",
       inputs: [{ name: 'street_address', field: 'street_address' }, { name: 'city', field: 'city', confirm_against:['state'] }, { name: 'state', field: 'state' }, { name: 'zip', field: 'zip' }],
       extraVars: { exit_context: 'your address', exit_context_es: 'su dirección' } }),
@@ -1299,7 +1335,7 @@ const resumeForm={id:'resume-form',name:'ResumeForm',version:'1.0.0',scope:'isol
       SET('resume_definition','target','cargo.forms[form].definition'),SET('resume_parent','parent',"cargo.forms[form].parent || ''"),SET('resume_slot','slot',"cargo.forms[form].result_input || ''"),
       FLOW('resume_owned_form','{{target}}','replace',{form_instance:'{{form}}',parent_form:'{{parent}}',result_input:'{{slot}}'})
    ]};
-const LIBRARY_FLOWS = [providerUnanswered, readProviderReply, readFormChoice, readConfirmReply, confirmInputProposal,proposalDeclined,resumeForm,performAction, sendTextAction, prepareInput, runForm, collectInput, validateBatch, requestCancelled, readFormResponse, collectContextualAnswer, accept, acceptedEffects, disambiguate, confirmForm, formDone, providerMenu, ...validators, ...subForms, provideData, provideQueuedData, loadSource, answerFacts];
+const LIBRARY_FLOWS = [providerUnanswered, readProviderReply, gateFormAnswer, readFormChoice, readConfirmReply, confirmInputProposal,proposalDeclined,resumeForm,performAction, sendTextAction, prepareInput, runForm, collectInput, validateBatch, requestCancelled, readFormResponse, collectContextualAnswer, accept, acceptedEffects, disambiguate, confirmForm, formDone, providerMenu, ...validators, ...subForms, provideData, provideQueuedData, loadSource, answerFacts];
 const LIBRARY_CONTRACTS={
    'confirm-input-proposal':{role:'collector',requires:[INPUT_PROPOSALS_REQUIREMENT]},'confirm-input-proposal-declined':{role:'worker',requires:[INPUT_PROPOSALS_REQUIREMENT]},
    'resume-form':{role:'worker'},
@@ -1308,7 +1344,7 @@ const LIBRARY_CONTRACTS={
    'prepare-input':{role:'worker'},'run-form':{role:'worker'},'collect-input':{role:'worker'},
    'request-cancelled':{role:'worker'},
    'read-form-response':{role:'worker',requires:[CONTEXTUAL_RESPONSES_REQUIREMENT]},
-   'read-form-choice':{role:'worker',requires:[CONTEXTUAL_RESPONSES_REQUIREMENT]},'read-provider-reply':{role:'worker',requires:[CONTEXTUAL_RESPONSES_REQUIREMENT]},'read-confirm-reply':{role:'worker',requires:[CONTEXTUAL_RESPONSES_REQUIREMENT]},
+   'gate-form-answer':{role:'worker',requires:[CONTEXTUAL_RESPONSES_REQUIREMENT]},'read-form-choice':{role:'worker',requires:[CONTEXTUAL_RESPONSES_REQUIREMENT]},'read-provider-reply':{role:'worker',requires:[CONTEXTUAL_RESPONSES_REQUIREMENT]},'read-confirm-reply':{role:'worker',requires:[CONTEXTUAL_RESPONSES_REQUIREMENT]},
    'collect-contextual-answer':{role:'collector',requires:[CONTEXTUAL_RESPONSES_REQUIREMENT]},
    'validate-input-batch':{role:'worker',result:{path:'cargo.inputBatch',type:'object'}},
    'collect-input-accept':{role:'worker'},'input-accepted-effects':{role:'worker'},

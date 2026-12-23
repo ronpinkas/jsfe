@@ -164,7 +164,7 @@ export function readInputProfile(profile, answer, isCurrent = true) {
       // other_needs_digit: a number (an account number), so a word that is no offered choice is not an answer: the reply
       // ranker reads it against the choices ("Omitr" at OMITIR; owner 2026-11-18).
       if(profile.other_needs_digit===true&&!/\d/.test(raw))return null;
-      return isCurrent&&profile.accept_other===true&&raw.trim()?{value:raw.trim(),...(profile.narrative===true?{fallback:true}:{}),spans:[[0,raw.length]]}:null;
+      return isCurrent&&profile.accept_other===true&&raw.trim()?{value:raw.trim(),open:true,...(profile.narrative===true?{fallback:true}:{}),spans:[[0,raw.length]]}:null;
    } else if (kind === 'amount') {
       const money=profile.money;
       if(isPartialMoneyAnswer(raw))return {value:raw,incompleteMoney:true,spans:[[0,raw.length]],evidence:['partial-money']};
@@ -244,15 +244,15 @@ export function readInputProfile(profile, answer, isCurrent = true) {
          // At its own question a house number then a word is this street line, with or without a street type ("15150
          // Magnolia"), never a ZIP code said out of order (owner 2026-12-01; prod 2026-12-01 CAd21f1af). Out of order the
          // pattern alone reads a street.
-         return { value: said.text.trim(), spans: [[core.start, core.start + core.text.length]], evidence: ['house_number_line'] };
+         return { value: said.text.trim(), open: true, spans: [[core.start, core.start + core.text.length]], evidence: ['house_number_line'] };
       } else {
          // accept_other keeps the answer as given, as before
-         return isCurrent&&profile.accept_other===true&&raw.trim()?{value:spoken(raw).text.trim(),fallback:true,spans:[[0,raw.length]]}:null;
+         return isCurrent&&profile.accept_other===true&&raw.trim()?{value:spoken(raw).text.trim(),open:true,fallback:true,spans:[[0,raw.length]]}:null;
       }
    } else if (kind === 'text') {
       const t = raw.trim();
       if (isCurrent && t) {
-         return { value: t, fallback: true, spans: [[0,raw.length]], evidence: ['text'] };
+         return { value: t, open: true, fallback: true, spans: [[0,raw.length]], evidence: ['text'] };
       } else {
          return null;   // free text fills only the input that was asked, or every answer would fit it
       }
@@ -516,7 +516,7 @@ export function matchInputs(answer, candidates, current, choiceKey) {
             const isChoice=!isCur(c) && c.profile.kind==='choice';
             const wholeOptions=isChoice ? (c.profile.choices || []).filter(choice=>choice.key===option.value).map(choice=>({...choice,exact:true})) : [];
             const wholeChoice=isChoice && [raw,raw.replace(CHOICE_RUN,run=>run.replace(/\D/g,''))].some(text=>pickChoice(text,wholeOptions,false)===option.value);
-            readings.push({ form:c.form, name:c.name, value:option.value, ...(option.refused===true?{refused:true}:{}), ...(option.incompleteMoney===true?{incompleteMoney:true}:{}), known, repeatedChoice, wholeChoice, choice:isChoice,  narrative:isCur(c) && ['text','choice'].includes(c.profile.kind) && c.profile.narrative===true, resetOn:Array.isArray(c.reset_on)?c.reset_on:[], spans:option.spans, keypad:option.keypad === true, fallback:option.fallback === true,
+            readings.push({ form:c.form, name:c.name, value:option.value, ...(option.refused===true?{refused:true}:{}), ...(option.open===true?{open:true}:{}), ...(option.incompleteMoney===true?{incompleteMoney:true}:{}), known, repeatedChoice, wholeChoice, choice:isChoice,  narrative:isCur(c) && ['text','choice'].includes(c.profile.kind) && c.profile.narrative===true, resetOn:Array.isArray(c.reset_on)?c.reset_on:[], spans:option.spans, keypad:option.keypad === true, fallback:option.fallback === true,
                ...(r.alternatives ? { option_label:option.option_label, option_label_es:option.option_label_es } : {}), group:c.group, exclusive:c.exclusive===true, level:forms.indexOf(c.scope || c.form), current:isCur(c), confirm:Array.isArray(c.confirm_against)?c.confirm_against:[] });
          }
       }

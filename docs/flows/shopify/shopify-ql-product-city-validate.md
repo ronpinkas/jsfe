@@ -11,7 +11,7 @@
   - `reading`: FORM reading and activation provenance
 - **Calls:** [store-city-check](../system/store-city-check.md) (system) (call)
 - **Tools:** none
-- **Called by:** [shopify-ql-product-stores](shopify-ql-product-stores.md) (validator), [shopify-ql-product-location-retry](shopify-ql-product-location-retry.md) (validator)
+- **Called by:** [shopify-ql-product-stores](shopify-ql-product-stores.md) (validator, checked_by), [shopify-ql-product-location-retry](shopify-ql-product-location-retry.md) (validator, checked_by)
 
 ### Steps
 

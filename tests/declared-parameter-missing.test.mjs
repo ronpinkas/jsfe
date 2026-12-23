@@ -14,7 +14,7 @@ function fixture(read,passed){
  const starter={id:'starter',name:'Starter',version:'1',steps:[{id:'go',type:'FLOW',value:'ticket',callType:'call',...(passed?{parameters:passed}:{})}]};
  let last='';
  const log={debug(){},info(){},warn(){},error(...a){errors.push(a.join(' '));}};
- const engine=new WorkflowEngine(log,async()=>last,linkFormSchemas([...FLOWS,form,starter]),[],STANDARD_FUNCTIONS,{},false,'en');engine.disableCommands();
+ const engine=new WorkflowEngine(log,async(_s,_u,_m,r)=>r?.task==='rank_reply'?'{"option":"answers"}':last,linkFormSchemas([...FLOWS,form,starter]),[],STANDARD_FUNCTIONS,{},false,'en');engine.disableCommands();
  let session=engine.initSession('fixture',crypto.randomUUID(),'en');
  return {errors,get session(){return session;},async say(content,start){last=content;session=JSON.parse(JSON.stringify(await engine.updateActivity({role:'user',content,...(start?{start:{flow:'starter'}}:{})},session)));return String(session.response||'');}};
 }

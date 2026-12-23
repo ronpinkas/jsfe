@@ -38,8 +38,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 **/
 import { buildFlowStage, buildParameterStage, hasStageParameters } from './host/intent-stages.js';
 import type { IntentStageRequest } from './host/intent-stages.js';
-import { buildReplyRank, buildReplyRankRules, CHOICE_PREFIX } from './host/reply-rank.js';
-import type { ReplyRankRequest, ReplyOption, ReplyChoice, ReplyRules } from './host/reply-rank.js';
+import { buildReplyRank, buildReplyRankRules, buildReplyGate, CHOICE_PREFIX } from './host/reply-rank.js';
+import type { ReplyRankRequest, ReplyOption, ReplyChoice, ReplyRules, ReplyGate } from './host/reply-rank.js';
 
 /*
   // Deploy new version to NPM:
@@ -625,6 +625,7 @@ export interface FlowStep {
   responseReasonFor?: string; // What the caller does not want (interpolated): the reply is ranked as the reason for not wanting it.
   responseConcern?: string; // What the process does (interpolated): offers the ranker `concern`.
   responseRules?: { heard: string; answers: string; none?: string; new_request?: string }; // A rules question (interpolated): the question heard, what answering it means, and what else is `none`; the ranker selects one rule, `none` goes to the host.
+  responseGate?: { process?: string; question: string; expects: string }; // A field's own question (interpolated): one exclusive choice of what the reply does with it; `asks` comes back as { asks: true }.
   responseShape?: string; // A frame variable: when it holds 'choice', the reply ranker asks one native choice among the options (a list question).
   responseConcernForm?: string; // A form instance (interpolated): its chain's user_description, rendered with that form's data and values in scope, offers `concern`.
   tool?: string;
@@ -3879,9 +3880,9 @@ async function detectFlowInTwoStages(input: string, engine: Engine, flows: FlowD
  * when the host says `answers` is the default because no option cleared its cut (`fallback: true`); an answer
  * without that flag (a text model's pick, or a host that does not send it) is a confident one.
  */
-async function rankReply(input: string, engine: Engine, question: string, choices: ReplyChoice[] = [], reasonFor = '', concern = '', shape: 'noul' | 'choice' = 'noul', rules: ReplyRules | null = null): Promise<{ option: ReplyOption, confident: boolean, also: string[] }> {
+async function rankReply(input: string, engine: Engine, question: string, choices: ReplyChoice[] = [], reasonFor = '', concern = '', shape: 'noul' | 'choice' = 'noul', rules: ReplyRules | null = null, gate: ReplyGate | null = null): Promise<{ option: ReplyOption, confident: boolean, also: string[] }> {
   const { input: cleanInput, conversation } = buildDetectFlowRequest(input, engine.lastChatTurn, []);
-  const request = rules ? buildReplyRankRules(cleanInput, conversation, rules, choices) : buildReplyRank(cleanInput, conversation, question, choices, { reasonFor, concern, shape });
+  const request = gate ? buildReplyGate(cleanInput, gate, choices) : rules ? buildReplyRankRules(cleanInput, conversation, rules, choices) : buildReplyRank(cleanInput, conversation, question, choices, { reasonFor, concern, shape });
   const reply = parseStageReply(await fetchAiResponse(request.llm.system, request.llm.user, engine.aiCallback, engine.aiTimeOut, stageSchema('rank_reply', request.llm.schema), request));
   // A rules question's text-model schema names a choice by its key: the option is choice:<key>.
   const said = String(reply.option ?? '');
@@ -7720,7 +7721,24 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
       } else {
         // the generic reply ranker
       }
-      try { ({ option, confident, also } = await rankReply(reply,engine,question,choices,reasonFor,concern,declaration?.shape && frame.variables[declaration.shape] === 'choice' ? 'choice' : 'noul',rules)); } catch (error) { guardedRoutingFailed = true; throw error; }
+      // A field's own question (responseGate): the process, the question and what it expects, interpolated.
+      let gate: ReplyGate | null = null;
+      if (step.responseGate) {
+        const text = (value: unknown) => interpolateMessage(String(value || ''),frame.contextStack,frame.variables,engine).trim();
+        gate = { process: text(step.responseGate.process), question: text(step.responseGate.question), expects: text(step.responseGate.expects) };
+        if (!gate.question || !gate.expects) { guardedRoutingFailed = true; throw new Error('Contextual response gate resolved empty'); }
+      } else {
+        // the generic reply ranker, or a rules question
+      }
+      try { ({ option, confident, also } = await rankReply(reply,engine,question,choices,reasonFor,concern,declaration?.shape && frame.variables[declaration.shape] === 'choice' ? 'choice' : 'noul',rules,gate)); } catch (error) {
+        // A field's own question fails open (owner 2026-12-22): with no verdict the reply is an answer, and the field's validator still reads it.
+        if (gate) {
+          logger.warn(`Contextual DISPATCH in '${frame.flowName}': no verdict (${(error as Error)?.message}); the reply is taken as an answer`);
+          option = 'answers'; confident = false; also = [];
+        } else {
+          guardedRoutingFailed = true; throw error;
+        }
+      }
       // A declared choice routed as a new request (route: 'new_request') leaves like one.
       const pickedChoice = option.startsWith(CHOICE_PREFIX) ? choices.find(c => CHOICE_PREFIX + c.key === option) : undefined;
       if (pickedChoice?.route === 'new_request') {
@@ -7733,7 +7751,7 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
       if (option === 'new_request' && step.responseStay && frame.variables[step.responseStay] === true) {
         logger.info(`Contextual DISPATCH in '${frame.flowName}': a new request, and the question must be completed; the flow continues`);
         ranked = 'answers';
-        frame.variables[declaration!.variable] = declaration!.parameters.length ? {} : { key: '' };
+        frame.variables[declaration!.variable] = declaration!.parameters.length ? (step.responseGate ? { stayed: true } : {}) : { key: '', stayed: true };
         return false;
       } else {
         // the reply may leave, or it did not ask to
@@ -7772,6 +7790,10 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
             if (verbatim) {
               logger.warn(`Contextual DISPATCH in '${frame.flowName}': extraction failed (${(error as Error)?.message}); the confident answer is kept as said`);
               extracted = {};
+            } else if (step.responseGate) {
+              // a field's own question: its validator still reads the reply
+              logger.warn(`Contextual DISPATCH in '${frame.flowName}': extraction failed (${(error as Error)?.message}); the reply is an answer with nothing extracted`);
+              extracted = {};
             } else {
               guardedRoutingFailed = true; throw error;
             }
@@ -7796,10 +7818,16 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
         else { /* no typed response: the flow reads the reply itself */ }
         logger.info(`Contextual DISPATCH in '${frame.flowName}': the reply questions what this process does; the flow continues`);
         return false;
+      } else if (option === 'asks') {
+        // The reply is about the question itself: nothing is extracted and no flow moves; the flow that asked answers it or asks again.
+        ranked = 'answers';
+        frame.variables[declaration!.variable] = declaration!.parameters.length ? { asks: true } : { key: '', asks: true };
+        logger.info(`Contextual DISPATCH in '${frame.flowName}': the reply asks about the question; the flow continues`);
+        return false;
       } else if (option === 'irrelevant') {
         // The reply means nothing here: nothing is extracted, so the flow asks again, and no flow moves.
         ranked = 'answers';
-        if (declaration) frame.variables[declaration.variable] = declaration.parameters.length ? {} : { key: '' };
+        if (declaration) frame.variables[declaration.variable] = declaration.parameters.length ? (step.responseGate ? { irrelevant: true } : {}) : { key: '', irrelevant: true };
         else { /* no typed response: the flow reads the reply itself */ }
         logger.info(`Contextual DISPATCH in '${frame.flowName}': the reply means nothing here; the flow continues`);
         return false;
@@ -9619,7 +9647,7 @@ export class WorkflowEngine implements Engine {
         try { validateContextualResponseStep(step,flowDef); } catch(error:any) { state.errors.push(`DISPATCH step \"${step.id}\" in flow \"${flowDef.name}\": ${error.message}`); }
         // DISPATCH routes the turn's own input, or on a contextual dispatch the reply it names (responseInput). It may declare the ending of the
         // flows it ends (`outcome` / `reason`, kept only when no flow matches).
-        const extra = Object.keys(step).filter(k => !['id', 'type', 'outcome', 'reason', 'recovery', 'onResponse', 'responseContext', 'responseParameters', 'responseVariable', 'responseChoices', 'responseReasonFor', 'responseConcern', 'responseConcernForm', 'responseStay', 'responseShape', 'responseRules', 'responseInput', 'onNoIntent'].includes(k));
+        const extra = Object.keys(step).filter(k => !['id', 'type', 'outcome', 'reason', 'recovery', 'onResponse', 'responseContext', 'responseParameters', 'responseVariable', 'responseChoices', 'responseReasonFor', 'responseConcern', 'responseConcernForm', 'responseStay', 'responseShape', 'responseRules', 'responseGate', 'responseInput', 'onNoIntent'].includes(k));
         if (extra.length > 0) {
           state.errors.push(`DISPATCH step "${step.id}" in flow "${flowDef.name}" has invalid attribute(s) ${extra.map(k => `"${k}"`).join(', ')} - DISPATCH takes only "id", "outcome", "reason", "recovery", "onResponse" "responseContext", "responseParameters", "responseVariable", "responseChoices", "responseInput" and "onNoIntent"`);
         } else if (step.onResponse !== undefined && step.onResponse !== 'continue') {

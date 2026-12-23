@@ -12,7 +12,7 @@ const ORDER={declarationVersion:2,id:'order-form',description:'The caller wants 
    {name:'note',label:'note',label_es:'nota',question:'Any note?',question_es:'¿Alguna nota?',profile:{kind:'text'}}]},
    steps:undefined};
 delete ORDER.steps;
-const make=(flows=[ADDRESS,ORDER])=>{const e=new WorkflowEngine(quiet,async()=>'{"flowName":"None"}',[...FLOWS,...flows],[],STANDARD_FUNCTIONS,{},false,'en');e.disableCommands();return e;};
+const make=(flows=[ADDRESS,ORDER])=>{const e=new WorkflowEngine(quiet,async(_s,_u,_m,r)=>r?.task==='rank_reply'?'{"option":"answers"}':'{"flowName":"None"}',[...FLOWS,...flows],[],STANDARD_FUNCTIONS,{},false,'en');e.disableCommands();return e;};
 /** What DynamoDB hands back: the same values with every object's keys in a different order. */
 const shuffled=v=>Array.isArray(v)?v.map(shuffled):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).reverse().map(k=>[k,shuffled(v[k])])):v;
 const canon=v=>JSON.stringify(v,(k,val)=>val&&typeof val==='object'&&!Array.isArray(val)?Object.fromEntries(Object.keys(val).sort().map(key=>[key,val[key]])):val);

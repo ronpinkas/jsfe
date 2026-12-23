@@ -13,7 +13,7 @@ const input = (digit) => ({name: 'account_offer', label: 'account number', label
 const flow = (digit) => ({declarationVersion: 2, id: 'offer', primary: true, description: 'Offer the account', form: {inputs: [input(digit)],
   after: [{id: 'keep', type: 'SET', variable: 'noop', value: '(cargo.offer=cargo.forms[form_instance].values.account_offer,true)'}]}});
 let ranked = 0;
-const ai = async (system, user, schema, request) => request?.task === 'rank_reply' ? (ranked++, JSON.stringify({option: 'choice:skip'})) : '{"flowName":"None"}';
+const ai = async (system, user, schema, request) => request?.task === 'rank_reply' ? (ranked++, JSON.stringify({option: /omitr/i.test(request.input) ? 'choice:skip' : 'answers'})) : '{"flowName":"None"}';
 const run = async (digit, said) => {
   const engine = new WorkflowEngine(quiet, ai, [...FLOWS, flow(digit)], [], STANDARD_FUNCTIONS, {}, false, 'es'); engine.disableCommands();
   let s = engine.initSession('t', crypto.randomUUID(), 'es'); s.cargo.voice = false;
@@ -25,8 +25,8 @@ const run = async (digit, said) => {
 let checks = 0, r;
 r = await run(true, 'Omitr'); assert.equal(r.ranked, 1, 'the misspelling reaches the ranker'); assert.equal(r.offer, 'skip', JSON.stringify(r)); checks++;
 r = await run(true, '12345678'); assert.equal(r.ranked, 0); assert.equal(r.offer, '12345678'); checks++;
-r = await run(true, 'mi cuenta es 12345678'); assert.equal(r.ranked, 0); assert.equal(r.offer, 'mi cuenta es 12345678'); checks++;
+r = await run(true, 'mi cuenta es 12345678'); assert.equal(r.ranked, 1, 'a sentence with a number is judged first'); assert.equal(r.offer, 'mi cuenta es 12345678'); checks++;
 r = await run(true, 'omitir'); assert.equal(r.ranked, 0); assert.equal(r.offer, 'skip'); checks++;
-// Without the flag, as before: any text is the answer and the ranker is not asked.
-r = await run(false, 'Omitr'); assert.equal(r.ranked, 0); assert.equal(r.offer, 'Omitr'); checks++;
+// Without the flag any text is an answer, so the ranker judges it first and may pick the choice it misspells (owner 2026-12-22).
+r = await run(false, 'Omitr'); assert.equal(r.ranked, 1); assert.equal(r.offer, 'skip'); checks++;
 console.log(`other-needs-digit: ${checks} checks passed`);

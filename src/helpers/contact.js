@@ -13,7 +13,8 @@
  *
  * Part of jsfe/helpers; imports its sibling numbers.js.
  */
-import { findNumbers } from './numbers.js';
+import { findNumbers, joinSpokenNumbers } from './numbers.js';
+import { validatePhone } from './validators.js';
 
 // Words that introduce an address and are never part of it ("my email is", "mi correo es", "send it to").
 const EMAIL_LEAD_IN = new Set(['my', 'mi', 'su', 'your', 'email', 'e-mail', 'mail', 'correo', 'electronico', 'electrónico',
@@ -35,6 +36,18 @@ export function readEmail(text, options = {}) {
    return emailClaim(text, options).email;
 }
 
+/** Every complete address written in the text, in order: [{name, before, address}], `before` being the text ahead of it. */
+function writtenEmails(text) {
+   // accents are dropped first, as from a spoken name (an address cannot carry them): read as a boundary, "josé.pérez@…"
+   // was cut to "rez@…" (prod 2026-12-11)
+   const plain = String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+   return [...plain.matchAll(/(?<![a-z0-9._%+@-])([a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,})(?![a-z0-9_@-])/gi)].map(match=>{
+      // a misspelled provider is corrected as when spoken ("gamil.com", prod 2026-12-10)
+      const [name, domain] = match[1].toLowerCase().split('@');
+      return {name, before: plain.slice(0, match.index), address: name + '@' + providerDomain(domain.replace(/^(?:gmai|gmial|gamil|gmaill)(?=\.)/, 'gmail'))};
+   });
+}
+
 /** readEmail's reading of the whole answer, before any phone claims its part. */
 function rawEmail(text, { literal = false, written = false } = {}) {
    // Contextual prose must not become part of an already complete, visible address. This
@@ -42,15 +55,10 @@ function rawEmail(text, { literal = false, written = false } = {}) {
    // `written` (a typed answer, owner 2026-12-11): only a complete visible address is an email; pieces are never joined
    // into one, since joining is for speech (prod 2026-12-10 WhatsApp: a phone typed before the address was joined into it).
    if (literal || written) {
-      // accents are dropped first, as from a spoken name (an address cannot carry them): read as a boundary, "josé.pérez@…"
-      // was cut to "rez@…" (prod 2026-12-11)
-      const plain = String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const found = [...plain.matchAll(/(?<![a-z0-9._%+@-])([a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,})(?![a-z0-9_@-])/gi)];
+      const found = writtenEmails(text), addresses = found.map(f=>f.address);
       // Typed, a name of digits alone right after a word is the end of a name typed with a space ("Jhonatan Rios 87@yohoo.com",
       // prod 2026-12-09): no address is read, so it is asked again rather than guessed.
-      if (written && found.some(match=>/^\d+@/.test(match[1]) && /[a-z]\s+$/i.test(plain.slice(0, match.index)))) return '';
-      // a misspelled provider is corrected as when spoken ("gamil.com", prod 2026-12-10)
-      const addresses = found.map(match=>{const [name, domain] = match[1].toLowerCase().split('@'); return name + '@' + providerDomain(domain.replace(/^(?:gmai|gmial|gamil|gmaill)(?=\.)/, 'gmail'));});
+      if (written && found.some(f=>/^\d+$/.test(f.name) && /[a-z]\s+$/i.test(f.before))) return '';
       if (addresses.length) return new Set(addresses).size === 1 ? addresses[0] : '';
       if (written) return '';
    }
@@ -354,4 +362,26 @@ export function textDestination(cargo) {
    const c = cargo || {};
    const cell = c.twilioNumber ? nanp(c.otp_cell_number) : '';
    return cell && cell !== String(c.otpUndeliverableTo || '') ? cell : callerTextNumber(c);
+}
+
+/** What a model extracts from a reply that gives a phone or an email (owner 2026-12-11: a spoken email is the model's to write).
+ * One source: the account question and a form's `contact_answer` field. */
+export function contactArguments(voice) {
+   return [{name:'phone',type:'string',description:'The phone number the caller gave, as said; empty if none.'},
+      {name:'email',type:'string',description:voice ? 'The email address the caller gave, written as an email address; empty if none. The reply is a speech transcript from a phone line, and an email is the hardest thing to say over one: everything said before at or arroba is the name part, even words that sound like a name, joined with no spaces or accents; join the spelled letters and the spoken pieces into one address (at or arroba is @, dot or punto is a period, underscore or guion bajo is _, dash or guion is -), write a spoken provider as its domain (gmail, g mail or GM is gmail.com, hotmail or hot mail is hotmail.com, yahoo is yahoo.com), when the caller corrects themselves keep only the corrected address, and never add a letter or digit the caller did not say.' : 'The email address the caller gave, as said; empty if none.'}
+   ];
+}
+/** The whole reply is a number or a written address: nothing to extract. */
+export function contactAlone(text) {
+   return !/\p{L}/u.test(String(text ?? '')) || /^\s*[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}[\s.]*$/i.test(String(text));
+}
+/** The phone or email of a reply given in a sentence: what the model extracted (a phone only when the caller's words hold its digits),
+ * else one plainly visible in the words, else ''. Pieces of the sentence are never joined into an address. An address written in the
+ * words is read from the words: the model only picks between two of them. */
+export function contactAnswer(args, text) {
+   const digits=value=>joinSpokenNumbers(value).replace(/\D/g,''),phone=digits(args?.phone);
+   if(phone&&validatePhone(phone)&&digits(text).includes(phone))return phone.slice(-10);
+   const said=readEmail(String(args?.email ?? ''),{written:true}),written=[...new Set(writtenEmails(text).map(f=>f.address))];
+   if(written.length)return written.length>1&&written.includes(said)?said:readEmail(text,{written:true});
+   return said||readPhone(text)||readEmail(text,{written:true})||'';
 }

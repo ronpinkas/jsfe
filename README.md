@@ -446,12 +446,19 @@ that fits no rule is `none`, the flows end as at a new request (with the step's 
 host answers. Not with `responseReasonFor` or `responseShape`. First use: the Shopify product list's follow-up, whose
 `search` choice (`after_answers`, parameters `search_query`, `refinement`) asks for products that were not shown. The Shopify order list's follow-up (jsfe 1.119.0) declares its choices done, not_listed and other before `answers`, and its own `new_request` (cancel or change an order is one). The task line names no process: "The caller was asked the question below."
 
+**A field's own question (`responseGate`):** `{process?, question, expects}` (interpolated strings) asks the ranker ONE exclusive
+choice of what the reply does with that question: `answers`, `asks` (it is about the question itself), `new_request`, `abort`,
+`irrelevant`, a person, or one of the step's declared choices. The best option wins, with no cut and no default. The state is those
+three facts and the reply, nothing else; `asks` comes back as `{asks: true}` for the flow to handle. When no model answers, the reply is taken as an answer (the field's validator still reads it). FORM uses it for every reply
+nothing confirmed (`process`, `argument_description`, `on_question`). Not with responseRules, responseReasonFor, responseShape or a
+concern. `buildReplyGate(input, gate, choices)` builds it, for System One and a text model.
+
 **Reason questions (`responseReasonFor`, `response.reason_for`, jsfe 1.19.0):** a question that asks WHY the caller does
 not want something (a cancellation's reason) names that thing, and the ranker is offered only `answers` and
 `new_request`: no `abort`, because a reason is never a withdrawal ("No, la uso", "No necesito más", "I no longer need
 it" are reasons). A caller who changes their mind declines the request's confirmation, which a flow that asks for a
-reason must have. A form field declares it in its `response`: `reason_for` (the words, e.g. `"your membership"`) or
-`reason_for_from` (the form data key holding them); a DISPATCH step declares `responseReasonFor` (interpolated; empty
+reason must have. A form field is judged by the field gate instead (its form's `process`, or `response.reason_for` /
+`reason_for_from` as "Cancelling <words>"; a withdrawal is offered there); a DISPATCH step declares `responseReasonFor` (interpolated; empty
 ranks generically). The request carries `reasonFor`, and `buildReplyRank(input, conversation, question, [], {
 reasonFor })` builds both executors' instructions. A reason question declares no choices. Without it the ranking is
 unchanged: the generic withdrawal includes "I no longer want it", which at a reason question withdrew three prod
