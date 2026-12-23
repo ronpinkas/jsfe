@@ -37,11 +37,13 @@ flowchart TD
    n6 --> c7
    b8[["call #123;#123;cargo.shopifyOptions.pickup_flow#125;#125;"]]
    class b8 flowstep
-   c7 -- "cargo.shopifyOrderFact === 'pickup' && cargo.shopifyOptions && cargo.…" --> b8
+   c7 -- "cargo.shopifyOptions && cargo.shopifyOptions.pickup_flow" --> b8
+   n9["set noop"]
+   b8 --> n9
+   c7 -- "else" --> n9
    DONE(["end (back to caller)"])
    class DONE endstep
-   b8 --> DONE
-   c7 -- "else" --> DONE
+   n9 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80
