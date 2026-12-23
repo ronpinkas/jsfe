@@ -70,7 +70,7 @@ flowchart LR
 | [shopify-ql-order-detail-load](shopify-ql-order-detail-load.md) | steps | Retrieve one verified order, distinguish a missing order from a failed service, and preserve carrier fallback. |
 | [shopify-ql-order-shipments](shopify-ql-order-shipments.md) | steps | Retrieve each distinct package tracking number once under the already verified focused order; preserve per-package fallback. |
 | [shopify-ql-order-carriers](shopify-ql-order-carriers.md) | steps | Load independent shipment status only for a tracking or delivery fact, not an item/details question. |
-| [shopify-ql-order-desk](shopify-ql-order-desk.md) | steps | Select a verified order, answer one catalog-declared fact, and transfer each contextual follow-up into its owning FORM. |
+| [shopify-ql-order-desk](shopify-ql-order-desk.md) | steps | Select a verified order, answer one catalog-declared fact, and transfer each contextual follow-up into its owning FORM. A tenant with a lat… |
 | [shopify-ql-no-orders](shopify-ql-no-orders.md) | steps | Nothing was found for the customer (no orders, or an order or tracking number that is not theirs): ask the shared question (ShopifyQLOrderN… |
 | [shopify-ql-order-pickup](shopify-ql-order-pickup.md) | steps | Answer whether the selected order is a store pickup and where it stands: Shopify's pickup delivery method, or the tenant's own reading (car… |
 | [shopify-ql-order-facts-load](shopify-ql-order-facts-load.md) | steps | Project localized focused-order facts from the verified Shopify detail and available carrier evidence. |

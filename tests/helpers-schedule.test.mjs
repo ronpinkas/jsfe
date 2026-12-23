@@ -1,7 +1,7 @@
 // jsfe/helpers schedule.js — schedules, service areas, reading a time preference, open times, a slot in words.
 //   node tests/helpers-schedule.test.mjs
 import assert from 'node:assert/strict';
-import { agentHoursText, hoursPhrase, scheduleOpenNow, zipCovered, readWhen, openSlots, slotToWords, todayIn, minutesUntil } from '../dist/helpers/schedule.js';
+import { agentHoursText, hoursPhrase, scheduleOpenNow, zipCovered, readWhen, openSlots, slotToWords, todayIn, minutesUntil, businessDaysPassed } from '../dist/helpers/schedule.js';
 import { STANDARD_FUNCTIONS } from '../dist/helpers/index.js';
 
 let checks = 0;
@@ -136,8 +136,20 @@ eq(todayIn('Not/AZone', Date.parse('2026-12-10T08:30:00Z')), '', 'an unknown zon
 eq(minutesUntil('2026-12-10T18:00:00Z', Date.parse('2026-12-09T18:00:00Z')), 1440, 'a day ahead');
 eq(minutesUntil('2026-12-09T17:00:00Z', Date.parse('2026-12-09T18:00:00Z')), -60, 'passed');
 
+// one business day, 5 PM Pacific cutoff (owner 2026-12-22)
+const biz = { days: 1, cutoff: '17:00', timezone: 'America/Los_Angeles', holidays: ['12-25', '01-01'] };
+const passed = (from, at, o = biz) => businessDaysPassed(from, o, Date.parse(at));
+eq(passed('2026-12-11T15:00-08:00', '2026-12-14T16:59-08:00'), false, 'Friday 3 PM, Monday 4:59 PM: not yet');
+eq(passed('2026-12-11T15:00-08:00', '2026-12-14T17:00-08:00'), true, 'Friday 3 PM, Monday 5 PM: passed');
+eq(passed('2026-12-11T17:00-08:00', '2026-12-15T16:59-08:00'), false, 'Friday 5 PM counts from Monday');
+eq(passed('2026-12-12T09:00-08:00', '2026-12-15T17:00-08:00'), true, 'Saturday counts from Monday');
+eq(passed('2026-12-24T12:00-08:00', '2026-12-25T18:00-08:00'), false, 'a holiday is no business day');
+eq(passed('2026-12-24T12:00-08:00', '2026-12-28T17:00-08:00'), true, 'the Monday after it is');
+eq(passed('2027-03-12T12:00-08:00', '2027-03-15T17:00-07:00'), true, 'across the daylight-saving change');
+eq([passed('soon', '2026-12-28T17:00Z'), passed('2026-12-01T12:00Z', '2026-12-28T17:00Z', { ...biz, timezone: 'Not/AZone' }), passed('2026-12-01T12:00Z', '2026-12-28T17:00Z', { ...biz, cutoff: '5pm' })], [false, false, false], 'unreadable: false');
+
 // the flow-callable ones are standard functions
-for (const name of ['hoursPhrase', 'scheduleOpenNow', 'zipCovered', 'readWhen', 'openSlots', 'slotToWords', 'todayIn', 'minutesUntil']) {
+for (const name of ['hoursPhrase', 'scheduleOpenNow', 'zipCovered', 'readWhen', 'openSlots', 'slotToWords', 'todayIn', 'minutesUntil', 'businessDaysPassed']) {
    eq(typeof STANDARD_FUNCTIONS[name], 'function', `${name} is a standard function`);
 }
 console.log(`schedule: ${checks} checks passed`);

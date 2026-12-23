@@ -3,7 +3,7 @@
 <!-- generated:start -->
 **ShopifyQLOrderDesk** · `shopify-ql-order-desk` · version 3.0.0 · worker (called by other flows) · steps · isolated scope
 
-> Select a verified order, answer one catalog-declared fact, and transfer each contextual follow-up into its owning FORM.
+> Select a verified order, answer one catalog-declared fact, and transfer each contextual follow-up into its owning FORM. A tenant with a late handler (cargo.shopifyOptions.late_flow) that also sets late_check ({days, cutoff, timezone, holidays}) has late orders raised before the caller complains, once per order: one not shipped after that many business days is offered a case, and a package past its estimated date that the carrier, just asked, does not show as delivered is asked about; accepting starts late_flow with agreed true (owner 2026-12-22). Pickup, cancelled, refunded and scheduled orders are left out.
 
 - **Parameters:** 
   - `answer`: Internal contextual order reply
@@ -87,7 +87,7 @@ flowchart TD
    b25[["call shopify-ql-order-details"]]
    class b25 flowstep
    c20 -- "else" --> b25
-   n26["set offers"]
+   n26["set offers, question, question_es"]
    b21 --> n26
    b22 --> n26
    b23 --> n26

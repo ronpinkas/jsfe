@@ -575,7 +575,7 @@ const engine = new WorkflowEngine(logger, aiCallback, flows, tools,
   Pacific time"), `zipCovered(zips, zip)` ('913xx', '91301-91311', '91325'), `readWhen(text, {now, timezone})` (what a
   customer said about when, in English or Spanish, as `{dates, from, to, at, later, any}`, or null), `openSlots({hours,
   calendars, service, busy, preference, now, zip, calendar, count})` (up to `count` open times, earliest first, with
-  `label` / `label_es`; no business hours = nothing to book), `slotToWords(slot, lang, today)`, `todayIn(timezone)` and
+  `label` / `label_es`; no business hours = nothing to book), `slotToWords(slot, lang, today)`, `todayIn(timezone)`, `businessDaysPassed(time, {days, cutoff, timezone, holidays})` and
   `minutesUntil(time)`.
 - Checks: `validateDigits(input, min, max)` (digits only, length in range), `validatePhone(phone, acceptInternational)`
   (10 digits, or 11 with a leading 1; with `acceptInternational`, any 11 to 15), `validateEmail` (`x@y.z`, no spaces),

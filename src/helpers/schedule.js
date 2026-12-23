@@ -1,5 +1,5 @@
 /**
- * Schedules and appointment times (APPROVED_FUNCTIONS scheduleOpenNow, hoursPhrase, agentHoursText, readWhen, todayIn, minutesUntil,
+ * Schedules and appointment times (APPROVED_FUNCTIONS scheduleOpenNow, hoursPhrase, agentHoursText, readWhen, todayIn, minutesUntil, businessDaysPassed,
  * openSlots, slotToWords, zipCovered). ONE place for what "open" means, so the live agent, a transfer department and a
  * booking can never disagree.
  *
@@ -556,4 +556,29 @@ export function todayIn(timezone = 'UTC', now = Date.now()) {
 /** Whole minutes from `now` until `time` (ISO or epoch), negative once it has passed: a change cutoff. */
 export function minutesUntil(time, now = Date.now()) {
    return Math.floor((toEpoch(time) - toEpoch(now)) / MINUTE);
+}
+
+/**
+ * Has `days` business days passed since `time` (ISO or epoch)? A business day is Monday to Friday, minus `holidays` ('MM-DD', every
+ * year, or 'YYYY-MM-DD'), and ends at `cutoff` in `timezone`. A time at or after the cutoff, or on a day off, counts from the next
+ * business day: with a 17:00 cutoff and 1 day, Friday 3 PM has passed Monday 5 PM; Friday 6 PM and Saturday, Tuesday 5 PM. False when
+ * the time, the zone or the cutoff cannot be read.
+ */
+export function businessDaysPassed(time, { days = 1, cutoff = '17:00', timezone = 'UTC', holidays = [] } = {}, now = Date.now()) {
+   const since = toEpoch(time);
+   if (!Number.isFinite(since) || !HHMM.test(cutoff) || !Number.isInteger(days) || days < 0 || days > 60) {
+      return false;
+   } else {
+      const off = Array.isArray(holidays) ? holidays : [];
+      const working = (date) => !['sat', 'sun'].includes(dayOf(date)) && !off.includes(date) && !off.includes(date.slice(5));
+      const next = (date) => { let d = addDays(date, 1); while (!working(d)) d = addDays(d, 1); return d; };
+      try {
+         const w = wallClock(since, timezone);
+         let date = working(w.date) && w.minutes < minutesOf(cutoff) ? w.date : next(w.date);
+         for (let i = 0; i < days; i++) date = next(date);
+         return toEpoch(now) >= epochOf(date, minutesOf(cutoff), timezone);
+      } catch (error) {
+         return false;
+      }
+   }
 }

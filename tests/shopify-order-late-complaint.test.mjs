@@ -33,5 +33,26 @@ assert.deepEqual(withHandler.filter(c=>c.key!=='late'),choices.filter(c=>c.key!=
 assert.equal(handler.callType,'reboot');assert.equal(handler.value,'{{cargo.shopifyOptions.late_flow}}');
 assert.deepEqual(handler.parameters,{order:'{{cargo.orderFocus}}',said:'{{value}}'});
 const lateCase=flat.find(s=>s.id==='order_reply_late');
-assert.deepEqual(Object.keys(lateCase.branches),["condition: !!response && response.key === 'late' && !!(cargo.shopifyOptions && cargo.shopifyOptions.late_flow)",'default']);
+assert.deepEqual(Object.keys(lateCase.branches),["condition: !!cargo.orderOffer && (offer_reply === 'file' || !!response && response.key === 'late')","condition: !!response && response.key === 'late' && !!(cargo.shopifyOptions && cargo.shopifyOptions.late_flow)",'default']);
 console.log('PASS a tenant late handler takes a late pick, with the order and the reply; without one nothing changes');
+
+// The desk raises a late order itself (owner 2026-12-22): only for a tenant with a late handler and a late_check, once per order.
+const helpers=await import('../dist/helpers/index.js');
+const desk=steps(flows.find(f=>f.id==='shopify-ql-order-desk').steps);
+const offerStep=desk.find(s=>s.id==='dk_late_offer'),old12=new Date(Date.now()-12*864e5).toISOString();
+const offer=(order,{options={late_flow:'x',late_check:{days:1,cutoff:'17:00',timezone:'America/Los_Angeles'}},ask='details',tracks,offered}={})=>{
+ const cargo={shopifyOptions:options,orderFocus:'S1',orderAsk:ask,orderOffered:offered,orderDetails:{S1:{order:{orderNumber:'S1',createdAt:old12,fulfillmentStatus:'UNFULFILLED',...order}}},orderShipmentTracking:{S1:tracks || {}}};
+ new Function('cargo','businessDaysPassed','todayIn','yesNoKeys',`return (${offerStep.value});`)(cargo,helpers.businessDaysPassed,helpers.todayIn,helpers.yesNoKeys);return cargo.orderOffer;};
+assert.equal(offer({}).kind,'unshipped');
+assert.equal(offer({},{options:{late_flow:'x'}}),null,'no late_check: nothing is raised');
+assert.equal(offer({},{options:{late_check:{days:1}}}),null,'no late handler: nothing is raised');
+assert.equal(offer({},{offered:{S1:'unshipped'}}),null,'raised once per order');
+assert.equal(offer({createdAt:new Date().toISOString()}),null,'placed today');
+for(const o of [{cancelled:true},{financialStatus:'REFUNDED'},{fulfillmentStatus:'SCHEDULED'},{fulfillmentOrders:[{deliveryMethod:'PICK_UP'}]}])assert.equal(offer(o),null,JSON.stringify(o));
+const pack=(...n)=>({fulfillmentStatus:'FULFILLED',fulfillments:n.map(number=>({estimatedDelivery:'2026-01-05T00:00:00Z',tracking:[{number}]}))});
+assert.equal(offer(pack('A'),{ask:'delivery'}).kind,'overdue');
+assert.equal(offer(pack('A')),null,'the carrier was not asked: nothing is claimed');
+assert.equal(offer(pack('A'),{ask:'track',tracks:{A:{success:true,status:'DE'}}}),null,'delivered');
+assert.match(offer(pack('A','B'),{ask:'delivery',tracks:{A:{success:true,status:'DE'}}}).question,/^A package was due January 5/,'one package of two is late');
+assert.equal(desk.find(s=>s.id==='dk_selection_scope').value.includes('cargo.orderOffer=null'),true,'the order list withdraws the offer');
+console.log('PASS the desk raises a late order itself, only where it is true and the tenant can take it');
