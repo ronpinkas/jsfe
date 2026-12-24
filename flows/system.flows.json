@@ -7004,7 +7004,7 @@
         "id": "af_read",
         "type": "SET",
         "variable": "af_value",
-        "value": "cargo.choice === 'link' ? '' : (function() { var d = String(cargo.choiceText || '').replace(/[^0-9]/g, ''); if (kind === 'card') { return validateCardNumber(d) && (d.length === 16 || !/^[46]/.test(d)) ? d : ''; } if (kind === 'exp') { if (d.length === 6 && /^(0[1-9]|1[0-2])20\\d\\d$/.test(d)) { d = d.slice(0, 2) + d.slice(4); } else if (d.length === 5 && /^[1-9]20\\d\\d$/.test(d)) { d = '0' + d.charAt(0) + d.slice(3); } var mm = d.length === 3 ? '0' + d.charAt(0) : d.slice(0, 2), yy = d.length === 3 ? d.slice(1) : d.slice(2, 4); return (d.length === 3 || d.length === 4) && parseInt(mm, 10) >= 1 && parseInt(mm, 10) <= 12 && validateExpiration(mm, yy) ? mm + yy : ''; } if (kind === 'cvv') { return /^\\d{3,4}$/.test(d) ? d : ''; } if (kind === 'zip') { return /^\\d{5}$/.test(d) ? d : ''; } return ''; })()"
+        "value": "cargo.choice === 'link' ? '' : (function() { var d = String(cargo.choiceText || '').replace(/[^0-9]/g, ''); if (kind === 'card') { return validateCardNumber(d) && (d.length === 16 || !/^[2456]/.test(d)) ? d : ''; } if (kind === 'exp') { if (d.length === 6 && /^(0[1-9]|1[0-2])20\\d\\d$/.test(d)) { d = d.slice(0, 2) + d.slice(4); } else if (d.length === 5 && /^[1-9]20\\d\\d$/.test(d)) { d = '0' + d.charAt(0) + d.slice(3); } var mm = d.length === 3 ? '0' + d.charAt(0) : d.slice(0, 2), yy = d.length === 3 ? d.slice(1) : d.slice(2, 4); return (d.length === 3 || d.length === 4) && parseInt(mm, 10) >= 1 && parseInt(mm, 10) <= 12 && validateExpiration(mm, yy) ? mm + yy : ''; } if (kind === 'cvv') { return /^\\d{3,4}$/.test(d) ? d : ''; } if (kind === 'zip') { return /^\\d{5}$/.test(d) ? d : ''; } return ''; })()"
       },
       {
         "id": "af_reentry_check",
@@ -9570,7 +9570,7 @@
     "name": "ValidateCardNumber",
     "version": "1.0.0",
     "scope": "isolated",
-    "description": "Validator: a card number passes the Luhn check (validateCardNumber), and one starting with 4 or 6 has 16 digits; normalizes to its digits. Params: form, input, value, values, reading (it reads value).",
+    "description": "Validator: a card number passes the Luhn check (validateCardNumber), and one starting with 2, 4, 5 or 6 has 16 digits; normalizes to its digits. Params: form, input, value, values, reading (it reads value).",
     "parameters": [
       {
         "name": "input",
@@ -9595,7 +9595,7 @@
         "id": "vcn_check",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "(cargo.inputCheck = /^[46]/.test(String(value).replace(/\\D/g, '')) && String(value).replace(/\\D/g, '').length !== 16 ? { ok: false, message: 'I heard ' + String(value).replace(/\\D/g, '').length + ' digits; a card number has 16, or 15 for American Express.', message_es: 'Escuché ' + String(value).replace(/\\D/g, '').length + ' dígitos; el número de la tarjeta tiene 16, o 15 si es American Express.' } : validateCardNumber(value) ? { ok: true, value: String(value).replace(/\\D/g, '') } : { ok: false, message: \"That card number doesn't look right.\", message_es: 'Ese número de tarjeta no parece correcto.' }, true)"
+        "value": "(cargo.inputCheck = /^[2456]/.test(String(value).replace(/\\D/g, '')) && String(value).replace(/\\D/g, '').length !== 16 ? { ok: false, message: 'I heard ' + String(value).replace(/\\D/g, '').length + ' digits; a card number has 16, or 15 for American Express.', message_es: 'Escuché ' + String(value).replace(/\\D/g, '').length + ' dígitos; el número de la tarjeta tiene 16, o 15 si es American Express.' } : validateCardNumber(value) ? { ok: true, value: String(value).replace(/\\D/g, '') } : { ok: false, message: \"That card number doesn't look right.\", message_es: 'Ese número de tarjeta no parece correcto.' }, true)"
       }
     ],
     "variables": {
@@ -9608,7 +9608,7 @@
         "type": "object",
         "value": {
           "version": 1,
-          "summary": "Validator: a card number passes the Luhn check (validateCardNumber), and one starting with 4 or 6 has 16 digits; normalizes to its digits. Params: form, input, value, values, reading (it reads value).",
+          "summary": "Validator: a card number passes the Luhn check (validateCardNumber), and one starting with 2, 4, 5 or 6 has 16 digits; normalizes to its digits. Params: form, input, value, values, reading (it reads value).",
           "parametersFrom": "parameters",
           "role": "worker",
           "result": {
@@ -12817,7 +12817,7 @@
   {
     "id": "validate-input-batch",
     "name": "ValidateInputBatch",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "scope": "isolated",
     "description": "Worker: validate dependency-ordered candidates; return accepted, rejected and pending readings before a single commit.",
     "parameters": [
@@ -12891,6 +12891,14 @@
       "vb_contact": {
         "type": "boolean",
         "value": false
+      },
+      "vb_args": {
+        "type": "array",
+        "value": []
+      },
+      "vb_own": {
+        "type": "object",
+        "value": null
       },
       "vb_ready": {
         "type": "boolean",
@@ -13178,10 +13186,28 @@
         }
       },
       {
+        "id": "vb_belongs",
+        "type": "CASE",
+        "branches": {
+          "condition: cargo.inputCheck && cargo.inputCheck.belongs_to": {
+            "id": "vb_belongs_read",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(function(){var c=cargo.inputCheck,chain=formInputChain(cargo.forms,vb_h.form,cargo),hits=enrichFormMatches(readArgument(String(c.value),vb_h.utterance || String(c.value),chain,{form:vb_h.form,name:c.belongs_to},String(c.value)),chain,vb_h.form,[c.belongs_to],vb_h.name).hits;cargo.inputCheck=hits.length ? {readings:hits} : {ok:false};return true;})()"
+          },
+          "default": {
+            "id": "vb_belongs_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "vb_gate",
         "type": "CASE",
         "branches": {
-          "condition: vb_ready === true && !vb_known && !vb_h.invalid && formAnswerNeedsGate(cargo,vb_h,cargo.inputCheck)": {
+          "condition: vb_ready === true && !vb_known && !vb_h.invalid && !(cargo.inputCheck && cargo.inputCheck.readings) && formAnswerNeedsGate(cargo,vb_h,cargo.inputCheck)": {
             "id": "vb_gate_answer",
             "type": "FLOW",
             "value": "gate-form-answer",
@@ -13193,6 +13219,109 @@
           },
           "default": {
             "id": "vb_gate_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "vb_args",
+        "type": "SET",
+        "variable": "vb_args",
+        "value": "cargo.inputCheck && cargo.inputCheck.readings || []"
+      },
+      {
+        "id": "vb_args_rest",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_args.length": {
+            "id": "vb_args_others",
+            "type": "SET",
+            "variable": "vb_rest",
+            "value": "vb_args.filter(function(h){return h.form!==vb_h.form || h.name!==vb_h.name;}).concat(vb_rest)"
+          },
+          "default": {
+            "id": "vb_args_rest_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "vb_args_own",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_args.length": {
+            "id": "vb_args_value",
+            "type": "SET",
+            "variable": "vb_own",
+            "value": "vb_args.filter(function(h){return h.form===vb_h.form && h.name===vb_h.name;})[0] || null"
+          },
+          "default": {
+            "id": "vb_args_own_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "vb_args_reading",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_own": {
+            "id": "vb_args_taken",
+            "type": "SET",
+            "variable": "vb_h",
+            "value": "Object.assign({},vb_own,{answered:false})"
+          },
+          "default": {
+            "id": "vb_args_reading_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "vb_args_check",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_args.length": {
+            "id": "vb_args_reset",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(cargo.inputCheck=!vb_own ? {ok:false,quiet:true} : vb_h.validator ? null : {ok:true,value:vb_h.value},true)"
+          },
+          "default": {
+            "id": "vb_args_check_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "vb_args_validator",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_own && vb_h.validator": {
+            "id": "vb_args_validate",
+            "type": "FLOW",
+            "value": "{{vb_h.validator}}",
+            "callType": "call",
+            "parameters": {
+              "form": "{{vb_h.form}}",
+              "input": "{{vb_h.name}}",
+              "value": "{{vb_h.value}}",
+              "values": "{{vb_values}}",
+              "reading": "{{vb_h}}"
+            }
+          },
+          "default": {
+            "id": "vb_args_validator_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"
@@ -24591,7 +24720,7 @@
   {
     "id": "gate-form-answer",
     "name": "GateFormAnswer",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "scope": "isolated",
     "description": "Judge an unconfirmed answer with the reply ranker before the form accepts or refuses it.",
     "parameters": [
@@ -24642,6 +24771,22 @@
       "rank_params": {
         "type": "array",
         "value": []
+      },
+      "params": {
+        "type": "array",
+        "value": []
+      },
+      "others": {
+        "type": "array",
+        "value": []
+      },
+      "chain": {
+        "type": "object",
+        "value": null
+      },
+      "args": {
+        "type": "object",
+        "value": null
       },
       "contract": {
         "type": "object",
@@ -24697,10 +24842,16 @@
         "value": "(choices.map(function(c){return {key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c)};})).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
       },
       {
+        "id": "gate_params",
+        "type": "SET",
+        "variable": "params",
+        "value": "contact ? [] : (formInputSpec(cargo,form,input) || {}).rank_parameters || []"
+      },
+      {
         "id": "gate_contact_params",
         "type": "SET",
         "variable": "rank_params",
-        "value": "contact ? contactArguments(cargo.voice) : []"
+        "value": "contact ? contactArguments(cargo.voice) : params.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})"
       },
       {
         "id": "gate_dispatch",
@@ -24792,6 +24943,60 @@
           },
           "default": {
             "id": "gate_contact_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "gate_args_read",
+        "type": "CASE",
+        "branches": {
+          "condition: params.length && reply && !reply.asks && !reply.key && reply.irrelevant !== true && reply.stayed !== true": {
+            "id": "gate_args_chain",
+            "type": "SET",
+            "variable": "chain",
+            "value": "formInputChain(cargo.forms,form,cargo)"
+          },
+          "default": {
+            "id": "gate_args_read_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "gate_args",
+        "type": "CASE",
+        "branches": {
+          "condition: chain": {
+            "id": "gate_args_values",
+            "type": "SET",
+            "variable": "args",
+            "value": "(function(){\n var own=(choices || []).concat(others || []).filter(function(c){return String(c.key)===String(reply && reply.key || '');})[0];\n var declared=reply && reply.key!==undefined ? (own && Array.isArray(own.parameters) ? own.parameters : []) : params;\n var values=reply && reply.key!==undefined ? (reply.arguments || {}) : (reply || {});\n var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0] || {};\n var group=Array.isArray(spec.any_of) ? spec.any_of.map(function(i){return i.name;}) : null;\n var hits=[],ambiguous=[],unread=[];\n declared.forEach(function(p){\n  var said=String(values[p.name]===undefined || values[p.name]===null ? '' : values[p.name]).trim();\n  if(!said)return;\n  var target=p.reads ? {form:form,name:p.reads} : group ? {form:form,names:group} : {form:form,name:input};\n  var read=enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, said), chain, form, target.names || [target.name], input);\n  if(p.said_only)read=Object.assign({},read,{hits:read.hits.filter(function(h){return !h.absent;}),ambiguous:read.ambiguous.filter(function(h){return !h.absent;})});\n  read.hits.forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});\n  ambiguous=ambiguous.concat(read.ambiguous);unread=unread.concat(read.unread || []);\n });\n var conflict=hits.some(function(h){return hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)!==String(h.value);});});\n // A value the model gave that the caller's words do not show yields to those words read two ways ('100 119 dólares'): the caller is asked\n // which (owner 2026-12-17, with taking such a value at all).\n var unsure=hits.some(function(h){return h.unsaid===true && ambiguous.concat(unread).some(function(a){return a.form===h.form && a.name===h.name;});});\n // return conflict ? {hits:[],ambiguous:[],conflict:true} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false}; // until 2026-12-17\n return conflict ? {hits:[],ambiguous:[],conflict:true} : unsure ? {hits:[],ambiguous:ambiguous,conflict:false} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false};\n})()"
+          },
+          "default": {
+            "id": "gate_args_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "gate_args_found",
+        "type": "CASE",
+        "branches": {
+          "condition: args && args.hits.length": {
+            "id": "gate_args_take",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(cargo.inputCheck={readings:args.hits},true)"
+          },
+          "default": {
+            "id": "gate_args_found_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"

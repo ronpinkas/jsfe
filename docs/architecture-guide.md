@@ -320,6 +320,7 @@ readers decide what each value is.** The model only finds the words; every reade
 | Declared on | Extracted when | Example |
 | --- | --- | --- |
 | an input: `rank_parameters` | the ranker says the reply `answers` the question | the amount question, the travel search question |
+| the same, on a free-text input | its validator refused the answer, or kept it `unverified: true`, and the ranker says it `answers`; each value is then validated alone, and with nothing found the validator's verdict stands | "from Tijuana to Leon" at "Where are you flying from?" fills both places |
 | a profile choice: `parameters` | the ranker picks that choice: the asked question's own, or another input's option offered with it | "different amount" carries the amount |
 | a form's confirmation: `confirm.rank_parameters` | the ranker says the reply `answers` the confirmation | "No, make it 200 dollars" at "I'll charge $119.77…" |
 

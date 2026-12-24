@@ -524,10 +524,10 @@ const prepareInput={
       WHEN('pi_mark','pi_spec && pi_spec.flow',SIDE('pi_prepared','(cargo.forms[form].prepared[pi_spec.input] = true, true)'))],
 };
 const validateBatch = {
-   id: 'validate-input-batch', name: 'ValidateInputBatch', version: '2.0.0', scope: 'isolated',
+   id: 'validate-input-batch', name: 'ValidateInputBatch', version: '2.1.0', scope: 'isolated',
    description: 'Worker: validate dependency-ordered candidates; return accepted, rejected and pending readings before a single commit.',
    parameters: ['hits','accepted','rejected','pending','ignored'].map(name=>({name,type:'array'})),
-   variables: vars({ accepted: [], rejected: [], pending:[], ignored:[], vb_h: null, vb_rest: [], vb_values: {}, vb_known: false, vb_picked: '', vb_asks: '', vb_contact: false, vb_ready: false, vb_relevant:false, vb_outcome: '',vb_candidate:null,vb_response:null,vb_proposal_values:{},vb_proposal:null,vb_proposal_ok:true }),
+   variables: vars({ accepted: [], rejected: [], pending:[], ignored:[], vb_h: null, vb_rest: [], vb_values: {}, vb_known: false, vb_picked: '', vb_asks: '', vb_contact: false, vb_args: [], vb_own: null, vb_ready: false, vb_relevant:false, vb_outcome: '',vb_candidate:null,vb_response:null,vb_proposal_values:{},vb_proposal:null,vb_proposal_ok:true }),
    steps: [
       SET('vb_init_accepted','accepted','Array.isArray(accepted) ? accepted : []'),
       SET('vb_init_rejected','rejected','Array.isArray(rejected) ? rejected : []'),
@@ -551,7 +551,16 @@ const validateBatch = {
       WHEN('vb_contact_gate','vb_contact',FLOW('vb_contact_answer','gate-form-answer','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}',contact:'{{vb_h.value}}'})),
       WHEN('vb_contact_value','vb_contact',SET('vb_contact_read','vb_h',"Object.assign({},vb_h,{open:false},cargo.inputCheck && cargo.inputCheck.contact !== undefined ? {value:cargo.inputCheck.contact} : {})")),
       WHEN('vb_validator','vb_ready === true && vb_h.validator && !vb_known && !vb_h.invalid && !(cargo.inputCheck && cargo.inputCheck.ok === false)',FLOW('vb_validate','{{vb_h.validator}}','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}',value:'{{vb_h.value}}',values:'{{vb_values}}',reading:'{{vb_h}}'})),
-      WHEN('vb_gate','vb_ready === true && !vb_known && !vb_h.invalid && formAnswerNeedsGate(cargo,vb_h,cargo.inputCheck)',FLOW('vb_gate_answer','gate-form-answer','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}'})),
+      // The validator says the answer is another input's ('to Miami' where the departure was asked): it is read as that input's, no model asked.
+      WHEN('vb_belongs','cargo.inputCheck && cargo.inputCheck.belongs_to',SIDE('vb_belongs_read',"(function(){var c=cargo.inputCheck,chain=formInputChain(cargo.forms,vb_h.form,cargo),hits=enrichFormMatches(readArgument(String(c.value),vb_h.utterance || String(c.value),chain,{form:vb_h.form,name:c.belongs_to},String(c.value)),chain,vb_h.form,[c.belongs_to],vb_h.name).hits;cargo.inputCheck=hits.length ? {readings:hits} : {ok:false};return true;})()")),
+      WHEN('vb_gate','vb_ready === true && !vb_known && !vb_h.invalid && !(cargo.inputCheck && cargo.inputCheck.readings) && formAnswerNeedsGate(cargo,vb_h,cargo.inputCheck)',FLOW('vb_gate_answer','gate-form-answer','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}'})),
+      // The sentence held values (rank_parameters): this field's is validated alone in its place, the others follow as readings of their own.
+      SET('vb_args','vb_args','cargo.inputCheck && cargo.inputCheck.readings || []'),
+      WHEN('vb_args_rest','vb_args.length',SET('vb_args_others','vb_rest','vb_args.filter(function(h){return h.form!==vb_h.form || h.name!==vb_h.name;}).concat(vb_rest)')),
+      WHEN('vb_args_own','vb_args.length',SET('vb_args_value','vb_own','vb_args.filter(function(h){return h.form===vb_h.form && h.name===vb_h.name;})[0] || null')),
+      WHEN('vb_args_reading','vb_own',SET('vb_args_taken','vb_h','Object.assign({},vb_own,{answered:false})')),
+      WHEN('vb_args_check','vb_args.length',SIDE('vb_args_reset','(cargo.inputCheck=!vb_own ? {ok:false,quiet:true} : vb_h.validator ? null : {ok:true,value:vb_h.value},true)')),
+      WHEN('vb_args_validator','vb_own && vb_h.validator',FLOW('vb_args_validate','{{vb_h.validator}}','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}',value:'{{vb_h.value}}',values:'{{vb_values}}',reading:'{{vb_h}}'})),
       // A question about the question (on_question): 'answer' keeps it as what the caller said; a flow answers it, and the question follows.
       SET('vb_asks','vb_asks',"cargo.inputCheck && cargo.inputCheck.asks === true ? String((formInputSpec(cargo,vb_h.form,vb_h.name) || {}).on_question || '') : ''"),
       WHEN('vb_asks_keep',"vb_asks === 'answer'",SIDE('vb_asks_kept','(cargo.inputCheck={ok:true,value:vb_h.value},true)')),
@@ -665,20 +674,26 @@ const RANK_ARGUMENTS_JS=`(function(){
 const ASKS_JS="(cargo.inputCheck={ok:false,quiet:true,asks:true},true)";
 const GATE_STEP={process:'{{gate.process}}',question:'{{gate.question}}',expects:'{{gate.expects}}'};
 const gateFormAnswer={
- id:'gate-form-answer',name:'GateFormAnswer',version:'1.0.0',scope:'isolated',description:'Judge an unconfirmed answer with the reply ranker before the form accepts or refuses it.',
+ id:'gate-form-answer',name:'GateFormAnswer',version:'1.1.0',scope:'isolated',description:'Judge an unconfirmed answer with the reply ranker before the form accepts or refuses it.',
  parameters:[{name:'form',type:'string'},{name:'input',type:'string'},{name:'contact',type:'string',description:'The reply, when a phone or an email must be extracted from it'}],
- variables:vars({gate:null,ranked:[],choices:[],reply:null,stay:false,contact:'',rank_params:[]}),
+ variables:vars({gate:null,ranked:[],choices:[],reply:null,stay:false,contact:'',rank_params:[],params:[],others:[],chain:null,args:null}),
  steps:[SET('gate_facts','gate','formGate(cargo,form,input,language)'),
   SET('gate_stay','stay','formMustComplete(cargo,form,input)'),
   // the field's own choices are offered too: a reply that names one in other words is that choice
   SET('gate_choices','choices',"(function(){var own=formInputChain(cargo.forms,form,cargo).filter(function(i){return i.form===form && i.name===input;})[0];return own && own.profile && own.profile.narrative!==true && own.profile.choices || [];})()"),
   rankedChoices('gate_ranked',`choices.map(function(c){return {key:String(c.key),label:(${RANK_LABEL_JS})(c)};})`),
-  SET('gate_contact_params','rank_params','contact ? contactArguments(cargo.voice) : []'),
+  // the input's own rank_parameters (owner 2026-12-24): a sentence that answers may hold this field's value and others'
+  SET('gate_params','params',"contact ? [] : (formInputSpec(cargo,form,input) || {}).rank_parameters || []"),
+  SET('gate_contact_params','rank_params',"contact ? contactArguments(cargo.voice) : params.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})"),
   {...yieldDispatch('gate_dispatch','form',"'input_not_matched'"),onResponse:'continue',responseContext:'{{gate.question}}',responseGate:GATE_STEP,responseChoices:'ranked',responseParameters:'rank_params',responseVariable:'reply',responseStay:'stay'},
   ...escapeRoutes('gate_escape'),
   WHEN('gate_asks','reply && reply.asks === true',SIDE('gate_asks_back',ASKS_JS)),
   WHEN('gate_not_an_answer','!reply || !reply.asks && (!!reply.key || reply.irrelevant === true || reply.stayed === true)',SIDE('gate_refused',"(cargo.inputCheck={ok:false,quiet:true,picked:reply && choices.some(function(c){return String(c.key)===reply.key;}) ? reply.key : ''},true)")),
-  WHEN('gate_contact',"contact && reply && !reply.asks && !reply.key && reply.irrelevant !== true && reply.stayed !== true",SIDE('gate_contact_read','(cargo.inputCheck={contact:contactAnswer(reply,contact)},true)'))]
+  WHEN('gate_contact',"contact && reply && !reply.asks && !reply.key && reply.irrelevant !== true && reply.stayed !== true",SIDE('gate_contact_read','(cargo.inputCheck={contact:contactAnswer(reply,contact)},true)')),
+  // nothing found: the validator's verdict stands
+  WHEN('gate_args_read','params.length && reply && !reply.asks && !reply.key && reply.irrelevant !== true && reply.stayed !== true',SET('gate_args_chain','chain','formInputChain(cargo.forms,form,cargo)')),
+  WHEN('gate_args','chain',SET('gate_args_values','args',RANK_ARGUMENTS_JS)),
+  WHEN('gate_args_found','args && args.hits.length',SIDE('gate_args_take','(cargo.inputCheck={readings:args.hits},true)'))]
 };
 // Every reply to an open question (`response`) is judged the same way. What the caller said is the value (the reader keeps it), so an
 // answer needs no extraction; until 2026-12-22 a second model call extracted it and only its emptiness was read.
@@ -1044,12 +1059,12 @@ const formDone = {
 
 // ── validators (contract: { input, value } → cargo.inputCheck = { ok, value, message, message_es }) ────────────────
 const validators = [
-   // A Visa (4) or a number starting with 6 has 16 digits (owner 2026-12-23): one keyed too long passes Luhn one time in ten, and
-   // all 7 such charges since 11-09 failed at the gateway.
+   // A number starting with 2, 4, 5 or 6 has 16 digits (owner 2026-12-23, 12-24): one keyed too long passes Luhn one time in ten and
+   // fails at the gateway. American Express (3) has 15.
    { id: 'validate-card-number', name: 'ValidateCardNumber', version: '1.0.0', scope: 'isolated',
-      description: 'Validator: a card number passes the Luhn check (validateCardNumber), and one starting with 4 or 6 has 16 digits; normalizes to its digits. Params: form, input, value, values, reading (it reads value).',
+      description: 'Validator: a card number passes the Luhn check (validateCardNumber), and one starting with 2, 4, 5 or 6 has 16 digits; normalizes to its digits. Params: form, input, value, values, reading (it reads value).',
       parameters: [{ name: 'input', type: 'string', description: 'input name' }, { name: 'value', type: 'string', description: 'the reading' }],
-      steps: [SIDE('vcn_check', "(cargo.inputCheck = /^[46]/.test(String(value).replace(/\\D/g, '')) && String(value).replace(/\\D/g, '').length !== 16 ? { ok: false, message: 'I heard ' + String(value).replace(/\\D/g, '').length + ' digits; a card number has 16, or 15 for American Express.', message_es: 'Escuché ' + String(value).replace(/\\D/g, '').length + ' dígitos; el número de la tarjeta tiene 16, o 15 si es American Express.' } : validateCardNumber(value) ? { ok: true, value: String(value).replace(/\\D/g, '') } : { ok: false, message: \"That card number doesn't look right.\", message_es: 'Ese número de tarjeta no parece correcto.' }, true)")] },
+      steps: [SIDE('vcn_check', "(cargo.inputCheck = /^[2456]/.test(String(value).replace(/\\D/g, '')) && String(value).replace(/\\D/g, '').length !== 16 ? { ok: false, message: 'I heard ' + String(value).replace(/\\D/g, '').length + ' digits; a card number has 16, or 15 for American Express.', message_es: 'Escuché ' + String(value).replace(/\\D/g, '').length + ' dígitos; el número de la tarjeta tiene 16, o 15 si es American Express.' } : validateCardNumber(value) ? { ok: true, value: String(value).replace(/\\D/g, '') } : { ok: false, message: \"That card number doesn't look right.\", message_es: 'Ese número de tarjeta no parece correcto.' }, true)")] },
    { id: 'validate-card-expiration', name: 'ValidateCardExpiration', version: '1.0.0', scope: 'isolated',
       description: 'Validator: month (a number or its English or Spanish name) and year, a real month, not expired (validateExpiration). Normalizes to MMYY. Params: form, input, value, values, reading (it reads value).',
       parameters: [{ name: 'input', type: 'string', description: 'input name' }, { name: 'value', type: 'string', description: 'the reading' }, { name: 'reading', type: 'object', description: 'the reading, with the answer as said (raw)' }],
