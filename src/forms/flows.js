@@ -527,7 +527,7 @@ const validateBatch = {
    id: 'validate-input-batch', name: 'ValidateInputBatch', version: '2.1.0', scope: 'isolated',
    description: 'Worker: validate dependency-ordered candidates; return accepted, rejected and pending readings before a single commit.',
    parameters: ['hits','accepted','rejected','pending','ignored'].map(name=>({name,type:'array'})),
-   variables: vars({ accepted: [], rejected: [], pending:[], ignored:[], vb_h: null, vb_rest: [], vb_values: {}, vb_known: false, vb_picked: '', vb_asks: '', vb_contact: false, vb_args: [], vb_own: null, vb_ready: false, vb_relevant:false, vb_outcome: '',vb_candidate:null,vb_response:null,vb_proposal_values:{},vb_proposal:null,vb_proposal_ok:true }),
+   variables: vars({ accepted: [], rejected: [], pending:[], ignored:[], vb_h: null, vb_rest: [], vb_values: {}, vb_known: false, vb_picked: '', vb_asks: '', vb_contact: false, vb_args: [], vb_own: null, vb_elsewhere: '', vb_ready: false, vb_relevant:false, vb_outcome: '',vb_candidate:null,vb_response:null,vb_proposal_values:{},vb_proposal:null,vb_proposal_ok:true }),
    steps: [
       SET('vb_init_accepted','accepted','Array.isArray(accepted) ? accepted : []'),
       SET('vb_init_rejected','rejected','Array.isArray(rejected) ? rejected : []'),
@@ -551,9 +551,12 @@ const validateBatch = {
       WHEN('vb_contact_gate','vb_contact',FLOW('vb_contact_answer','gate-form-answer','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}',contact:'{{vb_h.value}}'})),
       WHEN('vb_contact_value','vb_contact',SET('vb_contact_read','vb_h',"Object.assign({},vb_h,{open:false},cargo.inputCheck && cargo.inputCheck.contact !== undefined ? {value:cargo.inputCheck.contact} : {})")),
       WHEN('vb_validator','vb_ready === true && vb_h.validator && !vb_known && !vb_h.invalid && !(cargo.inputCheck && cargo.inputCheck.ok === false)',FLOW('vb_validate','{{vb_h.validator}}','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}',value:'{{vb_h.value}}',values:'{{vb_values}}',reading:'{{vb_h}}'})),
-      // The validator says the answer is another input's ('to Miami' where the departure was asked): it is read as that input's, no model asked.
+      // The validator reads the answer as another input's ('to Miami' where the departure was asked). That is a guess from its words
+      // ('to be honest'), so the reply ranker judges it against that input's question first (owner 2026-12-24), then it is read as that input's.
+      SET('vb_elsewhere','vb_elsewhere',"vb_ready === true && cargo.inputCheck && cargo.inputCheck.belongs_to && formInputChain(cargo.forms,vb_h.form,cargo).some(function(i){return i.form===vb_h.form && i.name===cargo.inputCheck.belongs_to;}) ? cargo.inputCheck.belongs_to : ''"),
+      WHEN('vb_belongs_gate','vb_elsewhere',FLOW('vb_belongs_judge','gate-form-answer','call',{form:'{{vb_h.form}}',input:'{{vb_elsewhere}}'})),
       WHEN('vb_belongs','cargo.inputCheck && cargo.inputCheck.belongs_to',SIDE('vb_belongs_read',"(function(){var c=cargo.inputCheck,chain=formInputChain(cargo.forms,vb_h.form,cargo),hits=enrichFormMatches(readArgument(String(c.value),vb_h.utterance || String(c.value),chain,{form:vb_h.form,name:c.belongs_to},String(c.value)),chain,vb_h.form,[c.belongs_to],vb_h.name).hits;cargo.inputCheck=hits.length ? {readings:hits} : {ok:false};return true;})()")),
-      WHEN('vb_gate','vb_ready === true && !vb_known && !vb_h.invalid && !(cargo.inputCheck && cargo.inputCheck.readings) && formAnswerNeedsGate(cargo,vb_h,cargo.inputCheck)',FLOW('vb_gate_answer','gate-form-answer','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}'})),
+      WHEN('vb_gate','vb_ready === true && !vb_known && !vb_h.invalid && !vb_elsewhere && formAnswerNeedsGate(cargo,vb_h,cargo.inputCheck)',FLOW('vb_gate_answer','gate-form-answer','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}'})),
       // The sentence held values (rank_parameters): this field's is validated alone in its place, the others follow as readings of their own.
       SET('vb_args','vb_args','cargo.inputCheck && cargo.inputCheck.readings || []'),
       WHEN('vb_args_rest','vb_args.length',SET('vb_args_others','vb_rest','vb_args.filter(function(h){return h.form!==vb_h.form || h.name!==vb_h.name;}).concat(vb_rest)')),

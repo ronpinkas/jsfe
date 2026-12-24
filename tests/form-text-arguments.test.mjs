@@ -36,8 +36,9 @@ await t('nothing extracted, or extraction down: the validator\'s verdict stands'
    const refused=await run(['5 Avalon'],o);assert.equal(refused.o,undefined);assert.match(refused.text,/Not a place/);}});
 await t('a confirmed answer asks no model',async()=>{const r=await run(['Avalon','Camelot'],{extracted:BOTH});assert.deepEqual(r.calls,[]);assert.deepEqual([r.o,r.d],['Avalon','Camelot']);});
 await t('any other verdict extracts nothing',async()=>{for(const verdict of ['new_request','abort','irrelevant','asks']){const r=await run([ROUTE],{verdict,extracted:BOTH});assert.ok(!r.calls.includes('extract_parameters'),verdict);assert.deepEqual([r.o,r.d],[undefined,undefined],verdict);}});
-await t("an answer the validator gives to the other question is that question's, and no model is asked",async()=>{for(const declared of [true,false]){const r=await run(['to Camelot'],{declared,extracted:{origin:'Wrong'}});
-   assert.deepEqual(r.calls,[]);assert.deepEqual([r.o,r.d],[undefined,'Camelot']);assert.match(r.text,/Where from/);}
-   const bad=await run(['to Camelot 5']);assert.deepEqual([bad.o,bad.d],[undefined,undefined],'it is validated there');});
+await t("an answer the validator gives to the other question is that question's once the ranker says it answers it",async()=>{for(const declared of [true,false]){const r=await run(['to Camelot'],{declared,extracted:{}});
+   assert.deepEqual(r.calls,declared?TWO:['rank_reply']);assert.deepEqual([r.o,r.d],[undefined,'Camelot']);assert.match(r.text,/Where from/);}
+   const bad=await run(['to Camelot 5']);assert.deepEqual([bad.o,bad.d],[undefined,undefined],'it is validated there');
+   for(const verdict of ['irrelevant','asks']){const no=await run(['to be honest'],{verdict});assert.deepEqual([no.o,no.d,no.calls],[undefined,undefined,['rank_reply']],verdict);assert.match(no.text,/Where from/);}});
 await t('without rank_parameters nothing changes',async()=>{const r=await run([ROUTE],{declared:false,extracted:BOTH});assert.deepEqual(r.calls,['rank_reply']);assert.deepEqual([r.o,r.d],[ROUTE,undefined]);});
 console.log(`form text arguments: ${n} checks passed`);

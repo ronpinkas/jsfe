@@ -12900,6 +12900,10 @@
         "type": "object",
         "value": null
       },
+      "vb_elsewhere": {
+        "type": "string",
+        "value": ""
+      },
       "vb_ready": {
         "type": "boolean",
         "value": false
@@ -13186,6 +13190,34 @@
         }
       },
       {
+        "id": "vb_elsewhere",
+        "type": "SET",
+        "variable": "vb_elsewhere",
+        "value": "vb_ready === true && cargo.inputCheck && cargo.inputCheck.belongs_to && formInputChain(cargo.forms,vb_h.form,cargo).some(function(i){return i.form===vb_h.form && i.name===cargo.inputCheck.belongs_to;}) ? cargo.inputCheck.belongs_to : ''"
+      },
+      {
+        "id": "vb_belongs_gate",
+        "type": "CASE",
+        "branches": {
+          "condition: vb_elsewhere": {
+            "id": "vb_belongs_judge",
+            "type": "FLOW",
+            "value": "gate-form-answer",
+            "callType": "call",
+            "parameters": {
+              "form": "{{vb_h.form}}",
+              "input": "{{vb_elsewhere}}"
+            }
+          },
+          "default": {
+            "id": "vb_belongs_gate_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "vb_belongs",
         "type": "CASE",
         "branches": {
@@ -13207,7 +13239,7 @@
         "id": "vb_gate",
         "type": "CASE",
         "branches": {
-          "condition: vb_ready === true && !vb_known && !vb_h.invalid && !(cargo.inputCheck && cargo.inputCheck.readings) && formAnswerNeedsGate(cargo,vb_h,cargo.inputCheck)": {
+          "condition: vb_ready === true && !vb_known && !vb_h.invalid && !vb_elsewhere && formAnswerNeedsGate(cargo,vb_h,cargo.inputCheck)": {
             "id": "vb_gate_answer",
             "type": "FLOW",
             "value": "gate-form-answer",
