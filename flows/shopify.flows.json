@@ -5083,10 +5083,10 @@
   },
   {
     "scope": "isolated",
-    "version": "3.1.0",
+    "version": "3.2.0",
     "id": "shopify-ql-order-desk",
     "name": "ShopifyQLOrderDesk",
-    "description": "Select a verified order, answer one catalog-declared fact, and transfer each contextual follow-up into its owning FORM. A tenant with a late handler (cargo.shopifyOptions.late_flow) that also sets late_check ({days, cutoff, timezone, holidays}) has late orders raised before the caller complains, once per order: one not shipped after that many business days is offered a case, and a package past its estimated date that the carrier, just asked, does not show as delivered is asked about; accepting starts late_flow with agreed true (owner 2026-12-22). Pickup, cancelled, refunded and scheduled orders are left out.",
+    "description": "Select a verified order, answer one catalog-declared fact, and transfer each contextual follow-up into its owning FORM. A tenant with a late handler (cargo.shopifyOptions.late_flow) that also sets late_check ({days, cutoff, timezone, holidays}) has late orders raised before the caller complains, once per order: one not shipped after that many business days is offered a case, and a package past its estimated date that the carrier, just asked, does not show as delivered is asked about; accepting starts late_flow with agreed true (owner 2026-12-22). Pickup, cancelled, refunded and scheduled orders are left out. A tenant that names a store pickup handler (cargo.shopifyOptions.to_pickup_flow) has a request to pick a delivery order up instead kept as the ask `to_pickup` until the order is known; then that order's facts decide: it is handed over with the order and `part` (some of it already is a pickup), or answered (owner 2026-12-23).",
     "parameters": [
       {
         "name": "answer",
@@ -5146,7 +5146,9 @@
             "jsfe:continuation-safety:v1"
           ]
         }
-      }
+      },
+      "to_pickup": "",
+      "to_pickup_part": false
     },
     "steps": [
       {
@@ -5192,13 +5194,13 @@
         "id": "dk_request",
         "type": "SET",
         "variable": "noop",
-        "value": "(read.ask && read.ask.indexOf('__')!==0 ? cargo.orderAsk=read.ask:null,read.number ? cargo.orderNumberAsked=read.number:null,cargo.orderPackage=read.package || '',true)"
+        "value": "(read.ask && read.ask.indexOf('__')!==0 ? cargo.orderAsk=read.ask:null,read.number ? cargo.orderNumberAsked=read.number:null,read.ask==='to_pickup' && !read.number && !read.current ? cargo.orderFocus='':null,cargo.orderPackage=read.package || '',true)"
       },
       {
         "id": "dk_select",
         "type": "SET",
         "variable": "selection",
-        "value": "(function selectOrder(list,requested,focus,ask,answer){\n const norm=s=>String(s || '').replace(/^#/,'').replace(/\\s+/g,'').toUpperCase();\n if(requested){\n  if((String(requested).match(/#?\\b[A-Za-z]{0,3}\\d{4,}\\b/g)||[]).length>1)return {key:'',validate:true,fromCaller:false};\n  const id=norm(requested),exact=list.findIndex(o=>norm(o.orderNumber)===id);\n  const candidates=/^\\d+$/.test(id)?list.filter(o=>norm(o.orderNumber).replace(/^[A-Z]+/,'')===id):[];\n  if(exact>=0)return {key:list[exact].orderNumber,validate:false,fromCaller:false};\n  if(candidates.length===1)return {key:candidates[0].orderNumber,validate:false,fromCaller:false};\n  if(candidates.length>1)return {key:'',validate:true,fromCaller:false};\n  return {key:requested,validate:true,fromCaller:true};\n }\n if(answer && focus && ask!=='list')return {key:focus,validate:false,fromCaller:false};\n if(!list.length)return {key:'!none'};\n if(ask==='list')return {key:''};\n if(list.length===1)return {key:list[0].orderNumber,validate:false,fromCaller:false};\n const moving=list.filter(o=>!o.cancelled&&!['FULFILLED','FULFILLMENT_NOT_REQUIRED','RESTOCKED'].includes(String(o.fulfillmentStatus || '')));\n return {key:ask&&moving.length===1?moving[0].orderNumber:'',validate:false,fromCaller:false};\n})((cargo.shopifyOrders || {}).orders || [],cargo.orderNumberAsked,cargo.orderFocus,cargo.orderAsk,answer)"
+        "value": "(function selectOrder(list,requested,focus,ask,answer){\n const norm=s=>String(s || '').replace(/^#/,'').replace(/\\s+/g,'').toUpperCase();\n if(requested){\n  if((String(requested).match(/#?\\b[A-Za-z]{0,3}\\d{4,}\\b/g)||[]).length>1)return {key:'',validate:true,fromCaller:false};\n  const id=norm(requested),exact=list.findIndex(o=>norm(o.orderNumber)===id);\n  const candidates=/^\\d+$/.test(id)?list.filter(o=>norm(o.orderNumber).replace(/^[A-Z]+/,'')===id):[];\n  if(exact>=0)return {key:list[exact].orderNumber,validate:false,fromCaller:false};\n  if(candidates.length===1)return {key:candidates[0].orderNumber,validate:false,fromCaller:false};\n  if(candidates.length>1)return {key:'',validate:true,fromCaller:false};\n  return {key:requested,validate:true,fromCaller:true};\n }\n if(answer && focus && ask!=='list')return {key:focus,validate:false,fromCaller:false};\n if(!list.length)return {key:'!none'};\n if(ask==='list')return {key:''};\n if(list.length===1)return {key:list[0].orderNumber,validate:false,fromCaller:false};\n const moving=list.filter(o=>!o.cancelled&&!['FULFILLED','FULFILLMENT_NOT_REQUIRED','RESTOCKED'].includes(String(o.fulfillmentStatus || '')));\n return {key:ask&&ask!=='to_pickup'&&moving.length===1? /* a request is never put on an order the customer did not pick */ moving[0].orderNumber:'',validate:false,fromCaller:false};\n})((cargo.shopifyOrders || {}).orders || [],cargo.orderNumberAsked,cargo.orderFocus,cargo.orderAsk,answer)"
       },
       {
         "id": "dk_selection_scope",
@@ -5210,13 +5212,13 @@
         "id": "dk_question",
         "type": "SET",
         "variable": "question",
-        "value": "{{(cargo.orderAsk === 'track' ? 'Which order would you like to track? ' : cargo.orderAsk === 'delivery' ? 'Which order are you asking about? ' : ['items', 'pickup', 'fulfillment'].includes(cargo.orderAsk) ? 'Which order are you asking about? ' : 'Hi ' + ((cargo.shopifyOrders.customer || {}).firstName || '') + '! ') + 'Here are your online orders:'}}\n\n{{cargo.shopifyOrders.orders.slice(0, cargo.voice ? 3 : 5).map((o, i) => `${i+1}. Order ${o.orderNumber}, ${o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-US', Object.assign({ month: 'long', day: 'numeric', timeZone: cargo.timeZone || 'UTC' }, new Date(o.createdAt).toLocaleDateString('en-CA', { timeZone: cargo.timeZone || 'UTC' }).slice(0, 4) !== todayIn(cargo.timeZone || 'UTC').slice(0, 4) ? { year: 'numeric' } : {})) : ''}, ${o.cancelled ? 'cancelled' : ({ UNFULFILLED: 'not shipped yet', OPEN: 'not shipped yet', PARTIALLY_FULFILLED: 'partly shipped', FULFILLED: 'shipped', IN_PROGRESS: 'being prepared', PENDING_FULFILLMENT: 'being prepared', ON_HOLD: 'on hold', SCHEDULED: 'scheduled', REQUEST_DECLINED: 'delayed', FULFILLMENT_NOT_REQUIRED: 'nothing to ship' }[o.fulfillmentStatus] || 'processing')}, ${(function orderMoney(total,language,voice,moneySpeech){\n const value=total && typeof total==='object' && !Array.isArray(total)?total.amount:undefined;\n if(typeof value!=='number' && (typeof value!=='string' || !/^\\d+(?:\\.\\d+)?$/.test(value.trim())))return '';\n const amount=Number(value);if(!Number.isFinite(amount) || amount<0)return '';\n const text=amount.toFixed(2),raw=total.currencyCode ?? total.currency;\n const currency=typeof raw==='string' && /^[A-Za-z]{3}$/.test(raw.trim())?raw.trim().toUpperCase():'';\n if(currency==='USD')return voice&&typeof moneySpeech==='function'?moneySpeech(text,language,true):'$'+text;\n return currency?currency+' '+text:text+(language==='es'?' (moneda no indicada)':' (currency not provided)');\n})(o.total,language,!!cargo.voice,amountToSpeech) || (language==='es'?'total no indicado':'total not provided')}`).join(cargo.voice ? '.\\n' : '\\n')}}\n\n{{cargo.verb.replace(/^./, c => c.toUpperCase())}} its number in the list, or ask what you would like to know: where it is, when it arrives, or what is in it.{{cargo.shopifyTrackingByNumber ? (cargo.voice ? ' If a package is not in the list, say or enter its tracking number.' : ' If a package is not in the list, type its tracking number.') : ''}}"
+        "value": "{{(cargo.orderAsk === 'to_pickup' ? 'Which order would you like to pick up at a store instead? I can change one at a time. ' : cargo.orderAsk === 'track' ? 'Which order would you like to track? ' : cargo.orderAsk === 'delivery' ? 'Which order are you asking about? ' : ['items', 'pickup', 'fulfillment'].includes(cargo.orderAsk) ? 'Which order are you asking about? ' : 'Hi ' + ((cargo.shopifyOrders.customer || {}).firstName || '') + '! ') + 'Here are your online orders:'}}\n\n{{cargo.shopifyOrders.orders.slice(0, cargo.voice ? 3 : 5).map((o, i) => `${i+1}. Order ${o.orderNumber}, ${o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-US', Object.assign({ month: 'long', day: 'numeric', timeZone: cargo.timeZone || 'UTC' }, new Date(o.createdAt).toLocaleDateString('en-CA', { timeZone: cargo.timeZone || 'UTC' }).slice(0, 4) !== todayIn(cargo.timeZone || 'UTC').slice(0, 4) ? { year: 'numeric' } : {})) : ''}, ${o.cancelled ? 'cancelled' : ({ UNFULFILLED: 'not shipped yet', OPEN: 'not shipped yet', PARTIALLY_FULFILLED: 'partly shipped', FULFILLED: 'shipped', IN_PROGRESS: 'being prepared', PENDING_FULFILLMENT: 'being prepared', ON_HOLD: 'on hold', SCHEDULED: 'scheduled', REQUEST_DECLINED: 'delayed', FULFILLMENT_NOT_REQUIRED: 'nothing to ship' }[o.fulfillmentStatus] || 'processing')}, ${(function orderMoney(total,language,voice,moneySpeech){\n const value=total && typeof total==='object' && !Array.isArray(total)?total.amount:undefined;\n if(typeof value!=='number' && (typeof value!=='string' || !/^\\d+(?:\\.\\d+)?$/.test(value.trim())))return '';\n const amount=Number(value);if(!Number.isFinite(amount) || amount<0)return '';\n const text=amount.toFixed(2),raw=total.currencyCode ?? total.currency;\n const currency=typeof raw==='string' && /^[A-Za-z]{3}$/.test(raw.trim())?raw.trim().toUpperCase():'';\n if(currency==='USD')return voice&&typeof moneySpeech==='function'?moneySpeech(text,language,true):'$'+text;\n return currency?currency+' '+text:text+(language==='es'?' (moneda no indicada)':' (currency not provided)');\n})(o.total,language,!!cargo.voice,amountToSpeech) || (language==='es'?'total no indicado':'total not provided')}`).join(cargo.voice ? '.\\n' : '\\n')}}\n\n{{cargo.verb.replace(/^./, c => c.toUpperCase())}} its number in the list, or ask what you would like to know: where it is, when it arrives, or what is in it.{{cargo.shopifyTrackingByNumber ? (cargo.voice ? ' If a package is not in the list, say or enter its tracking number.' : ' If a package is not in the list, type its tracking number.') : ''}}"
       },
       {
         "id": "dk_question_es",
         "type": "SET",
         "variable": "question_es",
-        "value": "{{(cargo.orderAsk === 'track' ? '¿Qué pedido desea rastrear? ' : cargo.orderAsk ? '¿Sobre qué pedido pregunta? ' : '¡Hola ' + ((cargo.shopifyOrders.customer || {}).firstName || '') + '! ') + 'Estos son sus pedidos en línea:'}}\n\n{{cargo.shopifyOrders.orders.slice(0, cargo.voice ? 3 : 5).map((o, i) => `${i+1}. Pedido ${o.orderNumber}, ${o.createdAt ? new Date(o.createdAt).toLocaleDateString('es-US', Object.assign({ month: 'long', day: 'numeric', timeZone: cargo.timeZone || 'UTC' }, new Date(o.createdAt).toLocaleDateString('en-CA', { timeZone: cargo.timeZone || 'UTC' }).slice(0, 4) !== todayIn(cargo.timeZone || 'UTC').slice(0, 4) ? { year: 'numeric' } : {})) : ''}, ${o.cancelled ? 'cancelado' : ({ UNFULFILLED: 'aún no enviado', OPEN: 'aún no enviado', PARTIALLY_FULFILLED: 'enviado en parte', FULFILLED: 'enviado', IN_PROGRESS: 'en preparación', PENDING_FULFILLMENT: 'en preparación', ON_HOLD: 'en espera', SCHEDULED: 'programado', REQUEST_DECLINED: 'retrasado', FULFILLMENT_NOT_REQUIRED: 'nada que enviar' }[o.fulfillmentStatus] || 'procesando')}, ${(function orderMoney(total,language,voice,moneySpeech){\n const value=total && typeof total==='object' && !Array.isArray(total)?total.amount:undefined;\n if(typeof value!=='number' && (typeof value!=='string' || !/^\\d+(?:\\.\\d+)?$/.test(value.trim())))return '';\n const amount=Number(value);if(!Number.isFinite(amount) || amount<0)return '';\n const text=amount.toFixed(2),raw=total.currencyCode ?? total.currency;\n const currency=typeof raw==='string' && /^[A-Za-z]{3}$/.test(raw.trim())?raw.trim().toUpperCase():'';\n if(currency==='USD')return voice&&typeof moneySpeech==='function'?moneySpeech(text,language,true):'$'+text;\n return currency?currency+' '+text:text+(language==='es'?' (moneda no indicada)':' (currency not provided)');\n})(o.total,language,!!cargo.voice,amountToSpeech) || (language==='es'?'total no indicado':'total not provided')}`).join(cargo.voice ? '. ' : '\\n')}}\n\n{{cargo.verb_es.replace(/^./, c => c.toUpperCase())}} su número en la lista, o pregunte lo que quiera saber: dónde está, cuándo llega o qué tiene.{{cargo.shopifyTrackingByNumber ? (cargo.voice ? ' Si un paquete no está en la lista, diga o marque su número de rastreo.' : ' Si un paquete no está en la lista, escriba su número de rastreo.') : ''}}"
+        "value": "{{(cargo.orderAsk === 'to_pickup' ? '¿Qué pedido desea recoger en una tienda? Puedo cambiar uno a la vez. ' : cargo.orderAsk === 'track' ? '¿Qué pedido desea rastrear? ' : cargo.orderAsk ? '¿Sobre qué pedido pregunta? ' : '¡Hola ' + ((cargo.shopifyOrders.customer || {}).firstName || '') + '! ') + 'Estos son sus pedidos en línea:'}}\n\n{{cargo.shopifyOrders.orders.slice(0, cargo.voice ? 3 : 5).map((o, i) => `${i+1}. Pedido ${o.orderNumber}, ${o.createdAt ? new Date(o.createdAt).toLocaleDateString('es-US', Object.assign({ month: 'long', day: 'numeric', timeZone: cargo.timeZone || 'UTC' }, new Date(o.createdAt).toLocaleDateString('en-CA', { timeZone: cargo.timeZone || 'UTC' }).slice(0, 4) !== todayIn(cargo.timeZone || 'UTC').slice(0, 4) ? { year: 'numeric' } : {})) : ''}, ${o.cancelled ? 'cancelado' : ({ UNFULFILLED: 'aún no enviado', OPEN: 'aún no enviado', PARTIALLY_FULFILLED: 'enviado en parte', FULFILLED: 'enviado', IN_PROGRESS: 'en preparación', PENDING_FULFILLMENT: 'en preparación', ON_HOLD: 'en espera', SCHEDULED: 'programado', REQUEST_DECLINED: 'retrasado', FULFILLMENT_NOT_REQUIRED: 'nada que enviar' }[o.fulfillmentStatus] || 'procesando')}, ${(function orderMoney(total,language,voice,moneySpeech){\n const value=total && typeof total==='object' && !Array.isArray(total)?total.amount:undefined;\n if(typeof value!=='number' && (typeof value!=='string' || !/^\\d+(?:\\.\\d+)?$/.test(value.trim())))return '';\n const amount=Number(value);if(!Number.isFinite(amount) || amount<0)return '';\n const text=amount.toFixed(2),raw=total.currencyCode ?? total.currency;\n const currency=typeof raw==='string' && /^[A-Za-z]{3}$/.test(raw.trim())?raw.trim().toUpperCase():'';\n if(currency==='USD')return voice&&typeof moneySpeech==='function'?moneySpeech(text,language,true):'$'+text;\n return currency?currency+' '+text:text+(language==='es'?' (moneda no indicada)':' (currency not provided)');\n})(o.total,language,!!cargo.voice,amountToSpeech) || (language==='es'?'total no indicado':'total not provided')}`).join(cargo.voice ? '. ' : '\\n')}}\n\n{{cargo.verb_es.replace(/^./, c => c.toUpperCase())}} su número en la lista, o pregunte lo que quiera saber: dónde está, cuándo llega o qué tiene.{{cargo.shopifyTrackingByNumber ? (cargo.voice ? ' Si un paquete no está en la lista, diga o marque su número de rastreo.' : ' Si un paquete no está en la lista, escriba su número de rastreo.') : ''}}"
       },
       {
         "id": "dk_route",
@@ -5370,6 +5372,77 @@
         "type": "SET",
         "variable": "noop",
         "value": "(cargo.orderFromCaller=false,cargo.shopifyNoOrdersShown=0,true)"
+      },
+      {
+        "id": "dk_to_pickup_facts",
+        "type": "CASE",
+        "branches": {
+          "condition: cargo.orderAsk==='to_pickup'": {
+            "id": "dk_to_pickup_fact",
+            "type": "SET",
+            "variable": "noop",
+            "value": "(cargo.shopifyOrderFact='delivery',true)"
+          },
+          "default": {
+            "id": "dk_to_pickup_fact_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "dk_to_pickup_read",
+        "type": "CASE",
+        "branches": {
+          "condition: cargo.orderAsk==='to_pickup'": {
+            "id": "dk_to_pickup_load",
+            "type": "FLOW",
+            "value": "shopify-ql-order-facts-load",
+            "parameters": {},
+            "callType": "call"
+          },
+          "default": {
+            "id": "dk_to_pickup_load_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "dk_to_pickup_decide",
+        "type": "SET",
+        "variable": "to_pickup",
+        "value": "(function(facts){ /* the order is known and its facts are read: 'whole' or 'rest' (what a tenant's reader says is still a delivery, facts.pickup {order, set, rest}) is handed to the tenant's flow; an order already set for pickup, delivered, cancelled or refunded gets its own answer instead, and the request does not stay for the next order (owner 2026-12-23) */\n if(cargo.orderAsk!=='to_pickup')return '';\n const num=String(cargo.orderFocus || ''),o=((cargo.orderDetails || {})[num] || {}).order || {},held=(cargo.orderShipmentTracking || {})[num] || {},rd=facts.reading || {},pk=facts.pickup || {};\n const packs=(o.fulfillments || []).flatMap(f=>f.tracking || []).filter(t=>t && t.number);\n const delivered=o.fulfillmentStatus==='FULFILLED' && packs.length>0 && packs.every(t=>{const h=held[t.number] || {};return h.success && (h.actualDelivery || h.status==='DE');});\n const set=pk.order===num && pk.set?!pk.rest:rd.order===num && rd.kind==='pickup' && !rd.part;\n const refunded=['REFUNDED','VOIDED'].includes(String(o.financialStatus || ''));\n cargo.orderAsk=o.cancelled || set?'pickup':delivered?'delivery':refunded?'details':'';\n return cargo.orderAsk?'':pk.order===num && pk.set?'rest':'whole';\n})(cargo.shopifyOrderFacts || {})"
+      },
+      {
+        "id": "dk_to_pickup_part",
+        "type": "SET",
+        "variable": "to_pickup_part",
+        "value": "to_pickup==='rest'"
+      },
+      {
+        "id": "dk_to_pickup",
+        "type": "CASE",
+        "branches": {
+          "condition: !!to_pickup && !!(cargo.shopifyOptions && cargo.shopifyOptions.to_pickup_flow)": {
+            "id": "dk_to_pickup_handler",
+            "type": "FLOW",
+            "value": "{{cargo.shopifyOptions.to_pickup_flow}}",
+            "callType": "reboot",
+            "parameters": {
+              "order": "{{cargo.orderFocus}}",
+              "part": "{{to_pickup_part}}"
+            }
+          },
+          "default": {
+            "id": "dk_to_pickup_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
       },
       {
         "id": "dk_answer",
@@ -7300,7 +7373,7 @@
     "version": "3.2.0",
     "id": "shopify-ql-order-reply-check",
     "name": "ShopifyQLOrderReplyCheck",
-    "description": "Read a contextual order question or selection, using typed semantic continuation only when local field ownership cannot decide. A complaint that the order is late (why it has not shipped or arrived, it has been a week, they said it would arrive by a date) is picked as `late`, which leaves as a new request: intent detection routes it to the tenant's ticket flow, and with none the Guru answers (owner 2026-12-18; until then `other` took it, owner 2026-12-06). A tenant that names a late handler (cargo.shopifyOptions.late_flow) gets the pick instead: the follow-up ends and that flow starts with the order in focus and the reply (owner 2026-12-19; prod 12-19 intent detection sent the complaint back to order tracking). A question about the order that its status, delivery, tracking and items cannot answer (a refund or a complaint) is picked as `other` by the reply ranker and returns '' so the Guru answers from the tenant's knowledge; `other` never takes a request for a person or to open a case, which is a new request (owner 2026-11-19; prod 15:27 'If it doesn't arrive today can I get my money back?' was given the delivery line a third time). A request to cancel or change the order is a new request, routed by intent detection (owner 2026-11-27). When the question asked was the desk's own late-order question (cargo.orderOffer), accepting the case, or not having received the order, starts late_flow with the fact and agreed true (owner 2026-12-22). A tenant that names a store pickup handler (cargo.shopifyOptions.to_pickup_flow) also gets a request to pick a delivery order up instead: that flow starts with the order named, or the one being discussed, and `part` when some of it already is a pickup; never offered for an order already set for pickup, delivered, cancelled or refunded, nor to any other tenant (owner 2026-12-23).",
+    "description": "Read a contextual order question or selection, using typed semantic continuation only when local field ownership cannot decide. A complaint that the order is late (why it has not shipped or arrived, it has been a week, they said it would arrive by a date) is picked as `late`, which leaves as a new request: intent detection routes it to the tenant's ticket flow, and with none the Guru answers (owner 2026-12-18; until then `other` took it, owner 2026-12-06). A tenant that names a late handler (cargo.shopifyOptions.late_flow) gets the pick instead: the follow-up ends and that flow starts with the order in focus and the reply (owner 2026-12-19; prod 12-19 intent detection sent the complaint back to order tracking). A question about the order that its status, delivery, tracking and items cannot answer (a refund or a complaint) is picked as `other` by the reply ranker and returns '' so the Guru answers from the tenant's knowledge; `other` never takes a request for a person or to open a case, which is a new request (owner 2026-11-19; prod 15:27 'If it doesn't arrive today can I get my money back?' was given the delivery line a third time). A request to cancel or change the order is a new request, routed by intent detection (owner 2026-11-27). When the question asked was the desk's own late-order question (cargo.orderOffer), accepting the case, or not having received the order, starts late_flow with the fact and agreed true (owner 2026-12-22). A tenant that names a store pickup handler (cargo.shopifyOptions.to_pickup_flow) also gets a request to pick a delivery order up instead, read as the ask `to_pickup`; the desk settles the order and decides (owner 2026-12-23).",
     "parameters": [
       {
         "name": "value",
@@ -7394,10 +7467,7 @@
         ]
       },
       "late_said": "",
-      "offer_reply": "",
-      "pickup_offer": "",
-      "pickup_order": "",
-      "pickup_part": false
+      "offer_reply": ""
     },
     "steps": [
       {
@@ -7489,16 +7559,10 @@
         "value": "(function(list,o){return !o?list:list.map(function(c){return c.key==='late'?Object.assign({},c,{label:(o.kind==='unshipped'?'accepts having a case filed because the order has not shipped (yes, please file it), or ':'says they did not receive the order (no, it never came, not yet) or want a case for it, and asks for nothing else, or ')+c.label}):c.key==='done'?Object.assign({},c,{label:(o.kind==='unshipped'?'declines having a case filed (no, not now), or ':'says they received the order and names nothing wrong with it (yes, it came, I have it), or do not want a case, or ')+c.label}):c;});})(cargo.shopifyOptions && cargo.shopifyOptions.late_flow ? order_other.map(function(c){return c.key==='late'?{key:c.key,label:c.label}:c;}) : order_other,cargo.orderOffer)"
       },
       {
-        "id": "order_reply_pickup_offer",
-        "type": "SET",
-        "variable": "pickup_offer",
-        "value": "(function(opts,facts){ /* owner 2026-12-23: a delivery order can be asked for store pickup instead, only at a tenant with a handler for it (cargo.shopifyOptions.to_pickup_flow). '' not offered, 'whole' the order, 'rest' what a tenant's reader says is still a delivery (facts.pickup {order, set, rest}) */\n if(!opts.to_pickup_flow)return '';\n const num=cargo.orderListShown===false?String(cargo.orderFocus || ''):''; /* with the list on screen no one order is being discussed */\n if(!num)return 'whole';\n const o=((cargo.orderDetails || {})[num] || {}).order || {},held=(cargo.orderShipmentTracking || {})[num] || {},rd=facts.reading || {},pk=facts.pickup || {};\n const packs=(o.fulfillments || []).flatMap(f=>f.tracking || []).filter(t=>t && t.number);\n const delivered=o.fulfillmentStatus==='FULFILLED' && packs.length>0 && packs.every(t=>{const h=held[t.number] || {};return h.success && (h.actualDelivery || h.status==='DE');});\n if(o.cancelled || delivered || ['REFUNDED','VOIDED'].includes(String(o.financialStatus || '')))return '';\n if(pk.order===num && pk.set)return pk.rest?'rest':'';\n return rd.order===num && rd.kind==='pickup' && !rd.part?'':'whole';\n})(cargo.shopifyOptions || {},cargo.shopifyOrderFacts || {})"
-      },
-      {
         "id": "order_reply_pickup_choice",
         "type": "SET",
         "variable": "order_other",
-        "value": "!(cargo.shopifyOptions && cargo.shopifyOptions.to_pickup_flow) ? order_other : order_other.map(function(c){return c.key==='change'?Object.assign({},c,{label:\"asks to cancel an order or change it, its delivery address or its delivery date (cancel that order, cancel it, I no longer want it, change the address, deliver it another day), whatever the reason\"}):c;}).concat(pickup_offer?[{key:'to_pickup',label:pickup_offer==='rest'?\"asks to change the rest of the order, the part being delivered, to store pickup as well (can we change the rest to store pickup, I want to pick the other items up too); never whether, when or where a pickup is ready, whether they can pick it up, or who may collect it\":\"asks to pick the order up at a store instead of having it delivered (I want it for store pickup, can I pick it up instead, change it to pickup); never whether, when or where a pickup is ready, or who may collect it\",parameters:[{name:'order_number',type:'string',description:'The one displayed order this is about, by its exact order ID, only when the message names or describes that order. Empty when it names none, or more than one.'},{name:'order_position',type:'string',description:'The position in the displayed list, 1 to 5, only when the message picks exactly one. Empty when it picks none, or more than one.'}]}]:[])"
+        "value": "(function(list,opts,pk){ /* owner 2026-12-23: a delivery order can be asked for store pickup instead, only at a tenant with a handler for it (cargo.shopifyOptions.to_pickup_flow). Which order it is about, and whether that order can be changed, is decided by the desk once the order is known (ask `to_pickup`) */\n if(!opts.to_pickup_flow)return list;\n const some=cargo.orderListShown===false && !!cargo.orderFocus && pk.order===String(cargo.orderFocus) && pk.set && pk.rest; /* part of the order being discussed already is a pickup: a pickup question is about that part */\n return list.map(function(c){return c.key==='change'?Object.assign({},c,{label:\"asks to cancel an order or change it, its delivery address or its delivery date (cancel that order, cancel it, I no longer want it, change the address, deliver it another day), whatever the reason\"}):c;}).concat([{key:'to_pickup',label:some?\"asks to change an order to store pickup: the rest of this one, the part being delivered, or another of their orders (can we change the rest to store pickup, I want to pick the other items up too, change that order to store pickup); never whether, when or where a pickup is ready, whether they can pick it up, or who may collect it\":\"asks to pick the order up at a store instead of having it delivered (I want it for store pickup, can I pick it up instead, change it to pickup); never whether, when or where a pickup is ready, or who may collect it\",parameters:[{name:'order_number',type:'string',description:'The one displayed order this is about, by its exact order ID, only when the message names or describes that order. Empty when it names none, or more than one.'},{name:'order_position',type:'string',description:'The position in the displayed list, 1 to 5, only when the message picks exactly one order by its place (the second one). Empty when it picks none, or more than one.'},{name:'which',type:'string',enum:['current','another','several'],description:'current: the order being discussed, or no order said (it, this order, my order); another: one different order, by number, place or description (the other one, the second one); several: more than one order (both, all of them, the first and the third).'}]}]);\n})(order_other,cargo.shopifyOptions || {},(cargo.shopifyOrderFacts || {}).pickup || {})"
       },
       {
         "id": "order_reply_other",
@@ -7619,46 +7683,6 @@
         }
       },
       {
-        "id": "order_reply_pickup_order",
-        "type": "SET",
-        "variable": "pickup_order",
-        "value": "(function(r,shown,listShown){ /* the order the pickup request is about: the one the message names, else the one being discussed; with a list on screen and none named, '' (the handler asks). Never an order kept from before the list */\n if(!r || r.key!=='to_pickup')return '';\n const a=r.arguments || {},norm=v=>String(v || '').replace(/^#/,'').replace(/\\s+/g,'').toUpperCase(),said=norm(a.order_number),pos=listShown && /^[1-5]$/.test(String(a.order_position || '').trim())?shown[Number(a.order_position)-1]:null;\n const byNumber=said?shown.find(o=>norm(o.orderNumber)===said):null,focus=String(cargo.orderFocus || '');\n if(byNumber && pos && byNumber!==pos)return '';\n const one=byNumber || pos;\n if(one)return String(one.orderNumber);\n if(said && said!==norm(focus))return '';\n return !listShown?focus:shown.length===1?String(shown[0].orderNumber):'';\n})(response,shown,cargo.orderListShown!==false)"
-      },
-      {
-        "id": "order_reply_pickup_closed",
-        "type": "SET",
-        "variable": "response",
-        "value": "(function(r,num){ /* an order named from the list that is cancelled or refunded: its pickup answer says so, no request is opened */ const o=num?((cargo.shopifyOrders || {}).orders || []).find(x=>String(x.orderNumber)===num):null;return r && r.key==='to_pickup' && o && (o.cancelled || ['REFUNDED','VOIDED'].includes(String(o.financialStatus || '')))?{ask:'pickup',order_number:num}:r;})(response,pickup_order)"
-      },
-      {
-        "id": "order_reply_pickup_part",
-        "type": "SET",
-        "variable": "pickup_part",
-        "value": "pickup_offer==='rest' && !!pickup_order && pickup_order===String(cargo.orderFocus || '')"
-      },
-      {
-        "id": "order_reply_pickup",
-        "type": "CASE",
-        "branches": {
-          "condition: !!response && response.key === 'to_pickup' && !!(cargo.shopifyOptions && cargo.shopifyOptions.to_pickup_flow)": {
-            "id": "order_reply_pickup_handler",
-            "type": "FLOW",
-            "value": "{{cargo.shopifyOptions.to_pickup_flow}}",
-            "callType": "reboot",
-            "parameters": {
-              "order": "{{pickup_order}}",
-              "part": "{{pickup_part}}"
-            }
-          },
-          "default": {
-            "id": "order_reply_pickup_skip",
-            "type": "SET",
-            "variable": "noop",
-            "value": "true"
-          }
-        }
-      },
-      {
         "id": "order_reply_problem_item",
         "type": "SET",
         "variable": "problem_item",
@@ -7742,6 +7766,12 @@
         "type": "SET",
         "variable": "read",
         "value": "(function orderResponseReading(local,response,shown,keys,proven,listShown){ /* listShown false: the question asked did not display the list, so no position selects (owner 2026-12-16; prod web 2026-12-16 20:37 'El paquete 2 se entrega mañana 17' at 'Anything else about order S1000001?' picked list position 2) */ /* proven: the order under discussion, passed its ownership check (its stored lookup succeeded); a number naming it is that order, listed or not (owner 2026-12-06) */\n if(local.ambiguous || local.invalid)return {...local,invalid:true};\n if(!response || !Object.keys(response).length)return local;\n const ask=response.ask || '',number=String(response.order_number || '').trim(),position=listShown?String(response.order_position || '').trim():'';\n if(ask && !keys.includes(ask))return {...local,invalid:true};\n const norm=value=>String(value || '').replace(/^#/,'').replace(/\\s+/g,'').toUpperCase();\n const listed=number?shown.findIndex(order=>norm(order.orderNumber)===norm(number)):-1;\n const focused=number && listed<0 && proven && norm(number)===norm(proven);\n const byNumber=focused?-1:listed;\n const byPosition=position?Number(position)-1:-1;\n if(number && !focused && byNumber<0 || position && (!/^[1-5]$/.test(position) || byPosition>=shown.length) || number && position && byNumber!==byPosition)return {...local,invalid:true};\n const index=position?byPosition:byNumber;\n const selected=index>=0?shown[index].orderNumber:'';\n if(local.number && selected && norm(local.number)!==norm(selected))return {...local,invalid:true};\n return {ask:ask || local.ask,index:index>=0?index:local.index,number:selected || local.number,done:local.done || response.key==='done',notListed:response.key==='not_listed'};\n})(read,response,shown,[\"track\",\"delivery\",\"items\",\"details\",\"list\",\"pickup\",\"fulfillment\"],((cargo.orderDetails || {})[cargo.orderFocus] || {}).success===true?cargo.orderFocus:'',cargo.orderListShown!==false)"
+      },
+      {
+        "id": "order_reply_pickup_target",
+        "type": "SET",
+        "variable": "read",
+        "value": "(function(r,read,shown,listShown){ /* a pickup request names its order, or means the one being discussed (`current`); any other order said without a number that settles it is asked for, never replaced by the one being discussed */\n if(!r || r.key!=='to_pickup')return read;\n const a=r.arguments || {},norm=v=>String(v || '').replace(/^#/,'').replace(/\\s+/g,'').toUpperCase(),said=norm(a.order_number),place=String(a.order_position || '').trim(),which=String(a.which || '').trim();\n const none={ask:'to_pickup',index:-1,number:'',done:false};\n if(which==='several')return none;\n const byNumber=said?shown.findIndex(o=>norm(o.orderNumber)===said):-1,byPlace=listShown && /^[1-5]$/.test(place) && Number(place)<=shown.length?Number(place)-1:-1;\n if(said && place && listShown && byNumber!==byPlace)return none;\n const i=byNumber>=0?byNumber:byPlace;\n if(i>=0)return {...none,index:i,number:shown[i].orderNumber};\n if(said)return /^[A-Z]{0,3}\\d{4,}$/.test(said)?{...none,number:said}:none;\n return {...none,current:!listShown && !place && which!=='another' && !!cargo.orderFocus};\n})(response,read,shown,cargo.orderListShown!==false)"
       },
       {
         "id": "order_reply_result",
