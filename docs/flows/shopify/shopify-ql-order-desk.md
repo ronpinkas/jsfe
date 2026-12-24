@@ -1,14 +1,14 @@
 # ShopifyQLOrderDesk
 
 <!-- generated:start -->
-**ShopifyQLOrderDesk** · `shopify-ql-order-desk` · version 3.0.0 · worker (called by other flows) · steps · isolated scope
+**ShopifyQLOrderDesk** · `shopify-ql-order-desk` · version 3.1.0 · worker (called by other flows) · steps · isolated scope
 
 > Select a verified order, answer one catalog-declared fact, and transfer each contextual follow-up into its owning FORM. A tenant with a late handler (cargo.shopifyOptions.late_flow) that also sets late_check ({days, cutoff, timezone, holidays}) has late orders raised before the caller complains, once per order: one not shipped after that many business days is offered a case, and a package past its estimated date that the carrier, just asked, does not show as delivered is asked about; accepting starts late_flow with agreed true (owner 2026-12-22). Pickup, cancelled, refunded and scheduled orders are left out.
 
 - **Parameters:** 
   - `answer`: Internal contextual order reply
   - `reply_context`: Accepted FORM reading bound to its exact raw reply and verified subject
-- **Calls:** [shopify-ql-order-gate](shopify-ql-order-gate.md) (call), [shopify-ql-orders-fetch](shopify-ql-orders-fetch.md) (call), [live-agent-requested](../system/live-agent-requested.md) (system) (reboot), [contact-support](../system/contact-support.md) (system) (reboot), [shopify-ql-order-not-listed](shopify-ql-order-not-listed.md) (replace), [shopify-ql-no-orders](shopify-ql-no-orders.md) (replace), [shopify-ql-order-question](shopify-ql-order-question.md) (replace), [shopify-ql-order-detail](shopify-ql-order-detail.md) (call), [give-up](../system/give-up.md) (system) (reboot), [shopify-ql-order-track](shopify-ql-order-track.md) (call), [shopify-ql-order-delivery](shopify-ql-order-delivery.md) (call), [shopify-ql-order-items](shopify-ql-order-items.md) (call), [shopify-ql-order-pickup](shopify-ql-order-pickup.md) (call), [shopify-ql-order-details](shopify-ql-order-details.md) (call)
+- **Calls:** [shopify-ql-order-gate](shopify-ql-order-gate.md) (call), [shopify-ql-orders-fetch](shopify-ql-orders-fetch.md) (call), [live-agent-requested](../system/live-agent-requested.md) (system) (reboot), [contact-support](../system/contact-support.md) (system) (reboot), [shopify-ql-order-not-listed](shopify-ql-order-not-listed.md) (replace), [shopify-ql-no-orders](shopify-ql-no-orders.md) (replace), [shopify-ql-order-question](shopify-ql-order-question.md) (replace), [shopify-ql-order-detail](shopify-ql-order-detail.md) (call), [give-up](../system/give-up.md) (system) (reboot), [shopify-ql-order-track](shopify-ql-order-track.md) (call), [shopify-ql-order-delivery](shopify-ql-order-delivery.md) (call), [shopify-ql-order-items](shopify-ql-order-items.md) (call), [shopify-ql-order-pickup](shopify-ql-order-pickup.md) (call), [shopify-ql-order-fulfillment](shopify-ql-order-fulfillment.md) (call), [shopify-ql-order-details](shopify-ql-order-details.md) (call)
 - **Tools:** none
 - **Called by:** [shopify-ql-track-order](shopify-ql-track-order.md), [shopify-ql-order-reply-check](shopify-ql-order-reply-check.md), [shopify-ql-order-question](shopify-ql-order-question.md), [shopify-ql-order-not-listed](shopify-ql-order-not-listed.md), [shopify-ql-tracking-number-check](shopify-ql-tracking-number-check.md)
 
@@ -84,18 +84,22 @@ flowchart TD
    b24[["call shopify-ql-order-pickup"]]
    class b24 flowstep
    c20 -- "cargo.orderAsk==='pickup'" --> b24
-   b25[["call shopify-ql-order-details"]]
+   b25[["call shopify-ql-order-fulfillment"]]
    class b25 flowstep
-   c20 -- "else" --> b25
-   n26["set offers, question, question_es"]
-   b21 --> n26
-   b22 --> n26
-   b23 --> n26
-   b24 --> n26
-   b25 --> n26
-   n27(["replace → shopify-ql-order-question"])
-   class n27 endstep
-   n26 --> n27
+   c20 -- "cargo.orderAsk==='fulfillment'" --> b25
+   b26[["call shopify-ql-order-details"]]
+   class b26 flowstep
+   c20 -- "else" --> b26
+   n27["set offers, question, question_es"]
+   b21 --> n27
+   b22 --> n27
+   b23 --> n27
+   b24 --> n27
+   b25 --> n27
+   b26 --> n27
+   n28(["replace → shopify-ql-order-question"])
+   class n28 endstep
+   n27 --> n28
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

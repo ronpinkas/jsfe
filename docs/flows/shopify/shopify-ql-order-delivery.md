@@ -1,7 +1,7 @@
 # ShopifyQLOrderDelivery
 
 <!-- generated:start -->
-**ShopifyQLOrderDelivery** · `shopify-ql-order-delivery` · version 3.0.0 · worker (called by other flows) · steps · isolated scope
+**ShopifyQLOrderDelivery** · `shopify-ql-order-delivery` · version 3.1.0 · worker (called by other flows) · steps · isolated scope
 
 > Provide when the order arrives or was delivered for the verified focused order.
 

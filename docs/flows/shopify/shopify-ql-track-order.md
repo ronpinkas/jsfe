@@ -1,7 +1,7 @@
 # ShopifyQLTrackOrder
 
 <!-- generated:start -->
-**ShopifyQLTrackOrder** · `shopify-ql-track-order` · version 3.0.0 · **entry point** (intent detection can start it) · steps · isolated scope
+**ShopifyQLTrackOrder** · `shopify-ql-track-order` · version 3.1.0 · **entry point** (intent detection can start it) · steps · isolated scope
 
 > Asks about an order or package they placed: status, arrival, pickup readiness, tracking, contents, not arrived, or a list of their orders ('mi pedido', 'order #1234', 'rastrear mi paquete'). Also 'I have an order for X', 'I placed an order for X', 'tengo un pedido de X' or 'hice un pedido de X', whatever X is. Not: a charge ('mi último cargo'); finding a product or placing a new order ('quiero hacer un pedido de un televisor'); a return or shipping policy; cancelling an order.
 
@@ -9,7 +9,7 @@
   - `order_number`: An order number in the message ('#1234', 'S1449567').
   - `tracking_number`: A carrier tracking number in the message (8 to 40 letters and digits, e.g. '1Z999AA10123456784').
   - `caller_name`: Internal: the caller's first name for the opening, from a tenant's thin wrapper (wraps) that looked the caller up first; empty for none.
-  - `ask` (track / delivery / items / details / list / pickup): What they want to know: 'track' (where it is, its tracking), 'delivery' (when it arrives, whether it was delivered), 'items' (what is in it), 'details' (its status or details), 'list' (their orders), 'pickup' (a will call or store pickup order); else leave empty.
+  - `ask` (track / delivery / items / details / list / pickup / fulfillment): What they want to know: 'track' (where it is, its tracking), 'delivery' (when it arrives, whether it was delivered), 'items' (what is in it), 'details' (its status or details), 'list' (their orders), 'pickup' (a will call or store pickup order), 'fulfillment' (which store or location sends it, or its delivery option such as same-day); else leave empty.
   - `asked` (track / delivery / items / details): track: where the package is and its tracking. delivery: when the order arrives or was delivered. items: what is in the order. details: order state, total, items and shipping address
 - **Calls:** [shopify-ql-order-gate](shopify-ql-order-gate.md) (call), [shopify-ql-order-facts-load](shopify-ql-order-facts-load.md) (call), [authenticate-user](../system/authenticate-user.md) (system) (call), [shopify-ql-track-order](shopify-ql-track-order.md) (retry_flow of authenticate-user), [contact-support](../system/contact-support.md) (system) (cancel_flow of authenticate-user, cancel_flow), {{cargo.shopifyOptions.verified_flow}} (call), [shopify-ql-shipstation-track-by-number-verified](shopify-ql-shipstation-track-by-number-verified.md) (replace), [shopify-ql-order-desk](shopify-ql-order-desk.md) (replace)
 - **Tools:** none
