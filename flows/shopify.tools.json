@@ -1241,7 +1241,7 @@
                       "object",
                       "null"
                     ],
-                    "description": "assignedLocation {name, address1, city}; null when absent"
+                    "description": "assignedLocation {name, address1, city, province}; null when absent"
                   },
                   "items": {
                     "type": "array",
