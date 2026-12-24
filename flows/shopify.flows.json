@@ -7359,6 +7359,11 @@
         "type": "array",
         "value": [
           {
+            "key": "change",
+            "label": "asks to cancel an order or change it (cancel that order, cancel it, I no longer want it), whatever the reason",
+            "route": "new_request"
+          },
+          {
             "key": "done",
             "label": "says they need nothing else about these orders (that is all, no more questions, thanks)"
           },
