@@ -74,7 +74,7 @@ flowchart LR
 | [shopify-ql-no-orders](shopify-ql-no-orders.md) | steps | Nothing was found for the customer (no orders, or an order or tracking number that is not theirs): ask the shared question (ShopifyQLOrderN… |
 | [shopify-ql-order-pickup](shopify-ql-order-pickup.md) | steps | Answer whether the selected order is a store pickup and where it stands: Shopify's pickup delivery method, or the tenant's own reading (car… |
 | [shopify-ql-order-fulfillment](shopify-ql-order-fulfillment.md) | steps | Answer which store or location sends the selected order: Shopify's assigned and fulfilling locations, or the tenant's own reading of the or… |
-| [shopify-ql-order-facts-load](shopify-ql-order-facts-load.md) | steps | Project localized focused-order facts from the verified Shopify detail and available carrier evidence. The `fulfillment` fact names the loc… |
+| [shopify-ql-order-facts-load](shopify-ql-order-facts-load.md) | steps | Project localized focused-order facts from the verified Shopify detail and available carrier evidence. How the order reaches the customer i… |
 | [shopify-ql-order-track](shopify-ql-order-track.md) | steps | Provide where the package is and its tracking for the verified focused order. |
 | [shopify-ql-order-delivery](shopify-ql-order-delivery.md) | steps | Provide when the order arrives or was delivered for the verified focused order. |
 | [shopify-ql-order-items](shopify-ql-order-items.md) | steps | Provide what is in the order for the verified focused order. |

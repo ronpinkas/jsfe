@@ -3,7 +3,7 @@
 <!-- generated:start -->
 **ShopifyQLOrderPickup** · `shopify-ql-order-pickup` · version 4.1.0 · worker (called by other flows) · steps · isolated scope
 
-> Answer whether the selected order is a store pickup and where it stands: Shopify's pickup delivery method, or the tenant's own reading (cargo.shopifyOptions.pickup_flow).
+> Answer whether the selected order is a store pickup and where it stands: Shopify's pickup delivery method, or the tenant's own reading (cargo.shopifyOptions.facts_flow).
 
 - **Parameters:** 
   - `asked` (track / delivery / items / details): track: where the package is and its tracking. delivery: when the order arrives or was delivered. items: what is in the order. details: order state, total, items and shipping address

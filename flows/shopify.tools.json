@@ -952,19 +952,10 @@
                 "items": {
                   "type": "object",
                   "properties": {
-                    "title": {
-                      "type": "string",
-                      "description": "LineItem.title"
-                    },
-                    "quantity": {
-                      "type": "integer",
-                      "description": "LineItem.quantity"
-                    }
+                    "title": { "type": "string", "description": "LineItem.title" },
+                    "quantity": { "type": "integer", "description": "LineItem.quantity" }
                   },
-                  "required": [
-                    "title",
-                    "quantity"
-                  ]
+                  "required": ["title", "quantity"]
                 }
               }
             },
@@ -1105,7 +1096,7 @@
                   },
                   "attributes": {
                     "type": "object",
-                    "description": "lineItem.customAttributes as {key: value}, as recorded and uninterpreted (a tenant flow decides what one means, e.g. the delivery option chosen for the line); {} when none"
+                    "description": "lineItem.customAttributes as {key: value}, uninterpreted (a tenant flow decides what one means); {} when none"
                   }
                 },
                 "required": [
@@ -1160,31 +1151,6 @@
                       "null"
                     ],
                     "description": "estimatedDeliveryAt, ISO DateTime or null"
-                  },
-                  "displayStatus": {
-                    "type": "string",
-                    "description": "Fulfillment.displayStatus, e.g. FULFILLED/IN_TRANSIT/OUT_FOR_DELIVERY/DELIVERED; '' when absent"
-                  },
-                  "createdAt": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "description": "when the fulfillment was created (handed to the carrier or made ready), ISO DateTime"
-                  },
-                  "deliveredAt": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "description": "deliveredAt, ISO DateTime or null (many carriers never report it)"
-                  },
-                  "location": {
-                    "type": [
-                      "object",
-                      "null"
-                    ],
-                    "description": "Fulfillment.location {name}: the location that really sent it; null when absent"
                   }
                 },
                 "required": [
@@ -1258,7 +1224,7 @@
             },
             "fulfillmentOrders": {
               "type": "array",
-              "description": "Order.fulfillmentOrders (first 15), closed ones included (not `displayable: true`, which hides every part already sent): one per part of the order a location holds or sent",
+              "description": "Order.fulfillmentOrders (first 10)",
               "items": {
                 "type": "object",
                 "properties": {
@@ -1275,29 +1241,29 @@
                       "object",
                       "null"
                     ],
-                    "description": "assignedLocation {name, address1, city, province}; null when absent"
+                    "description": "assignedLocation {name, address1, city}; null when absent"
                   },
                   "items": {
                     "type": "array",
-                    "description": "FulfillmentOrder.lineItems (first 50): what this location holds",
+                    "description": "FulfillmentOrder.lineItems (first 50): what this location holds or sent",
                     "items": {
                       "type": "object",
                       "properties": {
                         "title": {
                           "type": "string",
-                          "description": "productTitle"
+                          "description": "lineItem.title"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "description": "totalQuantity"
                         },
                         "sku": {
                           "type": "string",
-                          "description": "'' when none"
-                        },
-                        "quantity": {
-                          "type": "number",
-                          "description": "totalQuantity"
+                          "description": "lineItem.sku; '' when none"
                         },
                         "attributes": {
                           "type": "object",
-                          "description": "lineItem.customAttributes as {key: value}, as recorded and uninterpreted (a tenant flow decides what one means, e.g. the delivery option chosen for the line); {} when none"
+                          "description": "lineItem.customAttributes as {key: value}, uninterpreted (a tenant flow decides what one means); {} when none"
                         }
                       }
                     }
