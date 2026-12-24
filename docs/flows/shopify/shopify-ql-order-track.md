@@ -1,7 +1,7 @@
 # ShopifyQLOrderTrack
 
 <!-- generated:start -->
-**ShopifyQLOrderTrack** · `shopify-ql-order-track` · version 3.0.0 · worker (called by other flows) · steps · isolated scope
+**ShopifyQLOrderTrack** · `shopify-ql-order-track` · version 3.1.0 · worker (called by other flows) · steps · isolated scope
 
 > Provide where the package is and its tracking for the verified focused order.
 

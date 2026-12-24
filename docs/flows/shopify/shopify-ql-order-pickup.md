@@ -1,7 +1,7 @@
 # ShopifyQLOrderPickup
 
 <!-- generated:start -->
-**ShopifyQLOrderPickup** · `shopify-ql-order-pickup` · version 4.0.0 · worker (called by other flows) · steps · isolated scope
+**ShopifyQLOrderPickup** · `shopify-ql-order-pickup` · version 4.1.0 · worker (called by other flows) · steps · isolated scope
 
 > Answer whether the selected order is a store pickup and where it stands: Shopify's pickup delivery method, or the tenant's own reading (cargo.shopifyOptions.pickup_flow).
 

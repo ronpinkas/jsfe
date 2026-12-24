@@ -1,7 +1,7 @@
 # Shopify flows
 
 <!-- generated:start -->
-54 flows (3 entry points), 10 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
+55 flows (3 entry points), 10 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
 
 ```mermaid
 flowchart LR
@@ -73,7 +73,8 @@ flowchart LR
 | [shopify-ql-order-desk](shopify-ql-order-desk.md) | steps | Select a verified order, answer one catalog-declared fact, and transfer each contextual follow-up into its owning FORM. A tenant with a lat… |
 | [shopify-ql-no-orders](shopify-ql-no-orders.md) | steps | Nothing was found for the customer (no orders, or an order or tracking number that is not theirs): ask the shared question (ShopifyQLOrderN… |
 | [shopify-ql-order-pickup](shopify-ql-order-pickup.md) | steps | Answer whether the selected order is a store pickup and where it stands: Shopify's pickup delivery method, or the tenant's own reading (car… |
-| [shopify-ql-order-facts-load](shopify-ql-order-facts-load.md) | steps | Project localized focused-order facts from the verified Shopify detail and available carrier evidence. |
+| [shopify-ql-order-fulfillment](shopify-ql-order-fulfillment.md) | steps | Answer which store or location sends the selected order: Shopify's assigned and fulfilling locations, or the tenant's own reading of the or… |
+| [shopify-ql-order-facts-load](shopify-ql-order-facts-load.md) | steps | Project localized focused-order facts from the verified Shopify detail and available carrier evidence. The `fulfillment` fact names the loc… |
 | [shopify-ql-order-track](shopify-ql-order-track.md) | steps | Provide where the package is and its tracking for the verified focused order. |
 | [shopify-ql-order-delivery](shopify-ql-order-delivery.md) | steps | Provide when the order arrives or was delivered for the verified focused order. |
 | [shopify-ql-order-items](shopify-ql-order-items.md) | steps | Provide what is in the order for the verified focused order. |

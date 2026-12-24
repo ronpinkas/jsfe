@@ -1,7 +1,7 @@
 # ShopifyQLOrderDetails
 
 <!-- generated:start -->
-**ShopifyQLOrderDetails** · `shopify-ql-order-details` · version 3.0.0 · worker (called by other flows) · steps · isolated scope
+**ShopifyQLOrderDetails** · `shopify-ql-order-details` · version 3.1.0 · worker (called by other flows) · steps · isolated scope
 
 > Provide order state, total, items and shipping address for the verified focused order.
 

@@ -1,7 +1,7 @@
 # ShopifyQLOrderItems
 
 <!-- generated:start -->
-**ShopifyQLOrderItems** · `shopify-ql-order-items` · version 3.0.0 · worker (called by other flows) · steps · isolated scope
+**ShopifyQLOrderItems** · `shopify-ql-order-items` · version 3.1.0 · worker (called by other flows) · steps · isolated scope
 
 > Provide what is in the order for the verified focused order.
 
