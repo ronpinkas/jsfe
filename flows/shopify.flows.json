@@ -7456,7 +7456,7 @@
               {
                 "name": "item",
                 "type": "string",
-                "description": "The item with the problem, as said: its name or its number in the order; 'the whole order' when it says the order or package itself never arrived. Empty when the message says neither."
+                "description": "The item with the problem, as said: the product's own name, or its number among the items ('the lamp', 'item 2'). For the delivery itself, when it never came, shows delivered but was not received, or went to the wrong address: 'the delivery'. A message that only says there is a problem ('report a problem with it', 'un problema con el pedido', 'missing item', 'I ordered the wrong item') names nothing, and neither does the order itself, an order number or 'it': then it is empty."
               }
             ]
           },

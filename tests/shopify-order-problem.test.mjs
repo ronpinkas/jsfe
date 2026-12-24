@@ -9,6 +9,9 @@ const flow=flows.find(f=>f.id==='shopify-ql-order-reply-check'),choices=flow.var
 const problem=choices.find(c=>c.key==='problem'),other=choices.find(c=>c.key==='other');
 assert.ok(problem);assert.equal(problem.route,undefined,'it stays in the flow');assert.match(problem.label,/received, not yet or cancelled: they ordered the wrong item/);
 assert.deepEqual(problem.parameters.map(p=>p.name),['item']);
+// "Report a problem with it", the follow-up's own words, names no item: it was extracted as the order, so what is wrong was never asked (owner 2026-12-24).
+// Live on both extractors (gpt-oss-120b), 28 phrases x 5: 271 of 280 right with this wording, 92 of 132 with the one before.
+assert.match(problem.parameters[0].description,/only says there is a problem \('report a problem with it', 'un problema con el pedido'.*names nothing, and neither does the order itself, an order number or 'it': then it is empty\.$/);
 assert.doesNotMatch(other.label,/missing items|wrong address|never arrived/,'`other` no longer names a problem');
 console.log('PASS a problem with an order is the `problem` choice, and `other` no longer names it');
 const steps=xs=>xs.flatMap(s=>[s,...steps(Object.values(s.branches || {}))]),flat=steps(flow.steps),step=id=>flat.find(s=>s.id===id);
