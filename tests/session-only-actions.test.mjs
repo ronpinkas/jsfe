@@ -79,6 +79,12 @@ await test('real saved unknown outcome never retries a charge on reentry or rene
  s=await e.updateActivity({role:'user',content:'new payment',start:{flow:'pay'}},clone(s));
  s=await e.updateActivity({role:'user',content:'yes'},clone(s));assert.equal(f.effects.length,1);assert.match(s.response,/unknown/);
 });
+await test('an action that uses up the host\'s time still records its outcome (2026-12-24)',async()=>{
+ const f=fixture(),e=f.engine();let left=5000;e.toolTimeLeft=()=>left;const charge=e.APPROVED_FUNCTIONS.charge;e.APPROVED_FUNCTIONS.charge=async args=>{const reply=await charge(args);left=-20;return reply;};
+ let s=f.session(e);s=await e.updateActivity({role:'user',content:'pay',start:{flow:'pay'}},s);s=await e.updateActivity({role:'user',content:'yes'},clone(s));
+ assert.match(s.response,/paid P1/);assert.equal(f.effects.length,1);
+ left=5000;s=await e.updateActivity({role:'user',content:'no thanks'},clone(s));assert.doesNotMatch(s.response,/could not confirm/);
+});
 await test('mode cannot change within a saved conversation or abandon durable recovery metadata',async()=>{
  const f=fixture(),e=f.engine();const durable=f.engine('durable');let s=f.session(e);
  await assert.rejects(durable.updateActivity({role:'user',content:'pay',start:{flow:'pay'}},clone(s)),/persistence cannot change/);

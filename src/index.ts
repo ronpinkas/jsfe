@@ -6184,7 +6184,10 @@ async function callTool(engine: Engine, tool: any, args: any, userId: string = '
 
       // Apply timeout if configured
       // const timeout = tool.implementation.timeout || 5000; // until 2026-12-17
-      const timeout = toolTimeout(engine, tool.implementation.timeout || 5000, String(tool.name ?? tool.id));
+      // An action's outcome is recorded even when the action used up the host's time (2026-12-24): it starts nothing remote, and left
+      // unrecorded, a finished or timed-out action stays claimed and blocks the caller's next message. It runs within the host's reserve.
+      const timeout = tool.id === 'jsfe:action-complete' ? tool.implementation.timeout
+        : toolTimeout(engine, tool.implementation.timeout || 5000, String(tool.name ?? tool.id));
       let timeoutId: NodeJS.Timeout | undefined;
       const timeoutPromise = new Promise((_, reject) => {
         timeoutId = setTimeout(() => reject(new Error(`Tool execution timeout after ${timeout}ms - ${tool.implementation.function}`)), timeout);
