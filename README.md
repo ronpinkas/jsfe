@@ -787,8 +787,8 @@ tool whose `acceptStatus` turns a 4xx into an answer. The result is delivered un
 A host deadline (since 1.121.0), `engine.toolTimeLeft = () => ms` (default `null`): read when each tool call and each retry
 starts, it returns the milliseconds a tool may still take (net of what the host keeps for the rest of the turn), or `null` for
 no bound. A declared `timeout` longer than that is shortened to it; at 0 or less the tool is not called (a call that cannot
-finish could still take effect remotely) and not retried, and the step's `onFail` runs. JSFE's own recording of an action's
-outcome is not bounded by it: it starts nothing remote, so keep room for it (a journal write) in what the host holds back. The call is still recorded in
+finish could still take effect remotely) and not retried, and the step's `onFail` runs. Under
+`actionPersistence: 'session-only'`, recording an action's outcome (in memory) is not bounded by it; a durable journal's write is. The call is still recorded in
 `lastTurnToolCalls`. A clock that throws or returns a non-number leaves the declared timeout, with a warning.
 
 A scheduled outage (since 1.46.0), `engine.scheduledOutage = { windows: [{ start, end, message, message_es? }], flows: [ids],

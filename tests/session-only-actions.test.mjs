@@ -85,6 +85,14 @@ await test('an action that uses up the host\'s time still records its outcome (2
  assert.match(s.response,/paid P1/);assert.equal(f.effects.length,1);
  left=5000;s=await e.updateActivity({role:'user',content:'no thanks'},clone(s));assert.doesNotMatch(s.response,/could not confirm/);
 });
+await test('a durable journal\'s write stays within the host\'s time',async()=>{
+ const f=fixture(),e=f.engine('durable');let left=5000,completions=0;e.toolTimeLeft=()=>left;
+ const charge=e.APPROVED_FUNCTIONS.charge;e.APPROVED_FUNCTIONS.charge=async args=>{const reply=await charge(args);left=100;return reply;};
+ e.APPROVED_FUNCTIONS.jsfeClaimAction=async()=>({status:'execute'});e.APPROVED_FUNCTIONS.jsfeCompleteAction=()=>{completions++;return new Promise(done=>setTimeout(()=>done({status:'completed',outcome:{status:'paid'}}),1500));};
+ let s=f.session(e);s=await e.updateActivity({role:'user',content:'pay',start:{flow:'pay'}},s);const t0=Date.now();
+ await e.updateActivity({role:'user',content:'yes'},clone(s)).catch(()=>{});const ms=Date.now()-t0;
+ assert.equal(f.effects.length,1);assert.equal(completions,1);assert.ok(ms<1000,`stopped at the time left (${ms} ms)`);
+});
 await test('mode cannot change within a saved conversation or abandon durable recovery metadata',async()=>{
  const f=fixture(),e=f.engine();const durable=f.engine('durable');let s=f.session(e);
  await assert.rejects(durable.updateActivity({role:'user',content:'pay',start:{flow:'pay'}},clone(s)),/persistence cannot change/);
