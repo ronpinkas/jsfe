@@ -39,37 +39,39 @@ flowchart TD
    b8(["return to host / AI"])
    class b8 endstep
    c7 -- "!!response && response.key === 'other'" --> b8
-   c9{"case"}
-   c7 -- "else" --> c9
-   b10(["reboot → #123;#123;cargo.shopifyOptions.late_flow#125;#125;"])
-   class b10 endstep
-   c9 -- "!!cargo.orderOffer && (offer_reply === 'file' #124;#124; !!response && respon…" --> b10
+   n9["set about, complaint"]
+   c7 -- "else" --> n9
+   c10{"case"}
+   n9 --> c10
    b11(["reboot → #123;#123;cargo.shopifyOptions.late_flow#125;#125;"])
    class b11 endstep
-   c9 -- "!!response && response.key === 'late' && !!(cargo.shopifyOptions && c…" --> b11
-   n12["set problem_item, problem_context, problem_context_es"]
-   c9 -- "else" --> n12
-   c13{"case"}
-   n12 --> c13
-   b14(["reboot → #123;#123;cargo.shopifyOptions.problem_flow#125;#125;"])
-   class b14 endstep
-   c13 -- "!!response && response.key === 'problem' && !!(cargo.shopifyOptions &…" --> b14
-   b15(["reboot → contact-support"])
+   c10 -- "!!cargo.orderOffer && (offer_reply === 'file' #124;#124; !!response && respon…" --> b11
+   b12(["reboot → #123;#123;cargo.shopifyOptions.late_flow#125;#125;"])
+   class b12 endstep
+   c10 -- "!!response && response.key === 'late' && !complaint.ask && !!(cargo.s…" --> b12
+   n13["set problem_item, problem_context, problem_context_es"]
+   c10 -- "else" --> n13
+   c14{"case"}
+   n13 --> c14
+   b15(["reboot → #123;#123;cargo.shopifyOptions.problem_flow#125;#125;"])
    class b15 endstep
-   c13 -- "!!response && response.key === 'problem'" --> b15
-   n16[["call shopify-ql-order-gate"]]
-   class n16 flowstep
-   c13 -- "else" --> n16
-   c17{"case"}
-   n16 --> c17
-   b18(["reboot → shopify-ql-order-desk"])
-   class b18 endstep
-   c17 -- "subject !== cargo.shopifyOrderIdentity #124;#124; !cargo.forms[form] #124;#124; cargo…" --> b18
-   n19["set read"]
-   c17 -- "else" --> n19
+   c14 -- "!!response && response.key === 'problem' && !complaint.ask && !!(carg…" --> b15
+   b16(["reboot → contact-support"])
+   class b16 endstep
+   c14 -- "!!response && response.key === 'problem' && !complaint.ask" --> b16
+   n17[["call shopify-ql-order-gate"]]
+   class n17 flowstep
+   c14 -- "else" --> n17
+   c18{"case"}
+   n17 --> c18
+   b19(["reboot → shopify-ql-order-desk"])
+   class b19 endstep
+   c18 -- "subject !== cargo.shopifyOrderIdentity #124;#124; !cargo.forms[form] #124;#124; cargo…" --> b19
+   n20["set read"]
+   c18 -- "else" --> n20
    DONE(["end (back to caller)"])
    class DONE endstep
-   n19 --> DONE
+   n20 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

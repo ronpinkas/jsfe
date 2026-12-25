@@ -6,8 +6,9 @@
 > Asks about an order or package they placed: status, arrival, pickup readiness, tracking, contents, not arrived, or a list of their orders ('mi pedido', 'order #1234', 'rastrear mi paquete'). Also 'I have an order for X', 'I placed an order for X', 'tengo un pedido de X' or 'hice un pedido de X', whatever X is. Not: a charge ('mi último cargo'); finding a product or placing a new order ('quiero hacer un pedido de un televisor'); a return or shipping policy; cancelling an order.
 
 - **Parameters:** 
-  - `order_number`: An order number in the message ('#1234', 'S1449567').
+  - `order_number`: An order number in the message ('#1234', 'S1449567'); all of them when it names several ('S1449567, S1449570').
   - `tracking_number`: A carrier tracking number in the message (8 to 40 letters and digits, e.g. '1Z999AA10123456784').
+  - `which` (one / other_item / other_order): one: an order, its packages or its items, or no order said; other_item: the other item, box, package or shipment (my other items, el otro paquete); other_order: their other order or purchase, not saying which (my other order, mi otro pedido).
   - `caller_name`: Internal: the caller's first name for the opening, from a tenant's thin wrapper (wraps) that looked the caller up first; empty for none.
   - `ask` (track / delivery / items / details / list / pickup / fulfillment): What they want to know: 'track' (where it is, its tracking), 'delivery' (when it arrives, whether it was delivered), 'items' (what is in it), 'details' (its status or details), 'list' (their orders), 'pickup' (a will call or store pickup order), 'fulfillment' (which store or location sends it, or its delivery option such as same-day); else leave empty.
   - `asked` (track / delivery / items / details): track: where the package is and its tracking. delivery: when the order arrives or was delivered. items: what is in the order. details: order state, total, items and shipping address
