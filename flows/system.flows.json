@@ -1120,6 +1120,11 @@
         "description": "Allow split account identifiers"
       },
       {
+        "name": "no_account",
+        "type": "boolean",
+        "description": "The asking flow also serves a customer who has no account: saying so ends the question with cargo.contactKind no_account and no contact (default: the question is asked again)"
+      },
+      {
         "name": "parent_form",
         "type": "string",
         "description": "Owning task FORM instance"
@@ -1226,6 +1231,10 @@
         "value": ""
       },
       "merge_partials": {
+        "type": "boolean",
+        "value": false
+      },
+      "no_account": {
         "type": "boolean",
         "value": false
       },
@@ -1561,7 +1570,7 @@
         "id": "identity_contact_options",
         "type": "SET",
         "variable": "contact_options",
-        "value": "contact_options || (retrying && cargo.contactOptions ? Object.assign({},cargo.contactOptions,{fromMenu:true,intro:'',intro_es:''}) : {retry_flow:retry_flow || 'authenticate-user',cancel_flow:cancel_flow || 'contact-support',account_pattern:account_pattern,account_name:account_name,account_name_es:account_name_es,account_shape:account_shape,intro:intro,intro_es:intro_es,on_file:on_file,on_file_es:on_file_es,caller_on_file:caller_on_file,retry_call_type:retry_call_type || 'reboot',validate_flow:validate_flow,merge_partials:merge_partials === true || merge_partials === 'true',parent_form:parent_form})"
+        "value": "contact_options || (retrying && cargo.contactOptions ? Object.assign({},cargo.contactOptions,{fromMenu:true,intro:'',intro_es:''}) : {retry_flow:retry_flow || 'authenticate-user',cancel_flow:cancel_flow || 'contact-support',account_pattern:account_pattern,account_name:account_name,account_name_es:account_name_es,account_shape:account_shape,intro:intro,intro_es:intro_es,on_file:on_file,on_file_es:on_file_es,caller_on_file:caller_on_file,retry_call_type:retry_call_type || 'reboot',validate_flow:validate_flow,merge_partials:merge_partials === true || merge_partials === 'true',no_account:no_account === true || no_account === 'true',parent_form:parent_form})"
       },
       {
         "id": "identity_contact_live_parent",
@@ -1854,7 +1863,7 @@
         "id": "identity_contact_rank_offers",
         "type": "SET",
         "variable": "contact_rank_offers",
-        "value": "[{key:'gives_contact',label:'gives a phone number, email or account number for the account',parameters:contactArguments(cargo.voice).concat(contact_options.account_pattern ? [{name:'account_number',type:'string',description:'The account number the caller gave, as said; empty if none.'}] : [])},{key:'no_identifier',label:'does not know or does not have the phone number, email or account number on the account'},{key:'other_contact',label:'has or wants to give a different phone number or email'},{key:'__agent',label:'speak with a person (a live agent)'},{key:'exit',label:'does not want to continue and stops here'}].concat(callerTextNumber(cargo) ? [{key:'text',label:'continue by text message'}] : [])"
+        "value": "[{key:'gives_contact',label:'gives a phone number, email or account number for the account',parameters:contactArguments(cargo.voice).concat(contact_options.account_pattern ? [{name:'account_number',type:'string',description:'The account number the caller gave, as said; empty if none.'}] : [])},{key:'no_identifier',label:contact_options.no_account === true ? 'has an account but does not know the phone number, email or account number on it' : 'does not know or does not have the phone number, email or account number on the account'},{key:'other_contact',label:'has or wants to give a different phone number or email'},{key:'__agent',label:'speak with a person (a live agent)'},{key:'exit',label:'does not want to continue and stops here'}].concat(callerTextNumber(cargo) ? [{key:'text',label:'continue by text message'}] : []).concat(contact_options.no_account === true ? [{key:'no_account',label:'says there is no account: they never had one, or are not an account customer'}] : [])"
       },
       {
         "id": "identity_contact_rank_clear",
@@ -2093,6 +2102,12 @@
             "value": "switch-to-text",
             "callType": "reboot"
           },
+          "condition: contact_rank_kind === 'no_account'": {
+            "id": "identity_contact_no_account",
+            "type": "SET",
+            "variable": "noop",
+            "value": "(cargo.contactKind='no_account',cargo.contactValue='',cargo.contactCheck='',cargo.contactAlternatives=null,cargo.gceAlternatives=[],true)"
+          },
           "condition: contact_rank_first": {
             "id": "identity_contact_rank_again",
             "type": "FLOW",
@@ -2121,6 +2136,22 @@
           },
           "default": {
             "id": "identity_contact_unmapped_retry_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "identity_contact_no_account_end",
+        "type": "CASE",
+        "branches": {
+          "condition: contact_rank_kind === 'no_account'": {
+            "id": "identity_contact_no_account_done",
+            "type": "END"
+          },
+          "default": {
+            "id": "identity_contact_no_account_end_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"
@@ -2959,7 +2990,7 @@
         "id": "otp_last_six",
         "type": "SET",
         "variable": "otp_last_six",
-        "value": "/^\\d{7,8}$/.test(normalized_otp_code) ? normalized_otp_code.slice(-6) : ''"
+        "value": "/^\\d{7,}$/.test(normalized_otp_code) ? normalized_otp_code.slice(-6) : ''"
       },
       {
         "id": "otp_last_six_reset",

@@ -1,4 +1,4 @@
-/** Seven or eight digits at the code question: the last six are tried as the code before the tenant's code_validator reads
+/** Seven or more digits (seven or eight until 2026-12-25) at the code question: the last six are tried as the code before the tenant's code_validator reads
  * the digits as an account (owner 2026-12-05; prod 12-04 "Código 5 5 3 2 4 2 4" was looked up as an account and a stranger
  * got a code). A match verifies without the validator; a miss goes to the validator as before. */
 import assert from 'node:assert/strict';
@@ -30,3 +30,13 @@ console.log('PASS eight digits whose last six are not the code go to the account
 s=await at('532424','532424');
 assert.equal(s.cargo.otpVerified,true,s.response);assert.ok(!s.cargo.lookedUp);
 console.log('PASS six digits are the code, as before');
+// A code broken off and read again in full (owner 2026-12-25; prod 12-24, two calls refused, 43 in the week).
+for(const [said,code] of [['0 8 6 0. 1 1 0 8 6 0.','110860'],['8 9 2 8 6. 4 8 9 2 8 6.','489286']]){
+ s=await at(said,code);
+ assert.equal(s.cargo.otpVerified,true,said+' -> '+s.response);assert.ok(!s.cargo.lookedUp,'the validator is not asked');
+}
+console.log('PASS a code broken off and read again in full verifies');
+s=await at('8185551234','532424');
+assert.equal(s.cargo.lookedUp,true,s.response);assert.notEqual(s.cargo.otpVerified,true);assert.equal(s.cargo.otpHash!=null,true,'the pending code stays');
+assert.equal(Number(s.cargo.otpMismatches||0),0,'no wrong-code count');
+console.log('PASS ten digits whose last six are not the code go to the account lookup');

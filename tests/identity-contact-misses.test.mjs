@@ -9,6 +9,7 @@ import {STANDARD_FUNCTIONS} from '../dist/helpers/index.js';
 const quiet={info(){},debug(){},warn(){},error(){}};
 let checks=0;const test=async(name,fn)=>{await fn();checks++;console.log('PASS '+name);};
 const lookup={id:'lookup',name:'Lookup',version:'1',primary:true,description:'Look up an account',steps:[{id:'gce',type:'FLOW',value:'get-cell-or-email',callType:'call',parameters:{retry_flow:'lookup',cancel_flow:'contact-support'}},{id:'done',type:'SAY',value:'FOUND {{cell_number}}{{email}}'}]};
+const serves={id:'serves',name:'Serves',version:'1',primary:true,description:'A task that serves a customer with no account',steps:[{id:'gce',type:'FLOW',value:'get-cell-or-email',callType:'call',parameters:{no_account:true,cancel_flow:'contact-support'}},{id:'done',type:'SAY',value:'KIND {{cargo.contactKind}}'}]};
 const support={id:'contact-support',name:'ContactSupport',description:'Support closing',steps:[{id:'cs',type:'SAY',value:'Closing.',value_es:'Cierre.'}]};
 const relookup={id:'relookup',name:'Relookup',version:'1',primary:true,description:'Retry a lookup',steps:[{id:'gce',type:'FLOW',value:'get-cell-or-email',callType:'call',parameters:{retrying:true}},{id:'done',type:'SAY',value:'FOUND {{cell_number}}{{email}}'}]};
 const verify={id:'verify',name:'Verify',version:'1',primary:true,description:'Verify a caller',steps:[{id:'auth',type:'FLOW',value:'authenticate-user',callType:'call',parameters:{retry_flow:'verify',cancel_flow:'contact-support',cell_number:'8185551234'}},{id:'done',type:'SAY',value:'VERIFIED'}]};
@@ -17,12 +18,12 @@ const outerReq={id:'outer-req',name:'OuterReq',version:'1',primary:true,descript
 const boomReq={id:'boom-req',name:'BoomReq',version:'1',primary:true,description:'A required step that fails',steps:[{id:'ask',type:'SAY-GET',variable:'a',value:'Say something',value_es:'Diga algo'},{id:'must',type:'SET',variable:'v',value:'false',requireTrue:true},{id:'after',type:'SAY',value:'NEVER'}]};
 const boom={id:'boom',name:'Boom',version:'1',primary:true,description:'A step that throws',steps:[{id:'ask',type:'SAY-GET',variable:'a',value:'Say something',value_es:'Diga algo'},{id:'bad',type:'SET',variable:'v',value:'openFormInstance(cargo, "collect-service-answer", [], { parent: "closed-task:1" })'},{id:'after',type:'SAY',value:'NEVER'}]};
 // the stand-in ranker answers from this table, never from understanding (what the real model picks is measured live)
-const RANKED={"Don't know it.":'choice:no_identifier','No lo sé.':'choice:no_identifier','I have different phone number, different email.':'choice:other_contact',"I'd rather stop here":'choice:exit','Talk to someone please':'choice:__agent','Check my order status':'new_request'};
+const RANKED={"I don't have an account":'choice:no_account',"Don't know it.":'choice:no_identifier','No lo sé.':'choice:no_identifier','I have different phone number, different email.':'choice:other_contact',"I'd rather stop here":'choice:exit','Talk to someone please':'choice:__agent','Check my order status':'new_request'};
 const rankedSeen=[];
 // the stand-in extraction (task extract_parameters) for spoken emails the ranker writes on a call (owner 2026-12-11)
 const EXTRACTED={'Juana Perez 12 34 at gmail.':{email:'juanaperez1234@gmail.com',phone:''},'Lucia Gómez número 5 arroba punto com.':{email:'luciagomez5@.com',phone:''}};
 function fixture(cargo={},language='en'){
- const engine=new WorkflowEngine(quiet,async(s,u,schema,r)=>r && r.task==='rank_reply'?(rankedSeen.push(r),JSON.stringify({option:RANKED[r.input] || (EXTRACTED[r.input]?'choice:gives_contact':'answers')})):r && r.task==='extract_parameters' && EXTRACTED[r.input]?JSON.stringify({parameters:EXTRACTED[r.input]}):'{"flowName":"None"}',[...FLOWS,lookup,relookup,verify,support,outer,boom,outerReq,boomReq],[],STANDARD_FUNCTIONS,{},false,language);engine.disableCommands();
+ const engine=new WorkflowEngine(quiet,async(s,u,schema,r)=>r && r.task==='rank_reply'?(rankedSeen.push(r),JSON.stringify({option:RANKED[r.input] || (EXTRACTED[r.input]?'choice:gives_contact':'answers')})):r && r.task==='extract_parameters' && EXTRACTED[r.input]?JSON.stringify({parameters:EXTRACTED[r.input]}):'{"flowName":"None"}',[...FLOWS,lookup,serves,relookup,verify,support,outer,boom,outerReq,boomReq],[],STANDARD_FUNCTIONS,{},false,language);engine.disableCommands();
  let s=engine.initSession('u','misses',language);Object.assign(s.cargo,{voice:false,verb:'type',verb_es:'escriba'},cargo);
  return {get s(){return s;},async start(flow){s=await engine.updateActivity({role:'user',content:'go',start:{flow,arguments:{}}},JSON.parse(JSON.stringify(s)));return String(s.response||'');},
   attempted:null,async say(content){const next=JSON.parse(JSON.stringify(s));this.attempted=next;s=await engine.updateActivity({role:'user',content},next);return s.response;}};
@@ -32,6 +33,14 @@ await test('two answers that are no contact ask the question again; the third of
  const t=fixture();assert.match(await t.start('lookup'),/phone or email/);
  for(const said of ['the small account please','my little account']){const r=await t.say(said);assert.match(r,/^Sorry, I do need the phone or email.*Please type the phone or email/,said);assert.ok(flows(t.s).includes('GetCellOrEmail'));}
  assert.match(await t.say('no idea which account'),/Would you like to try again\?/);assert.ok(flows(t.s).includes('GenericRetryWithOptions'));
+});
+await test('no_account: a customer with no account ends the question where the asking flow serves one; elsewhere it is not offered (owner 2026-12-25)',async()=>{
+ let t=fixture();await t.start('serves');rankedSeen.length=0;
+ assert.equal(await t.say("I don't have an account"),'KIND no_account');assert.ok(rankedSeen.at(-1).options.includes('choice:no_account'));
+ assert.equal(t.s.cargo.contactValue,'');
+ t=fixture();await t.start('serves');assert.equal(await t.say('8185551234'),'KIND phone');
+ t=fixture();await t.start('lookup');rankedSeen.length=0;await t.say("Don't know it.");
+ assert.ok(!rankedSeen.at(-1).options.includes('choice:no_account'));assert.ok(flows(t.s).includes('GetCellOrEmail'));
 });
 await test('a reply with no identifier is ranked against the question\'s options; the first not-knowing pick is answered, the second counts (owner 2026-11-18)',async()=>{
  let t=fixture();await t.start('lookup');rankedSeen.length=0;
