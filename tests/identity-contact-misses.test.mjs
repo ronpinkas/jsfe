@@ -10,6 +10,7 @@ const quiet={info(){},debug(){},warn(){},error(){}};
 let checks=0;const test=async(name,fn)=>{await fn();checks++;console.log('PASS '+name);};
 const lookup={id:'lookup',name:'Lookup',version:'1',primary:true,description:'Look up an account',steps:[{id:'gce',type:'FLOW',value:'get-cell-or-email',callType:'call',parameters:{retry_flow:'lookup',cancel_flow:'contact-support'}},{id:'done',type:'SAY',value:'FOUND {{cell_number}}{{email}}'}]};
 const serves={id:'serves',name:'Serves',version:'1',primary:true,description:'A task that serves a customer with no account',steps:[{id:'gce',type:'FLOW',value:'get-cell-or-email',callType:'call',parameters:{no_account:true,cancel_flow:'contact-support'}},{id:'done',type:'SAY',value:'KIND {{cargo.contactKind}}'}]};
+const reach={id:'reach',name:'Reach',version:'1',primary:true,description:'A task that only needs a way to reach the caller',steps:[{id:'gce',type:'FLOW',value:'get-cell-or-email',callType:'call',parameters:{to_reach:true,account_pattern:'^5\\d{6,7}$',account_name:'your account number',account_name_es:'su número de cuenta',retry_flow:'reach',cancel_flow:'contact-support'}},{id:'done',type:'SAY',value:'FOUND {{cell_number}}{{email}}'}]};
 const support={id:'contact-support',name:'ContactSupport',description:'Support closing',steps:[{id:'cs',type:'SAY',value:'Closing.',value_es:'Cierre.'}]};
 const relookup={id:'relookup',name:'Relookup',version:'1',primary:true,description:'Retry a lookup',steps:[{id:'gce',type:'FLOW',value:'get-cell-or-email',callType:'call',parameters:{retrying:true}},{id:'done',type:'SAY',value:'FOUND {{cell_number}}{{email}}'}]};
 const verify={id:'verify',name:'Verify',version:'1',primary:true,description:'Verify a caller',steps:[{id:'auth',type:'FLOW',value:'authenticate-user',callType:'call',parameters:{retry_flow:'verify',cancel_flow:'contact-support',cell_number:'8185551234'}},{id:'done',type:'SAY',value:'VERIFIED'}]};
@@ -23,7 +24,7 @@ const rankedSeen=[];
 // the stand-in extraction (task extract_parameters) for spoken emails the ranker writes on a call (owner 2026-12-11)
 const EXTRACTED={'Juana Perez 12 34 at gmail.':{email:'juanaperez1234@gmail.com',phone:''},'Lucia Gómez número 5 arroba punto com.':{email:'luciagomez5@.com',phone:''}};
 function fixture(cargo={},language='en'){
- const engine=new WorkflowEngine(quiet,async(s,u,schema,r)=>r && r.task==='rank_reply'?(rankedSeen.push(r),JSON.stringify({option:RANKED[r.input] || (EXTRACTED[r.input]?'choice:gives_contact':'answers')})):r && r.task==='extract_parameters' && EXTRACTED[r.input]?JSON.stringify({parameters:EXTRACTED[r.input]}):'{"flowName":"None"}',[...FLOWS,lookup,serves,relookup,verify,support,outer,boom,outerReq,boomReq],[],STANDARD_FUNCTIONS,{},false,language);engine.disableCommands();
+ const engine=new WorkflowEngine(quiet,async(s,u,schema,r)=>r && r.task==='rank_reply'?(rankedSeen.push(r),JSON.stringify({option:RANKED[r.input] || (EXTRACTED[r.input]?'choice:gives_contact':'answers')})):r && r.task==='extract_parameters' && EXTRACTED[r.input]?JSON.stringify({parameters:EXTRACTED[r.input]}):'{"flowName":"None"}',[...FLOWS,lookup,serves,reach,relookup,verify,support,outer,boom,outerReq,boomReq],[],STANDARD_FUNCTIONS,{},false,language);engine.disableCommands();
  let s=engine.initSession('u','misses',language);Object.assign(s.cargo,{voice:false,verb:'type',verb_es:'escriba'},cargo);
  return {get s(){return s;},async start(flow){s=await engine.updateActivity({role:'user',content:'go',start:{flow,arguments:{}}},JSON.parse(JSON.stringify(s)));return String(s.response||'');},
   attempted:null,async say(content){const next=JSON.parse(JSON.stringify(s));this.attempted=next;s=await engine.updateActivity({role:'user',content},next);return s.response;}};
@@ -42,6 +43,16 @@ await test('no_account: a customer with no account ends the question where the a
  t=fixture();await t.start('lookup');rankedSeen.length=0;await t.say("Don't know it.");
  assert.ok(!rankedSeen.at(-1).options.includes('choice:no_account'));assert.ok(flows(t.s).includes('GetCellOrEmail'));
 });
+await test('to_reach: the question, its retries and its errors ask for a contact to reach the caller on, never one on an account (owner 2026-12-25)',async()=>{
+ const ACCOUNT=/on your account|associated with|de su cuenta|asociado con/;
+ for(const [language,said,want] of [['en',["Don't know it.",'my little account','+52 55 1234 5678'],[/^Please type the phone or email where we can reach you, or your account number\./,/^No problem\. Any phone number or email where we can reach you works\. Please type the phone or email where we can reach you/,/^Sorry, I do need the phone or email where we can reach you, or your account number to proceed\./,/^A number outside the US and Canada can't be used here\. Please give an email, or your account number, or a US or Canadian mobile number\./]],
+   ['es',['No lo sé.','mi cuentita','+52 55 1234 5678'],[/^Por favor escriba el teléfono o correo electrónico donde podamos comunicarnos con usted, o su número de cuenta\./,/^No hay problema\. Sirve cualquier teléfono o correo electrónico donde podamos comunicarnos con usted\. Por favor escriba/,/^Lo siento, necesito el teléfono o correo electrónico donde podamos comunicarnos con usted, o su número de cuenta para continuar\./,/^Un número fuera de EE\. UU\. y Canadá no se puede usar aquí\. Por favor indique un correo electrónico, o su número de cuenta, o un celular/]]]){
+  const t=fixture({},language);let r=await t.start('reach');assert.match(r,want[0]);assert.doesNotMatch(r,ACCOUNT);
+  for(let i=0;i<3;i++){r=await t.say(said[i]);assert.match(r,want[i+1]);assert.doesNotMatch(r,ACCOUNT);}
+  assert.equal(await fixtureReach(language),'FOUND 8185551234');
+ }
+});
+async function fixtureReach(language){const t=fixture({},language);await t.start('reach');return t.say('8185551234');}
 await test('a reply with no identifier is ranked against the question\'s options; the first not-knowing pick is answered, the second counts (owner 2026-11-18)',async()=>{
  let t=fixture();await t.start('lookup');rankedSeen.length=0;
  let r=await t.say("Don't know it.");

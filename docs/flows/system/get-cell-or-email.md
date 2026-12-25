@@ -24,6 +24,7 @@
   - `validate_flow`: Contact existence validator
   - `merge_partials`: Allow split account identifiers
   - `no_account`: The asking flow also serves a customer who has no account: saying so ends the question with cargo.contactKind no_account and no contact (default: the question is asked again)
+  - `to_reach`: The contact is only how the caller is reached: the question and its retries ask for a phone or email where we can reach them, not one on an account (default: one on the account)
   - `parent_form`: Owning task FORM instance
   - `contact_options`: Internal options across protocol transitions
   - `retrying`: Retry-menu continuation
