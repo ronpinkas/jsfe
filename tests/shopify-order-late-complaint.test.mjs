@@ -29,11 +29,14 @@ assert.equal(set({}).find(c=>c.key==='late').route,'new_request','no handler: la
 assert.equal(set({shopifyOptions:{pickup_flow:'x'}}).find(c=>c.key==='late').route,'new_request','other options: unchanged');
 const withHandler=set({shopifyOptions:{late_flow:'tenant-late'}});
 assert.equal(withHandler.find(c=>c.key==='late').route,undefined,'a handler: late stays in the flow');
-assert.deepEqual(withHandler.filter(c=>c.key!=='late'),choices.filter(c=>c.key!=='late'),'every other choice unchanged');
+assert.deepEqual(withHandler.filter(c=>!['late','problem'].includes(c.key)),choices.filter(c=>!['late','problem'].includes(c.key)),'every other choice unchanged');
+// Both complaints also read which order they are about (owner 2026-12-24): one about other orders was filed under the one being discussed.
+for(const key of ['late','problem'])assert.deepEqual(withHandler.find(c=>c.key===key).parameters.map(p=>p.name).slice(-3),['order_number','order_position','which'],key);
+assert.equal(set({}).find(c=>c.key==='late').parameters,undefined,'no handler: a late complaint is routed, nothing is read from it');
 assert.equal(handler.callType,'reboot');assert.equal(handler.value,'{{cargo.shopifyOptions.late_flow}}');
-assert.deepEqual(handler.parameters,{order:'{{cargo.orderFocus}}',said:'{{value}}'});
+assert.deepEqual(handler.parameters,{order:'{{complaint.order}}',said:'{{value}}'});
 const lateCase=flat.find(s=>s.id==='order_reply_late');
-assert.deepEqual(Object.keys(lateCase.branches),["condition: !!cargo.orderOffer && (offer_reply === 'file' || !!response && response.key === 'late')","condition: !!response && response.key === 'late' && !!(cargo.shopifyOptions && cargo.shopifyOptions.late_flow)",'default']);
+assert.deepEqual(Object.keys(lateCase.branches),["condition: !!cargo.orderOffer && (offer_reply === 'file' || !!response && response.key === 'late' && !complaint.ask && complaint.order === cargo.orderFocus)","condition: !!response && response.key === 'late' && !complaint.ask && !!(cargo.shopifyOptions && cargo.shopifyOptions.late_flow)",'default']);
 console.log('PASS a tenant late handler takes a late pick, with the order and the reply; without one nothing changes');
 
 // The desk raises a late order itself (owner 2026-12-22): only for a tenant with a late handler and a late_check, once per order.
