@@ -1460,6 +1460,10 @@
         "type": "object",
         "value": null
       },
+      "contact_dropped_options": {
+        "type": "object",
+        "value": null
+      },
       "contact_rank_asked": {
         "type": "string",
         "value": ""
@@ -1851,6 +1855,12 @@
         "value": "contact_kind === 'names_contact' ? Object.assign({},contact_options,{fromMenu:false,intro:cargo.serviceAnswer.values.contact_named === 'email' ? 'Sure, your email.' : 'Sure, your phone number.',intro_es:cargo.serviceAnswer.values.contact_named === 'email' ? 'Claro, su correo electrónico.' : 'Claro, su número de teléfono.'}) : Object.assign({},contact_options,{fromMenu:false,intro:'Sure, your account number.',intro_es:'Claro, su número de cuenta.'})"
       },
       {
+        "id": "identity_contact_dropped",
+        "type": "SET",
+        "variable": "contact_dropped_options",
+        "value": "Object.assign({},contact_options,{caller_on_file:contact_options.caller_on_file === 'no' ? 'no' : ''})"
+      },
+      {
         "id": "identity_contact_error",
         "type": "SET",
         "variable": "contact_error",
@@ -1977,6 +1987,19 @@
               "contact_options": "{{contact_options}}",
               "error_message": "{{contact_error}}",
               "error_message_es": "{{contact_error_es}}"
+            },
+            "initializeDefaults": true
+          },
+          "condition: contact_kind === 'unmapped' && !!(acct_number || cell_number || email)": {
+            "id": "identity_contact_argument_dropped",
+            "type": "FLOW",
+            "value": "get-cell-or-email",
+            "callType": "replace",
+            "parameters": {
+              "contact_options": "{{contact_dropped_options}}",
+              "cell_number": "",
+              "email": "",
+              "acct_number": ""
             },
             "initializeDefaults": true
           },

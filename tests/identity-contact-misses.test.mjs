@@ -11,6 +11,8 @@ let checks=0;const test=async(name,fn)=>{await fn();checks++;console.log('PASS '
 const lookup={id:'lookup',name:'Lookup',version:'1',primary:true,description:'Look up an account',steps:[{id:'gce',type:'FLOW',value:'get-cell-or-email',callType:'call',parameters:{retry_flow:'lookup',cancel_flow:'contact-support'}},{id:'done',type:'SAY',value:'FOUND {{cell_number}}{{email}}'}]};
 const serves={id:'serves',name:'Serves',version:'1',primary:true,description:'A task that serves a customer with no account',steps:[{id:'gce',type:'FLOW',value:'get-cell-or-email',callType:'call',parameters:{no_account:true,cancel_flow:'contact-support'}},{id:'done',type:'SAY',value:'KIND {{cargo.contactKind}}'}]};
 const reach={id:'reach',name:'Reach',version:'1',primary:true,description:'A task that only needs a way to reach the caller',steps:[{id:'gce',type:'FLOW',value:'get-cell-or-email',callType:'call',parameters:{to_reach:true,account_pattern:'^5\\d{6,7}$',account_name:'your account number',account_name_es:'su número de cuenta',retry_flow:'reach',cancel_flow:'contact-support'}},{id:'done',type:'SAY',value:'FOUND {{cell_number}}{{email}}'}]};
+const contactValues=['cell_number','email','acct_number','caller_on_file'].map(name=>({name,type:'string',description:name}));
+const given={id:'given',name:'Given',version:'1',primary:true,description:'A lookup that may start with a contact',parameters:contactValues,steps:[{id:'gce',type:'FLOW',value:'get-cell-or-email',callType:'call',parameters:{account_pattern:'^5\\d{6,7}$',account_name:'account number',cell_number:'{{cell_number}}',email:'{{email}}',acct_number:'{{acct_number}}',caller_on_file:'{{caller_on_file}}',cancel_flow:'contact-support'}},{id:'done',type:'SAY',value:'FOUND {{cell_number}}{{email}}{{acct_number}}'}]};
 const support={id:'contact-support',name:'ContactSupport',description:'Support closing',steps:[{id:'cs',type:'SAY',value:'Closing.',value_es:'Cierre.'}]};
 const relookup={id:'relookup',name:'Relookup',version:'1',primary:true,description:'Retry a lookup',steps:[{id:'gce',type:'FLOW',value:'get-cell-or-email',callType:'call',parameters:{retrying:true}},{id:'done',type:'SAY',value:'FOUND {{cell_number}}{{email}}'}]};
 const verify={id:'verify',name:'Verify',version:'1',primary:true,description:'Verify a caller',steps:[{id:'auth',type:'FLOW',value:'authenticate-user',callType:'call',parameters:{retry_flow:'verify',cancel_flow:'contact-support',cell_number:'8185551234'}},{id:'done',type:'SAY',value:'VERIFIED'}]};
@@ -24,9 +26,9 @@ const rankedSeen=[];
 // the stand-in extraction (task extract_parameters) for spoken emails the ranker writes on a call (owner 2026-12-11)
 const EXTRACTED={'Juana Perez 12 34 at gmail.':{email:'juanaperez1234@gmail.com',phone:''},'Lucia Gómez número 5 arroba punto com.':{email:'luciagomez5@.com',phone:''}};
 function fixture(cargo={},language='en'){
- const engine=new WorkflowEngine(quiet,async(s,u,schema,r)=>r && r.task==='rank_reply'?(rankedSeen.push(r),JSON.stringify({option:RANKED[r.input] || (EXTRACTED[r.input]?'choice:gives_contact':'answers')})):r && r.task==='extract_parameters' && EXTRACTED[r.input]?JSON.stringify({parameters:EXTRACTED[r.input]}):'{"flowName":"None"}',[...FLOWS,lookup,serves,reach,relookup,verify,support,outer,boom,outerReq,boomReq],[],STANDARD_FUNCTIONS,{},false,language);engine.disableCommands();
+ const engine=new WorkflowEngine(quiet,async(s,u,schema,r)=>r && r.task==='rank_reply'?(rankedSeen.push(r),JSON.stringify({option:RANKED[r.input] || (EXTRACTED[r.input]?'choice:gives_contact':'answers')})):r && r.task==='extract_parameters' && EXTRACTED[r.input]?JSON.stringify({parameters:EXTRACTED[r.input]}):'{"flowName":"None"}',[...FLOWS,lookup,given,serves,reach,relookup,verify,support,outer,boom,outerReq,boomReq],[],STANDARD_FUNCTIONS,{},false,language);engine.disableCommands();
  let s=engine.initSession('u','misses',language);Object.assign(s.cargo,{voice:false,verb:'type',verb_es:'escriba'},cargo);
- return {get s(){return s;},async start(flow){s=await engine.updateActivity({role:'user',content:'go',start:{flow,arguments:{}}},JSON.parse(JSON.stringify(s)));return String(s.response||'');},
+ return {get s(){return s;},async start(flow,args={}){s=await engine.updateActivity({role:'user',content:'go',start:{flow,arguments:args}},JSON.parse(JSON.stringify(s)));return String(s.response||'');},
   attempted:null,async say(content){const next=JSON.parse(JSON.stringify(s));this.attempted=next;s=await engine.updateActivity({role:'user',content},next);return s.response;}};
 }
 const flows=s=>(s.flowStacks||[]).flat().map(f=>f.flowName);
@@ -120,5 +122,29 @@ await test('a required SET that fails also ends every flow, so the next turn can
  const t=fixture();await t.start('outer-req');assert.deepEqual(flows(t.s),['OuterReq','BoomReq']);
  await assert.rejects(t.say('hello'),e=>e.name==='JSFEExecutionError' && e.cause?.name==='JSFERequiredSetFailed');
  assert.equal(t.attempted.flowStacks.flat().length,0,'no frame is left to resume mid-task');
+});
+await test('a contact argument that is no contact is dropped and the question asked, never ranked as a reply (prod 2026-12-25)',async()=>{
+ for(const [args,voice] of [[{email:'ana66yahoo.com'}],[{cell_number:'Era el número'}],[{email:'ana yahoo.com'},true]]){
+  const t=fixture(voice?{voice:true,verb:'say',verb_es:'diga'}:{});rankedSeen.length=0;
+  assert.match(await t.start('given',args),/^Please (?:type|say).*the phone or email/,JSON.stringify(args));
+  assert.equal(rankedSeen.length,0);assert.equal(t.s.cargo.gceMisses,0);
+  // the question asked, a reply that is no contact is the ranker's, as ever
+  await t.say("Don't know it.");assert.equal(rankedSeen.length,1);
+  assert.equal(await t.say('8185551234'),'FOUND 8185551234');
+ }
+ // a valid argument is used, and one with the wrong digits says so, as before
+ assert.equal(await fixture().start('given',{email:'ana66@yahoo.com'}),'FOUND ana66@yahoo.com');
+ assert.equal(await fixture().start('given',{cell_number:'8185551234'}),'FOUND 8185551234');
+ assert.equal(await fixture().start('given',{acct_number:'51234567'}),'FOUND 51234567');
+ assert.match(await fixture().start('given',{cell_number:'562451399'}),/^This doesn't seem to be a valid phone or account number\..*Please type the phone or email/);
+});
+await test('a dropped contact argument never selects a caller number known to be on file: the question asks, and offers it (owner 2026-12-25)',async()=>{
+ const known={callerId:'8185559999'};
+ let t=fixture(known);assert.equal(await t.start('given',{caller_on_file:'yes'}),'FOUND 8185559999','no contact given: the caller number is used, as before');
+ t=fixture(known);assert.match(await t.start('given',{caller_on_file:'yes',email:'ana66yahoo.com'}),/^To use your caller id, please type yes\. Otherwise, please type the phone or email/);
+ assert.equal(await t.say('yes'),'FOUND 8185559999');
+ t=fixture(known);await t.start('given',{caller_on_file:'yes',email:'ana66yahoo.com'});assert.equal(await t.say('ana66@yahoo.com'),'FOUND ana66@yahoo.com');
+ // a caller number that must not be offered stays that way
+ t=fixture(known);assert.match(await t.start('given',{caller_on_file:'no',email:'ana66yahoo.com'}),/^Please type the phone or email/);
 });
 console.log(`identity contact misses: all ${checks} checks passed`);

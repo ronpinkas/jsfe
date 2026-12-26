@@ -34,6 +34,15 @@ await test('en: a digits-only number of the wrong length (no partial is held for
  const reply=await t.say('91234567890');
  assert.match(reply,/I heard 11 digits; a card number has 16, or 15 for American Express\./,reply);
 });
+await test('at a question with several fields, the one that declares a length says the count; its other choice still answers (owner 2026-12-25)',async()=>{
+ const line={name:'line_number',question:'Which line? Or say THIS NUMBER.',question_es:'¿Qué línea?',any_of:[
+  {name:'line',label:'line number',label_es:'número',profile:{kind:'phone'},digits:{min:10,max:11}},
+  {name:'this_line',label:'this line',label_es:'esta línea',profile:{kind:'choice',choices:[{key:'this',exact:true,phrases:['this number']}]}}]};
+ let t=fixture([form('line-group',[line])]);await t.say('start','line-group');
+ assert.match(await t.say('It is 562 451 399'),/I heard 9 digits.*Which line\?/);
+ await t.say('562 451 3990');assert.equal(t.session.cargo.done[0].line.replace(/\D/g,'').slice(-10),'5624513990');
+ t=fixture([form('line-group',[line])]);await t.say('start','line-group');await t.say('this number');assert.equal(t.session.cargo.done[0].this_line,'this');
+});
 await test('a keyed partial that starts like a card is still held (accumulate unchanged)',async()=>{
  const t=fixture([]);await t.say('start','collect-credit-card');
  const reply=await t.say('4111 1111');

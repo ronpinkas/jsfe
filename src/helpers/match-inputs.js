@@ -770,14 +770,16 @@ export function matchInputs(answer, candidates, current, choiceKey) {
    // learns what was wrong (prod 2026-11-14: "Sí, el número es 4 8 1 5 8 2 0 3" at the card number was asked again with no reason).
    // The length declaration is the opt-in, on a numeric field (digits, phone, identifier); every preset with a fixed length declares
    // one. A pattern field (a tracking number) reads only what its pattern matches, and its own validator decides the rest.
-   const lengthOf = own && own.digits && ['digits', 'phone', 'identifier'].includes(own.profile.kind) ? own.digits : null;
+   // At a question with several fields (any_of) it is the one field that declares a length (owner 2026-12-25).
+   const sized = (own ? [own] : list.filter(isCur)).filter((c) => c.digits && ['digits', 'phone', 'identifier'].includes(c.profile.kind));
+   const lengthOwn = sized.length === 1 ? sized[0] : null, lengthOf = lengthOwn ? lengthOwn.digits : null;
    const longRuns = [...undecimal.matchAll(DIGIT_RUN)].map((m) => ({ digits: m[0].replace(/\D/g, ''), span: [m.index, m.index + m[0].replace(/[\s.,-]+$/, '').length] })).filter((run) => run.digits.length >= 3);
    const heard = longRuns.length === 1 ? longRuns[0] : null;
    if (lengthOf && heard && !isAmountAnswer(raw) && decimalRuns.length === 0 && (heard.digits.length < Number(lengthOf.min || 1) || heard.digits.length > Number(lengthOf.max || lengthOf.min || 1))
       && !clarify.length && ![...readings, ...refused].some((reading) => reading.current || invited(reading) || (reading.spans || []).some(([s, e]) => s < heard.span[1] && heard.span[0] < e))) {
-      readings.push({ form: own.form, name: own.name, value: heard.digits, invalid: true, lengthMiss: { heard: heard.digits.length, min: Number(lengthOf.min || 1), max: Number(lengthOf.max || lengthOf.min || 1) },
+      readings.push({ form: lengthOwn.form, name: lengthOwn.name, value: heard.digits, invalid: true, lengthMiss: { heard: heard.digits.length, min: Number(lengthOf.min || 1), max: Number(lengthOf.max || lengthOf.min || 1) },
          known: false, repeatedChoice: false, wholeChoice: false, choice: false, narrative: false, resetOn: [], spans: [heard.span], keypad: false, fallback: false,
-         group: own.group, exclusive: own.exclusive === true, level: forms.indexOf(own.scope || own.form), current: true, confirm: Array.isArray(own.confirm_against) ? own.confirm_against : [] });
+         group: lengthOwn.group, exclusive: lengthOwn.exclusive === true, level: forms.indexOf(lengthOwn.scope || lengthOwn.form), current: true, confirm: Array.isArray(lengthOwn.confirm_against) ? lengthOwn.confirm_against : [] });
    } else {
       // no length declared, no single number of three or more digits, the right length (its reader decides), or another field read it
    }
