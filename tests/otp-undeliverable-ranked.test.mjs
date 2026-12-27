@@ -33,4 +33,25 @@ for(const [lang,voice] of [['en',false],['en',true],['es',false],['es',true]]){
    r=await reply(lang==='es'?'páseme con alguien de ahí':'put somebody on for me','choice:__agent');ok(r.went.flow==='live-agent-requested',`${tag}: a ranked request for a person ${JSON.stringify(r)}`);
    r=await reply(lang==='es'?'el otro que tengo':'the other one I have');ok(r.went.flow==='authenticate-user'&&!r.went.email,`${tag}: an answer with no contact asks again`);
 }
+// Reached as real calls reach it, from otp-send-failed (prod 2026-12-26: "¿Correo electrónico?" crashed, and so did every reply after
+// it): a REPLACE keeps the frame's variables, so the question's options are there only when the step initializes its defaults.
+const system=JSON.parse(readFileSync(new URL('../flows/system.flows.json',import.meta.url)));
+{
+   const failed=system.find(f=>f.id==='otp-send-failed');option='answers';ranked=[];
+   const engine=new WorkflowEngine(quiet,ai,linkFormSchemas([...FLOWS.filter(f=>!['authenticate-user','contact-support','live-agent-requested'].includes(f.id)),asked,failed,stub('authenticate-user',['email','cell_number']),stub('contact-support'),stub('live-agent-requested')]),[],STANDARD_FUNCTIONS,{},false,'es');engine.disableCommands();
+   let s=engine.initSession('u','otp-undeliverable-real','es');
+   Object.assign(s.cargo,{voice:true,verb:'say',verb_es:'diga',authOptions:{parent_form:''},authCancelFlow:'contact-support',otpUndeliverableTo:'8185550000',otpSendFailure:'undeliverable'});
+   s=JSON.parse(JSON.stringify(await engine.updateActivity({role:'user',content:'start',start:{flow:'otp-send-failed',arguments:{}}},s)));
+   ok(/no puede recibir mensajes de texto/.test(s.response),'from otp-send-failed: asked');
+   s=JSON.parse(JSON.stringify(await engine.updateActivity({role:'user',content:'¿Correo electrónico?'},s)));
+   ok(s.cargo.went?.flow==='authenticate-user'&&ranked.length===1&&ranked[0].options.includes('choice:exit'),'from otp-send-failed: a reply in words is ranked with the options and asked again');
+}
+// The class: a REPLACE into another shared flow that ranks a reply against its default options initializes those defaults.
+{
+   const walk=(o,seen=[])=>{if(o&&typeof o==='object'){seen.push(o);Object.values(o).forEach(v=>walk(v,seen));}return seen;};
+   const byId=Object.fromEntries(system.map(f=>[f.id,f]));
+   const bare=system.flatMap(f=>walk(f.steps).filter(s=>s.type==='FLOW'&&s.callType==='replace'&&s.value!==f.id&&byId[s.value]&&byId[s.value].scope!=='isolated'&&s.initializeDefaults!==true)
+      .filter(s=>walk(byId[s.value].steps).some(d=>d.responseChoices&&byId[s.value].variables?.[d.responseChoices]?.value?.length)).filter(s=>s.toParent!==true).map(s=>`${f.id}.${s.id}`));
+   ok(!bare.length,`a REPLACE leaves reply options unset: ${bare}`);
+}
 console.log(`otp undeliverable: ${checks} checks passed`);

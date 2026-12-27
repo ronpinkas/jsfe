@@ -4465,7 +4465,8 @@
             "id": "line_cannot_text",
             "type": "FLOW",
             "value": "otp-text-undeliverable",
-            "callType": "replace"
+            "callType": "replace",
+            "initializeDefaults": true
           },
           "condition: cargo.otpSendFailure === 'sms'": {
             "id": "sms_retry",
