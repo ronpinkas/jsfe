@@ -3909,7 +3909,8 @@ function readResponseChoices(value: unknown): ReplyChoice[] {
     if (!key || keys.has(key)) throw new Error('Contextual response choices need unique nonempty keys');
     keys.add(key);
     if (choice?.parameters !== undefined && (!Array.isArray(choice.parameters) || !choice.parameters.length || choice.parameters.some((p: any) => !String(p?.name ?? '').trim() || !String(p?.description ?? '').trim()))) throw new Error(`Contextual response choice '${key}': parameters need a name and a description`);
-    return { key, label: String(choice?.label ?? '').trim() || key, ...(choice?.route === 'new_request' ? { route: 'new_request' as const } : {}), ...(choice?.after_answers === true ? { after_answers: true } : {}), ...(choice?.parameters ? { parameters: choice.parameters.map((p: any) => ({ name: String(p.name), type: String(p.type || 'string'), description: String(p.description) })) } : {}) };
+    if (choice?.parameters_of !== undefined && (typeof choice.parameters_of !== 'string' || !choice.parameters_of.trim() || choice.parameters !== undefined)) throw new Error(`Contextual response choice '${key}': parameters_of names one flow, without parameters`);
+    return { key, label: String(choice?.label ?? '').trim() || key, ...(choice?.route === 'new_request' ? { route: 'new_request' as const } : {}), ...(choice?.after_answers === true ? { after_answers: true } : {}), ...(choice?.parameters ? { parameters: choice.parameters.map((p: any) => ({ name: String(p.name), type: String(p.type || 'string'), description: String(p.description) })) } : {}), ...(choice?.parameters_of ? { parameters_of: String(choice.parameters_of) } : {}) };
   });
 }
 
@@ -3924,7 +3925,9 @@ function verbatimReplyField(parameters: (FlowParameterDefinition & { verbatim?: 
 async function extractReplyParameters(input: string, engine: Engine, question: string, parameters: FlowParameterDefinition[]): Promise<Record<string, any>> {
   // The reply is read with the question it answers and nothing earlier (owner 2026-11-18).
   const cleanInput = String(sanitizeInput(input));
-  const reply: FlowDefinition = { id: '__jsfe_reply__', name: 'CurrentQuestion', version: '1.0.0', description: 'The reply to the current question', steps: [], parameters: parameters.map(({ verbatim, ...parameter }: FlowParameterDefinition & { verbatim?: boolean }) => parameter) };
+  // A choice that starts a flow (parameters_of) passes that flow's own parameters: enum_from ones take this session's values now.
+  const reply: FlowDefinition = resolveEnumSources({ id: '__jsfe_reply__', name: 'CurrentQuestion', version: '1.0.0', description: 'The reply to the current question', steps: [], parameters: parameters.map(({ verbatim, ...parameter }: FlowParameterDefinition & { verbatim?: boolean }) => parameter) }, engine.cargo);
+  if (!hasStageParameters(reply.parameters)) return {};
   const stage2 = buildParameterStage(cleanInput, [{ role: 'assistant', content: question }], reply);
   const answer = parseStageReply(await fetchAiResponse(stage2.llm.system, stage2.llm.user, engine.aiCallback, engine.aiTimeOut, stageSchema('extract_parameters', stage2.llm.schema), stage2));
   const given = answer.parameters && typeof answer.parameters === 'object' ? answer.parameters as Record<string, any> : {};
@@ -5603,7 +5606,9 @@ async function handleSubFlowStep(currentFlowFrame: FlowFrame, engine: Engine): P
     // === PARAMETER HANDLING ===
     // Extract parameters from the step definition
     let flowParameters: Record<string, unknown> = {};
-    if (step.parameters && typeof step.parameters === 'object') {
+    // `parameters` is an object of named values, or one "{{variable}}" that holds such an object (a menu's pick passes the arguments read
+    // from the caller's words to whatever flow it starts).
+    if (step.parameters && (typeof step.parameters === 'object' || typeof step.parameters === 'string' && /^\{\{[^{}]+\}\}$/.test(step.parameters.trim()))) {
       logger.info(`Processing parameters for sub-flow ${subFlow.name}:`, step.parameters);
       
       // Interpolate parameters using current context
@@ -5612,7 +5617,8 @@ async function handleSubFlowStep(currentFlowFrame: FlowFrame, engine: Engine): P
         ...getEngineSessionVariables(engine, currentFlowFrame.contextStack)
       };
       
-      flowParameters = interpolateObject(step.parameters, combinedVariables, {}, engine) as Record<string, unknown>;
+      const passed = interpolateObject(step.parameters, combinedVariables, {}, engine);
+      flowParameters = passed && typeof passed === 'object' && !Array.isArray(passed) ? passed as Record<string, unknown> : {};
       logger.debug(`Interpolated flow parameters:`, flowParameters);
     }
 
@@ -7765,11 +7771,17 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
         // A declared choice is the whole answer, unless it declares arguments: they are extracted like a flow's, and the
         // pick stands when extraction finds none or fails (the flow asks for what is missing).
         let extractedArguments: Record<string, any> | null = null;
-        if (pickedChoice?.parameters?.length) {
+        // The choice's own arguments, or the parameters of the flow it starts (parameters_of).
+        const flowNamed = pickedChoice?.parameters_of;
+        const startedFlow = flowNamed ? engine.flowsMenu.find((f: FlowDefinition) => f.id === flowNamed || f.name === flowNamed) : undefined;
+        const wantedParameters = (startedFlow ? startedFlow.parameters : pickedChoice?.parameters) as FlowParameterDefinition[] | undefined;
+        if (flowNamed && !startedFlow) logger.warn(`Contextual DISPATCH in '${frame.flowName}': '${option}' names the unknown flow '${flowNamed}'; the pick stands without arguments`);
+        else { /* no flow named, or a known one */ }
+        if (wantedParameters?.length) {
           try {
-            extractedArguments = await extractReplyParameters(reply,engine,question,pickedChoice.parameters as FlowParameterDefinition[]);
+            extractedArguments = await extractReplyParameters(reply,engine,question,wantedParameters);
           } catch (error) {
-            logger.warn(`Contextual DISPATCH in '${frame.flowName}': extracting the arguments of '${pickedChoice.key}' failed (${(error as Error)?.message}); the pick stands`);
+            logger.warn(`Contextual DISPATCH in '${frame.flowName}': extracting the arguments of '${pickedChoice?.key}' failed (${(error as Error)?.message}); the pick stands`);
             extractedArguments = {};
           }
         } else {

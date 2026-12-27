@@ -244,7 +244,10 @@ export function validateFlowContracts(flows, tools=[], {externalFlows=[],require
          if(provides.facts.some(f=>!f.public)&&(!provides.gate?.flow||![].concat(provides.gate.verified||[]).filter(Boolean).length))fail(flow.id,'private provider needs an explicit gate and verification condition');
          for(const reference of [provides.gate?.flow,provides.source?.flow])if(reference&&!ids.has(reference))fail(flow.id,`unknown provider worker ${reference}`);
          // a FLOW to a name that does not exist is skipped silently at run time, so a menu choice's target is checked here
-         for(const choice of provides.menu?.choices || [])if(choice?.flow&&!ids.has(choice.flow))fail(flow.id,`unknown menu worker ${choice.flow}`);
+         for(const choice of provides.menu?.choices || []){
+            if(choice?.flow&&!ids.has(choice.flow))fail(flow.id,`unknown menu worker ${choice.flow}`);
+            if(choice?.read_arguments!==undefined&&(typeof choice.read_arguments!=='boolean'||!choice.flow))fail(flow.id,`menu choice ${choice.key}: read_arguments is true or false, on a choice with a flow`);
+         }
       }
       for (const action of contract.performs || flow.variables?.[contract.actions]?.value || []) {
          if(action.retry?.unknown&&!(action.effect==='send'&&action.retry.unknown==='explicit'))fail(flow.id,'unknown effects may be explicitly repeated only for declared send actions');

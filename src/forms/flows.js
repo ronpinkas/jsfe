@@ -634,7 +634,7 @@ const readProviderReply={
  parameters:[{name:'question',type:'string'},{name:'question_es',type:'string'},{name:'choices',type:'array'}],
  variables:vars({question:'',question_es:'',choices:[],asked:'',ranked:[],reply:null}),
  steps:[SET('provider_reply_asked','asked',"language === 'es' && question_es ? question_es : question"),
-  rankedChoices('provider_reply_ranked',`(choices || []).map(function(c){return {key:String(c.key),label:(${RANK_LABEL_JS})(c)};})`),
+  rankedChoices('provider_reply_ranked',`(choices || []).map(function(c){return Object.assign({key:String(c.key),label:(${RANK_LABEL_JS})(c)},c.parameters_of ? {parameters_of:c.parameters_of} : {});})`),
   {id:'provider_reply_dispatch',type:'DISPATCH',onResponse:'continue',responseContext:'Current question: {{asked}}',responseChoices:'ranked',responseVariable:'reply'},
   ...escapeRoutes('provider_reply_escape'),
   SIDE('provider_reply_take',"(cargo.providerReply=reply || {},true)")]
@@ -1246,12 +1246,12 @@ const providerMenu = {
    id: 'provider-menu', name: 'ProviderMenu', version: '1.2.0', scope: 'isolated',
    description: "Worker: after a provider answered, offer its menu (provides.menu: question(_voice)(_es) with {verb} / {name}; choices [{ key, phrases, flow, exact, set }]; done { phrases, say(_es) }). A fact or set named by its words is answered and the menu comes back (only when the phrase is the whole reply, unless menu.whole_phrases is false; a phrase inside a sentence goes to the reply ranker, whose no-pick is the host's); an action runs its flow (replace) after setting its `set` cargo fields; done says goodbye. Other phrases: DISPATCH. No phrases: asked once more, then 'anything else?'. Params: provides, retry.",
    parameters: [{ name: 'provides', type: 'object', description: 'The provider catalog' }, { name: 'retry', type: 'string', description: "'1' on the re-ask" }],
-   variables: vars({ retry: '', pm_q: '', pm_q_es: '', pm_choices: [], pm_key: '', pm_keys: [], pm_contained:false, pm_also: [], pm_close:false, pm_flow: '', pm_bye: '', pm_bye_es: '', pm_who: '', pm_sorry: '', pm_sorry_es: '' }),
+   variables: vars({ retry: '', pm_q: '', pm_q_es: '', pm_choices: [], pm_key: '', pm_keys: [], pm_contained:false, pm_also: [], pm_args: {}, pm_close:false, pm_flow: '', pm_bye: '', pm_bye_es: '', pm_who: '', pm_sorry: '', pm_sorry_es: '' }),
    steps: [
       SET('pm_name', 'pm_who', NAME_JS),
       SET('pm_question', 'pm_q', `(function () { ${RENDER_JS} var m = provides.menu; var t = cargo.voice && m.question_voice ? m.question_voice : m.question; return (retry === '1' ? sorryNotCaught('en', cargo) : '') + fill(t, {}, null, 'en', { name: pm_who, verb: cargo.verb || (cargo.voice ? 'say' : 'type') }); })()`),
       SET('pm_question_es', 'pm_q_es', `(function () { ${RENDER_JS} var m = provides.menu; var t = cargo.voice && (m.question_voice_es || m.question_voice) ? (m.question_voice_es || m.question_voice) : (m.question_es || m.question); return (retry === '1' ? sorryNotCaught('es', cargo) : '') + fill(t, {}, null, 'es', { name: pm_who, verb: cargo.verb_es || (cargo.voice ? 'diga' : 'escriba') }); })()`),
-      SET('pm_build', 'pm_choices', "provides.facts.concat(provides.sets || []).filter(function (f) { return Array.isArray(f.phrases ?? f.words) && (f.phrases ?? f.words).length; }).map(function (f) { return Object.assign({ key: 'fact:' + f.key, phrases: f.phrases ?? f.words }, f.description ? { label: f.description } : {}); }).concat((provides.menu.choices || []).map(function (c) { return Object.assign({ key: 'act:' + c.key, phrases: c.phrases ?? c.words, exact: c.exact === true }, c.label ? { label: c.label } : {}); })).concat(provides.menu.done ? [Object.assign({ key: 'done', phrases: provides.menu.done.phrases ?? provides.menu.done.words, exact: true }, provides.menu.done.label ? { label: provides.menu.done.label } : {})] : [])"),
+      SET('pm_build', 'pm_choices', "provides.facts.concat(provides.sets || []).filter(function (f) { return Array.isArray(f.phrases ?? f.words) && (f.phrases ?? f.words).length; }).map(function (f) { return Object.assign({ key: 'fact:' + f.key, phrases: f.phrases ?? f.words }, f.description ? { label: f.description } : {}); }).concat((provides.menu.choices || []).map(function (c) { return Object.assign({ key: 'act:' + c.key, phrases: c.phrases ?? c.words, exact: c.exact === true }, c.label ? { label: c.label } : {}, c.read_arguments === true ? { parameters_of: c.flow } : {}); })).concat(provides.menu.done ? [Object.assign({ key: 'done', phrases: provides.menu.done.phrases ?? provides.menu.done.words, exact: true }, provides.menu.done.label ? { label: provides.menu.done.label } : {})] : [])"),
       FLOW('pm_ask', 'ask-choice', 'call', { question: '{{pm_q}}', question_es: '{{pm_q_es}}', choices: '{{pm_choices}}', accept_other: true, digits: { min: 1, max: 1 }, exit_context: '{{provides.subject}}', exit_context_es: '{{provides.subject_es}}' }),
       // A declared terminal phrase (for example "no thanks") may also fit a shorter action
       // after courtesy stripping ("no"). Resolve only that overlap; fact ownership and the
@@ -1269,6 +1269,9 @@ const providerMenu = {
       WHEN('pm_rank', 'pm_contained', FLOW('pm_read_reply', 'read-provider-reply', 'call', { question: '{{pm_q}}', question_es: '{{pm_q_es}}', choices: '{{pm_choices}}' })),
       SET('pm_ranked_also', 'pm_also', "pm_contained ? ((cargo.providerReply || {}).also || []) : []"),
       SET('pm_ranked_key', 'pm_key', "pm_contained ? String((cargo.providerReply || {}).key || '') : pm_key"),
+      // read_arguments: what the reply says for the flow the pick starts ("pay the past due", "pay 100 on the loan"), marked as extracted from the
+      // caller's words, as intent detection's are (owner 2026-12-27; prod 12-26: 'Pagar lo vencido' at the account menu opened the payment without them).
+      SET('pm_ranked_args', 'pm_args', "(function (a) { return a ? Object.assign({}, a, { __extracted_arguments: Object.keys(a) }) : {}; })(pm_contained ? (cargo.providerReply || {}).arguments : null)"),
       SIDE('pm_ranked_clear', '(delete cargo.providerReply,true)'),
       // Every fact the reply asks for, in one answer.
       SET('pm_fact_keys', 'pm_keys', "pm_key.indexOf('fact:') === 0 ? [pm_key].concat(pm_also.filter(function (a) { return String(a).indexOf('fact:') === 0; })).reduce(function (keys, full) { var k = String(full).slice(5); var s = (provides.sets || []).filter(function (x) { return x.key === k; })[0]; (s ? s.facts : [k]).forEach(function (fact) { if (keys.indexOf(fact) < 0) keys.push(fact); }); return keys; }, []) : []"),
@@ -1280,7 +1283,7 @@ const providerMenu = {
       SET('pm_sorry_es_text', 'pm_sorry_es', "'Disculpe, no le entendí. ' + anythingElse('es', pm_who)"),
       { id: 'pm_route', type: 'CASE', branches: {
          'condition: pm_keys.length > 0': { ...FLOW('pm_answer', 'answer-facts', 'call', { provides: '{{provides}}', keys: '{{pm_keys}}' }), outcome: 'resolved', reason: 'fact_answered' },
-         'condition: pm_flow': FLOW('pm_act', '{{pm_flow}}', 'replace'),
+         'condition: pm_flow': FLOW('pm_act', '{{pm_flow}}', 'replace', '{{pm_args}}'),
          "condition: pm_key === 'done'": { id: 'pm_done', type: 'SAY', value: '{{pm_bye}}', value_es: '{{pm_bye_es}}', outcome: 'resolved' },
          "condition: /[a-záéíóúüñ]/i.test(String(cargo.choiceText || ''))": { id: 'pm_elsewhere', type: 'DISPATCH' },
          "condition: retry !== '1'": FLOW('pm_reask', 'provider-menu', 'replace', { provides: '{{provides}}', retry: '1' }),

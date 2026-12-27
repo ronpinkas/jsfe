@@ -60,6 +60,7 @@ await test('a form or performer catalog is validated like a provider catalog, me
  assert.throws(()=>check({facts:[{key:'balance',public:true}]}),/needs a source path or worker/);
  assert.throws(()=>check({facts:[{key:'balance',path:'balance'}]}),/explicit gate/);
  assert.throws(()=>check({...good,menu:{choices:[{key:'pay',phrases:['pay'],flow:'no-such-flow'}]}}),/unknown menu worker no-such-flow/);
+ for(const bad of [{flow:FLOWS[0].id,read_arguments:'yes'},{read_arguments:true}])assert.throws(()=>check({...good,menu:{choices:[{key:'pay',phrases:['pay'],...bad}]}}),/read_arguments is true or false, on a choice with a flow/);
 });
 await test('compound calculations share build-time serialization without changing runtime guards',async()=>{
  const value=compileExpression(function (value,offset){return {total:value+offset};},'cargo.values[0]','2');

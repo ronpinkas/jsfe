@@ -32,7 +32,8 @@ export const CONCERN_OPTION = 'concern' as const;
 // parameters: a pick of this choice also extracts these from the reply (intent stage 2), read as { key, arguments }.
 export interface ReplyChoiceParameter { name: string; type: string; description: string }
 // after_answers: in a rules question, this choice's rule follows the `answers` rule (a fact about what was shown wins over it).
-export interface ReplyChoice { key: string; label: string; route?: 'new_request'; parameters?: ReplyChoiceParameter[]; after_answers?: boolean }
+// parameters_of: a flow (id or name): a pick reads the reply for that flow's own parameters, as intent detection does when it starts it.
+export interface ReplyChoice { key: string; label: string; route?: 'new_request'; parameters?: ReplyChoiceParameter[]; parameters_of?: string; after_answers?: boolean }
 export const CHOICE_PREFIX = 'choice:';
 /** An open question's reply that clears no option is its answer (owner decision 2026-10-26). */
 export const REPLY_DEFAULT: ReplyOption = 'answers';

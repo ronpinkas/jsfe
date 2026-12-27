@@ -104,7 +104,7 @@ Each step has `type`, a stable `id`, and the applicable fields below. CASE/SWITC
 | `SET` | Evaluate `value`, assign to `variable`. `requireTrue:true` requires the result to be exactly true; expression failure must not be treated as success. |
 | `CASE` | Ordered `branches` keys `condition: expression`, with optional `default`; first matching condition wins. |
 | `SWITCH` | Evaluate `variable` once; select its value's branch, otherwise `default`. |
-| `FLOW` | `value` target ID/name, `callType`, optional `parameters`; see control semantics below. |
+| `FLOW` | `value` target ID/name, `callType`, optional `parameters` (an object of named values, or one `"{{variable}}"` holding such an object); see control semantics below. |
 | `CALL-TOOL` | Registered `tool`, `args`, result `variable`, and explicit `onFail`. |
 | `END` | End only this flow; resume its caller after the FLOW call. A root simply finishes. |
 | `RETURN` | End all stacks and return the evaluated `value` to the host. Empty string forwards this turn's original input to host AI/RAG. Queued SAY text is dropped unless `keepSay:true`. |

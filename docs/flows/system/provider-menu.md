@@ -29,7 +29,7 @@ flowchart TD
    b4[["call read-provider-reply"]]
    class b4 flowstep
    c3 -- "pm_contained" --> b4
-   n5["set pm_also, pm_key, assignment_side_effect, pm_keys, pm_close, pm_flow, …"]
+   n5["set pm_also, pm_key, pm_args, assignment_side_effect, pm_keys, pm_close, …"]
    b4 --> n5
    c3 -- "else" --> n5
    c6{"case"}
