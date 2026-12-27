@@ -3295,12 +3295,6 @@
             "variable": "noop",
             "value": "true"
           },
-          "condition: cargo.otpAltSent === true && pickWholeChoice(otp_words,[{key:'noPhone',phrases:otp_phrases.noPhone}]) === 'noPhone'": {
-            "id": "otp_no_phone_email_sent",
-            "type": "SAY",
-            "value": "{{otp_where}}",
-            "value_es": "{{otp_where_es}}"
-          },
           "condition: pickWholeChoice(otp_words,[{key:'noPhone',phrases:otp_phrases.noPhone}]) === 'noPhone'": {
             "id": "otp_no_phone",
             "type": "FLOW",
@@ -3483,12 +3477,6 @@
               "form": "{{cargo.authOptions.parent_form}}",
               "unreachable": true
             }
-          },
-          "condition: !no_code_given && otp_reply && otp_reply.key === 'no_phone' && cargo.otpAltSent === true": {
-            "id": "otp_ranked_no_phone_email_sent",
-            "type": "SAY",
-            "value": "{{otp_where}}",
-            "value_es": "{{otp_where_es}}"
           },
           "condition: !no_code_given && otp_reply && otp_reply.key === 'no_phone'": {
             "id": "otp_ranked_no_phone",

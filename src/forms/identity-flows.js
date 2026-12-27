@@ -444,8 +444,6 @@ const validateCode=worker('validate-otp-code','ValidateOtpCode','Validate a chal
       "condition: answer_key === 'code_notice'":effect('otp_tenant_notice_said','true'),
       'condition: normalized_otp_code.length > 0 && Number(cargo.otpFormatMisses || 0)<2':say('otp_bad_format',"I was expecting a 6-digit code. Let's try again.","Esperaba un código de 6 dígitos. Intentemos de nuevo."),
       'condition: normalized_otp_code.length > 0':effect('otp_format_cap_next','true'),
-      // the email already has a code (owner 2026-12-27): where both are, never an offer of that same email
-      "condition: cargo.otpAltSent === true && pickWholeChoice(otp_words,[{key:'noPhone',phrases:otp_phrases.noPhone}]) === 'noPhone'":say('otp_no_phone_email_sent','{{otp_where}}','{{otp_where_es}}'),
       "condition: pickWholeChoice(otp_words,[{key:'noPhone',phrases:otp_phrases.noPhone}]) === 'noPhone'":otpMenu('otp_no_phone',"No problem. Then the code can't reach you there. You can use the email on your account instead.",'No hay problema. Entonces el código no le puede llegar ahí. Puede usar el correo electrónico de su cuenta.',false),
       default:set('otp_words_missing','no_code_given','true')}),
    // An answer none of the above reads goes to the reply ranker (owner 2026-10-29: prod 10-28, 128 of 238 such replies were
@@ -480,7 +478,6 @@ const validateCode=worker('validate-otp-code','ValidateOtpCode','Validate a chal
       "condition: !no_code_given && otp_reply && otp_reply.key === 'resend'":call('otp_ranked_resend','resend-otp-code',{resend_reason:'requested'}),
       // no code can reach the caller (owner 2026-12-27; prod 12-26, three calls sent back to the same phone and email): the closing says so and offers a person
       "condition: !no_code_given && otp_reply && otp_reply.key === 'no_contact'":call('otp_ranked_no_contact','verification-failed',{form:'{{cargo.authOptions.parent_form}}',unreachable:true},'reboot'),
-      "condition: !no_code_given && otp_reply && otp_reply.key === 'no_phone' && cargo.otpAltSent === true":say('otp_ranked_no_phone_email_sent','{{otp_where}}','{{otp_where_es}}'),
       "condition: !no_code_given && otp_reply && otp_reply.key === 'no_phone'":otpMenu('otp_ranked_no_phone',"No problem. Then the code can't reach you there. You can use the email on your account instead.",'No hay problema. Entonces el código no le puede llegar ahí. Puede usar el correo electrónico de su cuenta.',false),
       "condition: !no_code_given && otp_reply && otp_reply.key === 'no_other_account'":say('otp_ranked_no_other_account','I understand. We still need to secure access to your account.','Entiendo. Aún necesitamos asegurar el acceso a su cuenta.'),
       "condition: !no_code_given && otp_reply && otp_reply.key === 'later'":say('otp_ranked_later',"No problem. Say TEXT and I'll continue with you by message so you can do this when you are free, or {{cargo.verb}} the code whenever you are ready.",'No hay problema. Diga TEXTO y sigo con usted por mensaje para que lo haga cuando esté libre, o {{cargo.verb_es}} el código cuando pueda.'),

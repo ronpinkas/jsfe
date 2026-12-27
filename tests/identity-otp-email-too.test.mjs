@@ -104,7 +104,7 @@ for(const [lang,said] of [['es','Y en el correo dice, 3 0'],['en','And in the em
    rankOption='answers';
 }
 // No code can reach the caller (owner 2026-12-27; prod 12-26, three calls sent back to the same phone and email): "neither" ends with the
-// closing, which offers a person; a lost phone once the email has its code hears where the codes are, never an offer of that same email.
+// closing, which offers a person.
 const NEITHER={en:'I have neither the phone nor the email',es:'No tengo mi correo ni mi número de teléfono.'},CLOSED={en:/I wasn't able to verify your account.*To reach a person, (say|type) AGENT\./,es:/No pude verificar su cuenta.*Para hablar con una persona, (diga|escriba) AGENTE\./};
 for(const lang of ['en','es'])for(const voice of [false,true])for(const sent of [false,true]){
    const tag=`${lang} ${voice?'call':'text'} ${sent?'after':'before'} the email code`;
@@ -114,9 +114,10 @@ for(const lang of ['en','es'])for(const voice of [false,true])for(const sent of 
    ok(emails.length===(sent?1:0),`${tag}: nothing more is sent`);
    ok(s.cargo.verificationUnreachable===true,`${tag}: the tenant's failed_flow can tell no contact works`);
 }
+// The phone said lost again once the email has its code opens the menu, where another email or phone may be given.
 for(const lang of ['en','es'])for(const said of [NO_PHONE[lang][0],{en:'I lost my phone',es:'perdí mi teléfono'}[lang]]){
    rankOption='choice:no_phone';await begin(lang,true);await say(said);
-   const r=await say(said);ok(W[lang].where.test(r)&&emails.length===1&&!/(email on your account instead|Puede usar el correo)/.test(r),`${lang}: "${said}" after the email code hears where the codes are [${r}]`);
+   const r=await say(said);ok(/(like to try again|gustaría intentar nuevamente)/.test(r)&&emails.length===1,`${lang}: "${said}" after the email code opens the contact menu [${r}]`);
 }
 // Losing the email means losing both only after the phone was said to be unavailable: an email code also follows a text that is only
 // late, or an email the caller asked for, and the text may still arrive (Codex review 2026-12-27).
