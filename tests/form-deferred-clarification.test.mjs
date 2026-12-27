@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import {WorkflowEngine} from '../dist/index.js';
 import {FLOWS,defineForm,linkFormSchemas} from '../dist/forms/index.js';
-import {STANDARD_FUNCTIONS,openFormInstance,deferFormClarification,takeFormClarification,formClarificationKept,acceptFormReadings} from '../dist/helpers/index.js';
+import {STANDARD_FUNCTIONS,openFormInstance,deferFormClarification,takeFormClarification,formClarificationKept,acceptFormReadings,exclusiveFormReadings} from '../dist/helpers/index.js';
 const quiet={info(){},debug(){},warn(){},error(){}};
 let checks=0;const test=async(name,fn)=>{await fn();checks++;console.log('PASS '+name);};
 const selection={name:'selection',exclusive:true,label:'payment',question:'An amount or an option?',question_es:'¿Un monto o una opción?',
@@ -104,5 +104,19 @@ await test('a value given at the question settles a kept conflict: never asked l
  deferFormClarification(cargo,readings);assert.equal(takeFormClarification(cargo,id,'selection').length,2,'its group takes it');
  assert.equal(takeFormClarification(cargo,id,'selection'),null,'taken once');
  assert.throws(()=>deferFormClarification(cargo,[readings[0]]));
+});
+await test('an amount equal to the money of the plan named with it is that plan: nothing is asked (prod 12-26, "los 10 dolores del monto vencido")',async()=>{
+ const at=async(args,money)=>{const t=fixture();await t.say('pay the 10 of the monthly',{...args,__extracted_arguments:Object.keys(args)});
+  if(money!==undefined)for(const s of pay(t).specs.flatMap(s=>s.any_of||[]))for(const c of s.profile.choices||[])if(c.key==='monthly')c.amount=money;   // the flow prices its plans once it knows them
+  const r=await t.say('51');return {r,paid:t.session.cargo.paid};};
+ for(const [amount,money] of [['10',10],['10.00',10],['10',10.47],['10.47',10.47]]){const x=await at({amount,option:'monthly'},money);assert.doesNotMatch(x.r,/Do you mean/,x.r);assert.deepEqual(x.paid,{account:'51',option:'monthly'},amount+' '+money);}
+ for(const [amount,money] of [['10',167.95],['10.40',10.47],['11',10.47],['10',undefined]]){const x=await at({amount,option:'monthly'},money);assert.match(x.r,/Do you mean your amount/,amount+' '+money+': different money, or not priced, is asked');assert.equal(x.paid,undefined);}
+});
+await test('one batch holding both, plans priced: the plan stays, the other readings with it; different money is still ambiguous',()=>{
+ const cargo={};const id=openFormInstance(cargo,'pay-unit',[{name:'account',profile:{kind:'text'}},structuredClone(selection)]);
+ const [amount,option]=cargo.forms[id].specs.find(s=>s.name==='selection').any_of;option.profile.choices[1].amount=50;
+ const hits=value=>[{form:id,name:'account',value:'51',profile:{kind:'text'}},{form:id,name:'amount',value,profile:amount.profile},{form:id,name:'option',value:'full',profile:option.profile}];
+ const one=exclusiveFormReadings(cargo,hits('50'));assert.deepEqual(one.ambiguous,[]);assert.deepEqual(one.hits.map(h=>h.name),['account','option']);
+ assert.equal(exclusiveFormReadings(cargo,hits('60')).ambiguous.length,2);
 });
 console.log(`form deferred clarification: ${checks} checks passed`);

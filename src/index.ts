@@ -5713,7 +5713,9 @@ async function handleSubFlowStep(currentFlowFrame: FlowFrame, engine: Engine): P
       currentFlowFrame.flowVersion = subFlow.version;
       currentFlowFrame.safetyRevision = subFlow.safetyRevision;
       currentFlowFrame.flowStepsStack = cloneFlowValue(subFlow.steps).reverse();
-      addToContextStack(currentFlowFrame.contextStack, 'user', input);
+      // The reply may already be consumed (input is null) by the flow that starts this one: it passes the caller's words as `userInput`,
+      // and the started flow reads them there as a flow intent detection starts does.
+      addToContextStack(currentFlowFrame.contextStack, 'user', typeof flowParameters.userInput === 'string' ? flowParameters.userInput : input);
       currentFlowFrame.inputStack.push(input);
 
       // Inject parameters into current variables — or, for an isolated flow, start this frame's own scope

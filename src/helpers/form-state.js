@@ -412,6 +412,19 @@ export function formInitialReadings(state, supplied = {},cargo={}) {
    return hits;
 }
 
+/**
+ * An amount and a named plan that are the same money are one answer, the plan's ("the $10 of the past due" when $10.00 is past due),
+ * never a question between them (owner 2026-12-27; prod 12-26 "Quiero pagar los 10 dolores del monto vencido"). The plan's money is its
+ * choice's `amount`, read from the form as it is now; whole dollars match its cents. Returns the plan's reading, else null.
+ */
+export function sameMoneyReading(cargo,readings=[]) {
+   const amount=readings.find(h=>h.profile?.kind==='amount'),plan=readings.find(h=>h.profile?.kind==='choice');
+   if(readings.length!==2||!amount||!plan||amount.form!==plan.form)return null;
+   const spec=(cargo.forms?.[plan.form]?.specs||[]).flatMap(s=>[s,...(s.any_of||[])]).find(s=>s.name===plan.name);
+   const money=(spec?.profile?.choices||[]).find(c=>String(c.key)===String(plan.value))?.amount,said=Number(String(amount.value??'').replace(/[$,\s]/g,''));
+   if(typeof money!=='number'||!(said>0))return null;
+   return Math.round(said*100)===Math.round(money*100)||Number.isInteger(said)&&said===Math.trunc(money)?plan:null;
+}
 /** One exclusive group is clarified at a time; independent readings continue through the same protocol. */
 export function exclusiveFormReadings(cargo,hits=[]) {
    for(const hit of hits){
@@ -420,6 +433,8 @@ export function exclusiveFormReadings(cargo,hits=[]) {
       const members=new Set(group.any_of.map(i=>i.name));
       const ambiguous=hits.filter(h=>h.form===hit.form&&members.has(h.name));
       if(new Set(ambiguous.map(h=>h.name)).size<2)continue;
+      const same=sameMoneyReading(cargo,ambiguous);
+      if(same)return exclusiveFormReadings(cargo,hits.filter(h=>!ambiguous.includes(h)||h===same));
       // The request carried an amount said with its money word and options it was only read as: the amount is the answer
       // (owner 2026-12-12). Two stated values, or a number said bare, are still asked.
       // An option counts as only read (inferred) when none of its own words are in what was said: "pay $50, full balance"

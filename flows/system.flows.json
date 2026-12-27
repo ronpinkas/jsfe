@@ -7754,10 +7754,31 @@
         "value": "takeFormClarification(cargo, rf_form, rf_next)"
       },
       {
+        "id": "rf_clarify_same",
+        "type": "CASE",
+        "branches": {
+          "condition: rf_clarify && rf_clarify.length === 1": {
+            "id": "rf_clarify_accept",
+            "type": "FLOW",
+            "value": "collect-input-accept",
+            "callType": "call",
+            "parameters": {
+              "hits": "{{rf_clarify}}"
+            }
+          },
+          "default": {
+            "id": "rf_clarify_same_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "rf_clarify_ask",
         "type": "CASE",
         "branches": {
-          "condition: rf_clarify": {
+          "condition: rf_clarify && rf_clarify.length > 1": {
             "id": "rf_clarify_flow",
             "type": "FLOW",
             "value": "disambiguate-input",
@@ -12742,7 +12763,7 @@
         "id": "pm_ranked_args",
         "type": "SET",
         "variable": "pm_args",
-        "value": "(function (a) { return a ? Object.assign({}, a, { __extracted_arguments: Object.keys(a) }) : {}; })(pm_contained ? (cargo.providerReply || {}).arguments : null)"
+        "value": "(function (a) { return a ? Object.assign({}, a, { __extracted_arguments: Object.keys(a), userInput: String(cargo.choiceText || '') }) : {}; })(pm_contained ? (cargo.providerReply || {}).arguments : null)"
       },
       {
         "id": "pm_ranked_clear",

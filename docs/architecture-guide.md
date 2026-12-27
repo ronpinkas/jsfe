@@ -378,7 +378,8 @@ it.
 run-form), like a validator's line. A form that stops or ends first never asks it; a value accepted for that input or its group
 settles it. A flow that fills inputs on its own treats `formClarificationKept(cargo, form, name)` like a pending value. A
 conflict in a reply is the caller answering now and is still asked at once. Prod 2026-11-16: a payment with nothing due said so
-and, in the same reply, asked "Is 1500 your amount or your payment option?".
+and, in the same reply, asked "Is 1500 your amount or your payment option?". A plan's choice may declare its money (`amount: 10`):
+an amount equal to it, or its whole dollars, is that plan, and nothing is asked ("pay the 10 of the past due", owner 2026-12-27).
 
 **An amount-shaped number is no ZIP.** `profile.refuse_amount_shape: true` (digits profile, default off): "119 19" (three digits then two) is not the field's digits out of order; at its own question it reads. Declared by the `zip` and `card_zip` presets; `card_zip` also takes a bare number out of order only beside ZIP / CÓDIGO POSTAL (`confirm_out_of_order`).
 

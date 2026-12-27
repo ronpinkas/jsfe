@@ -395,7 +395,8 @@ const runForm = {
       WHEN('rf_complete', "rf_status === 'complete' || rf_status === 'stopped'", END('rf_complete_end')),
       // A conflict kept from the request is asked now, in place of the question of its input (deferFormClarification).
       SET('rf_clarify_take','rf_clarify','takeFormClarification(cargo, rf_form, rf_next)'),
-      WHEN('rf_clarify_ask','rf_clarify',FLOW('rf_clarify_flow','disambiguate-input','call',{readings:'{{rf_clarify}}',hits:[],remaining:[]})),
+      WHEN('rf_clarify_same','rf_clarify && rf_clarify.length === 1',FLOW('rf_clarify_accept','collect-input-accept','call',{hits:'{{rf_clarify}}'})),
+      WHEN('rf_clarify_ask','rf_clarify && rf_clarify.length > 1',FLOW('rf_clarify_flow','disambiguate-input','call',{readings:'{{rf_clarify}}',hits:[],remaining:[]})),
       WHEN('rf_clarify_repeat','rf_clarify',FLOW('rf_clarify_again','run-form','replace',{ rf_form: '{{rf_form}}', rf_resume: 'true', rf_stop: '{{rf_stop}}',rf_resume_parent:'{{rf_resume_parent}}' })),
       SET('rf_questions', 'rf_questions', 'cargo.forms[rf_form].questions'),
       SET('rf_provides', 'rf_provides', 'cargo.forms[rf_form].providers'),
@@ -1270,8 +1271,8 @@ const providerMenu = {
       SET('pm_ranked_also', 'pm_also', "pm_contained ? ((cargo.providerReply || {}).also || []) : []"),
       SET('pm_ranked_key', 'pm_key', "pm_contained ? String((cargo.providerReply || {}).key || '') : pm_key"),
       // read_arguments: what the reply says for the flow the pick starts ("pay the past due", "pay 100 on the loan"), marked as extracted from the
-      // caller's words, as intent detection's are (owner 2026-12-27; prod 12-26: 'Pagar lo vencido' at the account menu opened the payment without them).
-      SET('pm_ranked_args', 'pm_args', "(function (a) { return a ? Object.assign({}, a, { __extracted_arguments: Object.keys(a) }) : {}; })(pm_contained ? (cargo.providerReply || {}).arguments : null)"),
+      // caller's words and passed with them, as intent detection's are (owner 2026-12-27; prod 12-26: 'Pagar lo vencido' at the account menu opened the payment without them).
+      SET('pm_ranked_args', 'pm_args', "(function (a) { return a ? Object.assign({}, a, { __extracted_arguments: Object.keys(a), userInput: String(cargo.choiceText || '') }) : {}; })(pm_contained ? (cargo.providerReply || {}).arguments : null)"),
       SIDE('pm_ranked_clear', '(delete cargo.providerReply,true)'),
       // Every fact the reply asks for, in one answer.
       SET('pm_fact_keys', 'pm_keys', "pm_key.indexOf('fact:') === 0 ? [pm_key].concat(pm_also.filter(function (a) { return String(a).indexOf('fact:') === 0; })).reduce(function (keys, full) { var k = String(full).slice(5); var s = (provides.sets || []).filter(function (x) { return x.key === k; })[0]; (s ? s.facts : [k]).forEach(function (fact) { if (keys.indexOf(fact) < 0) keys.push(fact); }); return keys; }, []) : []"),

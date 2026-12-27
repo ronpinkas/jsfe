@@ -113,7 +113,7 @@ await test('no phrase, read by the ranker as a new request: a catch-all from int
 await test('the mark lasts one question: answered, it is gone',async()=>{const t=await back('why did my balance go up',{new_request:.9},'balance','no');assert.equal(t.session.cargo.providerAsked,undefined);});
 // Owner 2026-12-27 (prod 12-26: "Pagar lo vencido" and "pagar 116 dólares" at the account menu opened the payment without them): an
 // action with read_arguments passes its flow what the reply says, read for that flow's own parameters.
-const amounts=W('amount-flow',[S('kept','(cargo.got={amount:amount,plan:plan,extracted:typeof __extracted_arguments!=="undefined"?__extracted_arguments:null},true)'),{id:'amount_said',type:'SAY',value:'PAYING',value_es:'PAGANDO'}]);
+const amounts=W('amount-flow',[S('kept','(cargo.got={amount:amount,plan:plan,extracted:typeof __extracted_arguments!=="undefined"?__extracted_arguments:null,said:userInput},true)'),{id:'amount_said',type:'SAY',value:'PAYING',value_es:'PAGANDO'}]);
 amounts.parameters=[{name:'amount',type:'string',description:'the amount to pay'},{name:'plan',type:'string',enum:['due','past_due'],description:'the plan named'},{name:'resume',type:'boolean',internal:true,description:'internal'}];
 amounts.variables={amount:{type:'string',value:''},plan:{type:'string',value:''}};
 async function act(reply,{given={},read=true,rank={'choice:act:pay':0.95,'choice:fact:balance':0.9},fail=false}={}){
@@ -130,11 +130,11 @@ async function act(reply,{given={},read=true,rank={'choice:act:pay':0.95,'choice
 await test('read_arguments: the flow the pick starts gets what the reply says, for its own parameters, marked as extracted',async()=>{
  const t=await act('pay 100 of the past due balance',{given:{amount:'100',plan:'past_due'}});
  assert.deepEqual(t.calls,['rank_reply','extract']);assert.match(t.asked,/amount/);assert.match(t.asked,/past_due/);assert.doesNotMatch(t.asked,/resume/,'an internal parameter is never asked');
- assert.deepEqual(t.got,{amount:'100',plan:'past_due',extracted:['amount','plan']});assert.match(t.response,/PAYING/);
+ assert.deepEqual(t.got,{amount:'100',plan:'past_due',extracted:['amount','plan'],said:'pay 100 of the past due balance'});assert.match(t.response,/PAYING/);
 });
-await test('read_arguments: nulls and a value outside the enum are left out',async()=>{const t=await act('pay some of my balance',{given:{amount:null,plan:'weekly'}});assert.deepEqual(t.got,{amount:'',plan:'',extracted:[]});});
-await test('read_arguments: extraction fails, the flow starts without arguments',async()=>{const t=await act('pay 100 of my balance',{fail:true});assert.deepEqual(t.got,{amount:'',plan:'',extracted:[]});assert.match(t.response,/PAYING/);});
-await test('read_arguments: the exact phrase or key starts the flow with no model asked',async()=>{for(const said of ['pay','1']){const t=await act(said);assert.deepEqual(t.calls,[],said);assert.deepEqual(t.got,{amount:'',plan:'',extracted:null},said);}});
-await test('without read_arguments (or false) an action runs as before: nothing is extracted',async()=>{for(const read of [null,false]){const t=await act('pay 100 of the past due balance',{given:{amount:'100'},read});assert.deepEqual(t.calls,['rank_reply']);assert.deepEqual(t.got,{amount:'',plan:'',extracted:null});}});
+await test('read_arguments: nulls and a value outside the enum are left out',async()=>{const t=await act('pay some of my balance',{given:{amount:null,plan:'weekly'}});assert.deepEqual(t.got,{amount:'',plan:'',extracted:[],said:'pay some of my balance'});});
+await test('read_arguments: extraction fails, the flow starts without arguments',async()=>{const t=await act('pay 100 of my balance',{fail:true});assert.deepEqual(t.got,{amount:'',plan:'',extracted:[],said:'pay 100 of my balance'});assert.match(t.response,/PAYING/);});
+await test('read_arguments: the exact phrase or key starts the flow with no model asked',async()=>{for(const said of ['pay','1']){const t=await act(said);assert.deepEqual(t.calls,[],said);assert.equal(t.got.extracted,null,said);assert.equal(t.got.amount,'',said);}});
+await test('without read_arguments (or false) an action runs as before: nothing is extracted',async()=>{for(const read of [null,false]){const t=await act('pay 100 of the past due balance',{given:{amount:'100'},read});assert.deepEqual(t.calls,['rank_reply']);assert.equal(t.got.extracted,null);assert.equal(t.got.amount,'');}});
 await test('read_arguments: a fact picked instead extracts nothing',async()=>{const t=await act('what is my balance now',{rank:{'choice:fact:balance':0.9}});assert.deepEqual(t.calls,['rank_reply']);assert.match(t.response,/BALANCE/);});
 console.log(`provider-menu-ranked: ${checks} tests`);

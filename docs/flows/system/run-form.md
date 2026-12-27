@@ -120,29 +120,35 @@ flowchart TD
    c37 -- "else" --> n39
    c40{"case"}
    n39 --> c40
-   b41[["call disambiguate-input"]]
+   b41[["call collect-input-accept"]]
    class b41 flowstep
-   c40 -- "rf_clarify" --> b41
+   c40 -- "rf_clarify && rf_clarify.length === 1" --> b41
    c42{"case"}
    b41 --> c42
    c40 -- "else" --> c42
-   b43(["replace → run-form"])
-   class b43 endstep
-   c42 -- "rf_clarify" --> b43
-   n44["set rf_questions, rf_provides"]
-   c42 -- "else" --> n44
-   c45{"case"}
-   n44 --> c45
-   b46[["call #123;#123;rf_next_form#125;#125;"]]
-   class b46 flowstep
-   c45 -- "rf_next_form" --> b46
-   b47[["call collect-input"]]
-   class b47 flowstep
-   c45 -- "else" --> b47
-   n48(["replace → run-form"])
-   class n48 endstep
-   b46 --> n48
-   b47 --> n48
+   b43[["call disambiguate-input"]]
+   class b43 flowstep
+   c42 -- "rf_clarify && rf_clarify.length #gt; 1" --> b43
+   c44{"case"}
+   b43 --> c44
+   c42 -- "else" --> c44
+   b45(["replace → run-form"])
+   class b45 endstep
+   c44 -- "rf_clarify" --> b45
+   n46["set rf_questions, rf_provides"]
+   c44 -- "else" --> n46
+   c47{"case"}
+   n46 --> c47
+   b48[["call #123;#123;rf_next_form#125;#125;"]]
+   class b48 flowstep
+   c47 -- "rf_next_form" --> b48
+   b49[["call collect-input"]]
+   class b49 flowstep
+   c47 -- "else" --> b49
+   n50(["replace → run-form"])
+   class n50 endstep
+   b48 --> n50
+   b49 --> n50
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80
