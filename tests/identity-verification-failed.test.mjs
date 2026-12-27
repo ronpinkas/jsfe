@@ -38,6 +38,7 @@ for(const lang of ['en','es'])for(const voice of [false,true]){
    ok(!/try again to get access|intentar nuevamente obtener acceso|press 1|presione 1/i.test(r),`${tag}: no retry question is left open`);
    ok(!open(),`${tag}: no flow is left on the stack`);
    ok(s.cargo.otpHash===null&&s.cargo.otpVerified!==true,`${tag}: the code is cleared`);
+   ok(s.cargo.verificationUnreachable===false,`${tag}: codes that do not match say nothing about the contacts`);
    ok(s.cargo.verificationFailed===true,`${tag}: the failure is reported in cargo.verificationFailed`);
    r=await say('111111');
    ok(s.cargo.otpVerified!==true&&!/TEST verified|TEST verificado/.test(r),`${tag}: a late code after the end verifies nothing [${r}]`);

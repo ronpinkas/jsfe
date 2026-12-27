@@ -83,141 +83,150 @@ flowchart TD
    c10 -- "pickWholeChoice(otp_words,[#123;key:'later',phrases:otp_phrases.later#125;]) …" --> b22
    b23["say: I was expecting a 6-digit code. Let's try again."]
    c10 -- "normalized_otp_code.length #gt; 0 && Number(cargo.otpFormatMisses #124;#124; 0)#lt;2" --> b23
-   b24(["replace → generic-retry-with-options"])
-   class b24 endstep
-   c10 -- "pickWholeChoice(otp_words,[#123;key:'noPhone',phrases:otp_phrases.noPhone…" --> b24
-   b25["set no_code_given"]
-   c10 -- "else" --> b25
-   n26["set otp_reply, otp_offers"]
-   c10 -- "otp_last_six_ok === true" --> n26
-   b11 --> n26
-   b13 --> n26
-   b14 --> n26
-   b19 --> n26
-   b20 --> n26
-   b21 --> n26
-   b22 --> n26
-   c10 -- "answer_key === 'code_notice'" --> n26
-   b23 --> n26
-   c10 -- "normalized_otp_code.length #gt; 0" --> n26
-   b25 --> n26
-   c27{"case"}
-   n26 --> c27
-   b28(["dispatch: intent detection"])
-   class b28 endstep
-   c27 -- "no_code_given" --> b28
-   n29["set otp_where, otp_where_es, no_code_given"]
-   c27 -- "else" --> n29
-   c30{"case"}
-   n29 --> c30
-   b31[["call send-otp-email-too"]]
-   class b31 flowstep
-   c30 -- "!no_code_given && email_too && otp_reply && ['email','resend','cannot…" --> b31
-   b32["say: #123;#123;otp_where#125;#125;"]
-   c30 -- "!no_code_given && otp_reply && otp_reply.key === 'email' && cargo.otp…" --> b32
-   b33(["replace → authenticate-user"])
-   class b33 endstep
-   c30 -- "!no_code_given && otp_reply && otp_reply.key === 'email'" --> b33
+   b24["say: #123;#123;otp_where#125;#125;"]
+   c10 -- "cargo.otpAltSent === true && pickWholeChoice(otp_words,[#123;key:'noPhone…" --> b24
+   b25(["replace → generic-retry-with-options"])
+   class b25 endstep
+   c10 -- "pickWholeChoice(otp_words,[#123;key:'noPhone',phrases:otp_phrases.noPhone…" --> b25
+   b26["set no_code_given"]
+   c10 -- "else" --> b26
+   n27["set otp_reply, otp_offers"]
+   c10 -- "otp_last_six_ok === true" --> n27
+   b11 --> n27
+   b13 --> n27
+   b14 --> n27
+   b19 --> n27
+   b20 --> n27
+   b21 --> n27
+   b22 --> n27
+   c10 -- "answer_key === 'code_notice'" --> n27
+   b23 --> n27
+   c10 -- "normalized_otp_code.length #gt; 0" --> n27
+   b24 --> n27
+   b26 --> n27
+   c28{"case"}
+   n27 --> c28
+   b29(["dispatch: intent detection"])
+   class b29 endstep
+   c28 -- "no_code_given" --> b29
+   n30["set otp_where, otp_where_es, no_code_given"]
+   c28 -- "else" --> n30
+   c31{"case"}
+   n30 --> c31
+   b32[["call send-otp-email-too"]]
+   class b32 flowstep
+   c31 -- "!no_code_given && email_too && otp_reply && ['email','resend','cannot…" --> b32
+   b33["say: #123;#123;otp_where#125;#125;"]
+   c31 -- "!no_code_given && otp_reply && otp_reply.key === 'email' && cargo.otp…" --> b33
    b34(["replace → authenticate-user"])
    class b34 endstep
-   c30 -- "!no_code_given && otp_reply && otp_reply.key === 'another_account'" --> b34
-   b35["say: #123;#123;otp_where#125;#125;"]
-   c30 -- "!no_code_given && otp_reply && (otp_reply.key === 'where' #124;#124; otp_repl…" --> b35
+   c31 -- "!no_code_given && otp_reply && otp_reply.key === 'email'" --> b34
+   b35(["replace → authenticate-user"])
+   class b35 endstep
+   c31 -- "!no_code_given && otp_reply && otp_reply.key === 'another_account'" --> b35
    b36["say: #123;#123;otp_where#125;#125;"]
-   c30 -- "!no_code_given && otp_reply && otp_reply.key === 'another_way'" --> b36
-   b37["say: Go ahead. Read me the six digits when you have them."]
-   c30 -- "!no_code_given && otp_reply && otp_reply.key === 'has_code'" --> b37
-   b38[["call resend-otp-code"]]
-   class b38 flowstep
-   c30 -- "!no_code_given && otp_reply && otp_reply.key === 'resend'" --> b38
-   b39(["replace → generic-retry-with-options"])
-   class b39 endstep
-   c30 -- "!no_code_given && otp_reply && otp_reply.key === 'no_phone'" --> b39
-   b40["say: I understand. We still need to secure access to your accoun…"]
-   c30 -- "!no_code_given && otp_reply && otp_reply.key === 'no_other_account'" --> b40
-   b41["say: No problem. Say TEXT and I'll continue with you by message …"]
-   c30 -- "!no_code_given && otp_reply && otp_reply.key === 'later'" --> b41
-   b42(["reboot → live-agent-requested"])
+   c31 -- "!no_code_given && otp_reply && (otp_reply.key === 'where' #124;#124; otp_repl…" --> b36
+   b37["say: #123;#123;otp_where#125;#125;"]
+   c31 -- "!no_code_given && otp_reply && otp_reply.key === 'another_way'" --> b37
+   b38["say: Go ahead. Read me the six digits when you have them."]
+   c31 -- "!no_code_given && otp_reply && otp_reply.key === 'has_code'" --> b38
+   b39[["call resend-otp-code"]]
+   class b39 flowstep
+   c31 -- "!no_code_given && otp_reply && otp_reply.key === 'resend'" --> b39
+   b40(["reboot → verification-failed"])
+   class b40 endstep
+   c31 -- "!no_code_given && otp_reply && otp_reply.key === 'no_contact'" --> b40
+   b41["say: #123;#123;otp_where#125;#125;"]
+   c31 -- "!no_code_given && otp_reply && otp_reply.key === 'no_phone' && cargo.…" --> b41
+   b42(["replace → generic-retry-with-options"])
    class b42 endstep
-   c30 -- "!no_code_given && otp_reply && otp_reply.key === '__agent'" --> b42
-   n43["set noop"]
-   b31 --> n43
-   b32 --> n43
-   b35 --> n43
-   b36 --> n43
-   b37 --> n43
-   b38 --> n43
-   b40 --> n43
-   b41 --> n43
-   c30 -- "else" --> n43
-   c44{"case"}
-   n43 --> c44
-   b45(["reboot → verification-failed"])
+   c31 -- "!no_code_given && otp_reply && otp_reply.key === 'no_phone'" --> b42
+   b43["say: I understand. We still need to secure access to your accoun…"]
+   c31 -- "!no_code_given && otp_reply && otp_reply.key === 'no_other_account'" --> b43
+   b44["say: No problem. Say TEXT and I'll continue with you by message …"]
+   c31 -- "!no_code_given && otp_reply && otp_reply.key === 'later'" --> b44
+   b45(["reboot → live-agent-requested"])
    class b45 endstep
-   c44 -- "no_code_given && cargo.otpWordMisses #gt;= 6" --> b45
-   c46{"case"}
-   c44 -- "else" --> c46
-   b47["say: Understood. First we need to finish verifying your identity…"]
-   c46 -- "no_code_given && otp_reply && String(otp_reply.key #124;#124; '').indexOf('us…" --> b47
-   c48{"case"}
-   b47 --> c48
-   c46 -- "else" --> c48
-   b49["say: Let me explain. I sent you a message with a six-digit code …"]
-   c48 -- "no_code_given && !(no_code_given && otp_reply && String(otp_reply.key…" --> b49
-   n50["set noop"]
-   b49 --> n50
-   c48 -- "else" --> n50
+   c31 -- "!no_code_given && otp_reply && otp_reply.key === '__agent'" --> b45
+   n46["set noop"]
+   b32 --> n46
+   b33 --> n46
+   b36 --> n46
+   b37 --> n46
+   b38 --> n46
+   b39 --> n46
+   b41 --> n46
+   b43 --> n46
+   b44 --> n46
+   c31 -- "else" --> n46
+   c47{"case"}
+   n46 --> c47
+   b48(["reboot → verification-failed"])
+   class b48 endstep
+   c47 -- "no_code_given && cargo.otpWordMisses #gt;= 6" --> b48
+   c49{"case"}
+   c47 -- "else" --> c49
+   b50["say: Understood. First we need to finish verifying your identity…"]
+   c49 -- "no_code_given && otp_reply && String(otp_reply.key #124;#124; '').indexOf('us…" --> b50
    c51{"case"}
-   n50 --> c51
-   b52(["reboot → verification-failed"])
-   class b52 endstep
-   c51 -- "normalized_otp_code.length !== 6 && cargo.otpFormatMisses #gt;= 3" --> b52
-   c53{"case"}
-   c51 -- "else" --> c53
-   b54(["replace → get-and-validate-otp-code"])
-   class b54 endstep
-   c53 -- "normalized_otp_code.length !== 6" --> b54
-   n55["set noop"]
-   c53 -- "else" --> n55
+   b50 --> c51
+   c49 -- "else" --> c51
+   b52["say: Let me explain. I sent you a message with a six-digit code …"]
+   c51 -- "no_code_given && !(no_code_given && otp_reply && String(otp_reply.key…" --> b52
+   n53["set noop"]
+   b52 --> n53
+   c51 -- "else" --> n53
+   c54{"case"}
+   n53 --> c54
+   b55(["reboot → verification-failed"])
+   class b55 endstep
+   c54 -- "normalized_otp_code.length !== 6 && cargo.otpFormatMisses #gt;= 3" --> b55
    c56{"case"}
-   n55 --> c56
-   c57{"case"}
-   c56 -- "!cargo.otpVerified && cargo.otpFailure === 'mismatch' && cargo.otpMis…" --> c57
-   c56 -- "else" --> c57
-   b58[["call resend-otp-code"]]
-   class b58 flowstep
-   c57 -- "cargo.otpFailure === 'expired' #124;#124; cargo.otpFailure === 'missing'" --> b58
-   b59(["reboot → verification-failed"])
-   class b59 endstep
-   c57 -- "cargo.otpFailure === 'mismatch' && cargo.otpMismatches #gt;= 3" --> b59
-   b60["say: That code didn't match. Let's try again."]
-   c57 -- "else" --> b60
-   n61["set invite_text"]
-   c57 -- "cargo.otpVerified === true" --> n61
-   b58 --> n61
-   b60 --> n61
-   c62{"case"}
-   n61 --> c62
-   b63[/"tool: send-whatsapp-invite"/]
-   class b63 toolstep
-   c62 -- "!cargo.otpVerified && cargo.otpFailure === 'mismatch'" --> b63
-   b63f["set whatsapp_invite_sent"]
-   b63 -- "fails" --> b63f
-   c64{"case"}
-   b63 --> c64
-   b63f --> c64
-   c62 -- "else" --> c64
-   b65["say: I texted you a WhatsApp link so you can try again on WhatsA…"]
-   c64 -- "whatsapp_invite_sent === true" --> b65
-   c66{"case"}
-   b65 --> c66
-   c64 -- "else" --> c66
-   b67(["replace → get-and-validate-otp-code"])
-   class b67 endstep
-   c66 -- "cargo.otpVerified !== true" --> b67
+   c54 -- "else" --> c56
+   b57(["replace → get-and-validate-otp-code"])
+   class b57 endstep
+   c56 -- "normalized_otp_code.length !== 6" --> b57
+   n58["set noop"]
+   c56 -- "else" --> n58
+   c59{"case"}
+   n58 --> c59
+   c60{"case"}
+   c59 -- "!cargo.otpVerified && cargo.otpFailure === 'mismatch' && cargo.otpMis…" --> c60
+   c59 -- "else" --> c60
+   b61[["call resend-otp-code"]]
+   class b61 flowstep
+   c60 -- "cargo.otpFailure === 'expired' #124;#124; cargo.otpFailure === 'missing'" --> b61
+   b62(["reboot → verification-failed"])
+   class b62 endstep
+   c60 -- "cargo.otpFailure === 'mismatch' && cargo.otpMismatches #gt;= 3" --> b62
+   b63["say: That code didn't match. Let's try again."]
+   c60 -- "else" --> b63
+   n64["set invite_text"]
+   c60 -- "cargo.otpVerified === true" --> n64
+   b61 --> n64
+   b63 --> n64
+   c65{"case"}
+   n64 --> c65
+   b66[/"tool: send-whatsapp-invite"/]
+   class b66 toolstep
+   c65 -- "!cargo.otpVerified && cargo.otpFailure === 'mismatch'" --> b66
+   b66f["set whatsapp_invite_sent"]
+   b66 -- "fails" --> b66f
+   c67{"case"}
+   b66 --> c67
+   b66f --> c67
+   c65 -- "else" --> c67
+   b68["say: I texted you a WhatsApp link so you can try again on WhatsA…"]
+   c67 -- "whatsapp_invite_sent === true" --> b68
+   c69{"case"}
+   b68 --> c69
+   c67 -- "else" --> c69
+   b70(["replace → get-and-validate-otp-code"])
+   class b70 endstep
+   c69 -- "cargo.otpVerified !== true" --> b70
    DONE(["end (back to caller)"])
    class DONE endstep
-   c66 -- "else" --> DONE
+   c69 -- "else" --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

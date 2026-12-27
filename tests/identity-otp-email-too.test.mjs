@@ -102,4 +102,20 @@ for(const [lang,said] of [['es','Y en el correo dice, 3 0'],['en','And in the em
    ok(/(phone or email|teléfono o correo)/.test(r),`${lang}: before any email code, EMAIL asks for the email [${r}]`);
    rankOption='answers';
 }
+// No code can reach the caller (owner 2026-12-27; prod 12-26, three calls sent back to the same phone and email): "neither" ends with the
+// closing, which offers a person; a lost phone once the email has its code hears where the codes are, never an offer of that same email.
+const NEITHER={en:'I have neither the phone nor the email',es:'No tengo mi correo ni mi número de teléfono.'},CLOSED={en:/I wasn't able to verify your account.*To reach a person, (say|type) AGENT\./,es:/No pude verificar su cuenta.*Para hablar con una persona, (diga|escriba) AGENTE\./};
+for(const lang of ['en','es'])for(const voice of [false,true])for(const sent of [false,true]){
+   const tag=`${lang} ${voice?'call':'text'} ${sent?'after':'before'} the email code`;
+   await begin(lang,voice);if(sent){rankOption='choice:cannot_find';await say(SAID[lang][0]);}
+   rankOption='choice:no_contact';let r=await say(NEITHER[lang]);
+   ok(CLOSED[lang].test(r)&&!s.cargo.otpHash&&!s.cargo.otpAltHash&&!(s.flowStacks||[]).some(x=>x.length),`${tag}: neither one ends verification and offers a person [${r}]`);
+   ok(emails.length===(sent?1:0),`${tag}: nothing more is sent`);
+   ok(s.cargo.verificationUnreachable===true,`${tag}: the tenant's failed_flow can tell no contact works`);
+}
+for(const lang of ['en','es'])for(const said of [NO_PHONE[lang][0],{en:'I lost my phone',es:'perdí mi teléfono'}[lang]]){
+   rankOption='choice:no_phone';await begin(lang,true);await say(said);
+   const r=await say(said);ok(W[lang].where.test(r)&&emails.length===1&&!/(email on your account instead|Puede usar el correo)/.test(r),`${lang}: "${said}" after the email code hears where the codes are [${r}]`);
+}
+rankOption='answers';
 console.log(`OTP email too: ${checks} checks passed`);

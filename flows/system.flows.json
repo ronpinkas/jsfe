@@ -907,7 +907,7 @@
         "id": "auth_challenge_init",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.otpLateCode='',cargo.otpResends=0,cargo.otpMismatches=0,cargo.otpFormatMisses=0,cargo.otpWordMisses=0,cargo.otpCodeHolds=0,cargo.otp_cell_number=cell_number || '',cargo.otp_email=email || '',cargo.otpAltSent=false,cargo.otpAltHash=null,cargo.otpAltTimestamp=null,true)"
+        "value": "(cargo.verificationUnreachable=false,cargo.otpLateCode='',cargo.otpResends=0,cargo.otpMismatches=0,cargo.otpFormatMisses=0,cargo.otpWordMisses=0,cargo.otpCodeHolds=0,cargo.otp_cell_number=cell_number || '',cargo.otp_email=email || '',cargo.otpAltSent=false,cargo.otpAltHash=null,cargo.otpAltTimestamp=null,true)"
       },
       {
         "id": "auth_send_limit",
@@ -2855,6 +2855,16 @@
             "label": "does not have that phone or cannot use it now (no longer has it, lost it, it is off or out of battery)"
           },
           {
+            "key": "no_contact",
+            "email_sent": false,
+            "label": "has neither the phone nor the email the codes go to, or cannot get into either one"
+          },
+          {
+            "key": "no_contact",
+            "email_sent": true,
+            "label": "no longer has the email the code went to, or has neither the phone nor the email (cannot receive the code anywhere)"
+          },
+          {
             "key": "later",
             "label": "is busy right now (driving, at work) and will look for the code later"
           },
@@ -3267,6 +3277,12 @@
             "variable": "noop",
             "value": "true"
           },
+          "condition: cargo.otpAltSent === true && pickWholeChoice(otp_words,[{key:'noPhone',phrases:otp_phrases.noPhone}]) === 'noPhone'": {
+            "id": "otp_no_phone_email_sent",
+            "type": "SAY",
+            "value": "{{otp_where}}",
+            "value_es": "{{otp_where_es}}"
+          },
           "condition: pickWholeChoice(otp_words,[{key:'noPhone',phrases:otp_phrases.noPhone}]) === 'noPhone'": {
             "id": "otp_no_phone",
             "type": "FLOW",
@@ -3304,7 +3320,7 @@
         "id": "otp_offers",
         "type": "SET",
         "variable": "otp_offers",
-        "value": "otp_reply_choices.filter(function(c){return (c.key !== 'email' || !!cargo.otp_cell_number) && (c.key !== 'another_account' || !!cargo.callerPreselected || !!(cargo.contactOptions && cargo.contactOptions.account_pattern) || !!(cargo.authOptions && cargo.authOptions.code_validator)) && (c.key !== 'no_other_account' || !!(cargo.callerPreselected && cargo.authOptions && cargo.authOptions.other_whole_answer));}).concat(((typeof $callers !== 'undefined' && $callers && $callers['authenticate-user']) || []).map(function(c){return {key:'usecase:'+c.id,label:'states the reason for the call: '+c.label};})).concat(((typeof $gateExits !== 'undefined' && $gateExits && $gateExits['authenticate-user']) || []).map(function(a){return {key:'exit:'+a.key,label:a.label,route:'new_request'};}))"
+        "value": "otp_reply_choices.filter(function(c){return ((c.key !== 'email' && c.key !== 'no_contact') || !!cargo.otp_cell_number) && (c.email_sent === undefined || c.email_sent === (cargo.otpAltSent === true)) && (c.key !== 'another_account' || !!cargo.callerPreselected || !!(cargo.contactOptions && cargo.contactOptions.account_pattern) || !!(cargo.authOptions && cargo.authOptions.code_validator)) && (c.key !== 'no_other_account' || !!(cargo.callerPreselected && cargo.authOptions && cargo.authOptions.other_whole_answer));}).concat(((typeof $callers !== 'undefined' && $callers && $callers['authenticate-user']) || []).map(function(c){return {key:'usecase:'+c.id,label:'states the reason for the call: '+c.label};})).concat(((typeof $gateExits !== 'undefined' && $gateExits && $gateExits['authenticate-user']) || []).map(function(a){return {key:'exit:'+a.key,label:a.label,route:'new_request'};}))"
       },
       {
         "id": "otp_off_topic",
@@ -3421,6 +3437,22 @@
             "parameters": {
               "resend_reason": "requested"
             }
+          },
+          "condition: !no_code_given && otp_reply && otp_reply.key === 'no_contact'": {
+            "id": "otp_ranked_no_contact",
+            "type": "FLOW",
+            "value": "verification-failed",
+            "callType": "reboot",
+            "parameters": {
+              "form": "{{cargo.authOptions.parent_form}}",
+              "unreachable": true
+            }
+          },
+          "condition: !no_code_given && otp_reply && otp_reply.key === 'no_phone' && cargo.otpAltSent === true": {
+            "id": "otp_ranked_no_phone_email_sent",
+            "type": "SAY",
+            "value": "{{otp_where}}",
+            "value_es": "{{otp_where_es}}"
           },
           "condition: !no_code_given && otp_reply && otp_reply.key === 'no_phone'": {
             "id": "otp_ranked_no_phone",
@@ -20048,6 +20080,11 @@
         "name": "form",
         "type": "string",
         "description": "Owning task FORM instance"
+      },
+      {
+        "name": "unreachable",
+        "type": "boolean",
+        "description": "The caller said no code can reach them: sets cargo.verificationUnreachable for the failed_flow"
       }
     ],
     "variables": {
@@ -20059,6 +20096,10 @@
       "form": {
         "type": "string",
         "value": ""
+      },
+      "unreachable": {
+        "type": "boolean",
+        "value": false
       },
       "ended": {
         "type": "object",
@@ -20111,7 +20152,7 @@
         "id": "vf_clear_code",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.otpHash=null,cargo.otpTimestamp=null,cargo.otpAltHash=null,cargo.otpAltTimestamp=null,cargo.verificationFailed=true,true)"
+        "value": "(cargo.otpHash=null,cargo.otpTimestamp=null,cargo.otpAltHash=null,cargo.otpAltTimestamp=null,cargo.verificationFailed=true,cargo.verificationUnreachable=unreachable === true || unreachable === 'true',true)"
       },
       {
         "id": "vf_text",
