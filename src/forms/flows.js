@@ -395,8 +395,7 @@ const runForm = {
       WHEN('rf_complete', "rf_status === 'complete' || rf_status === 'stopped'", END('rf_complete_end')),
       // A conflict kept from the request is asked now, in place of the question of its input (deferFormClarification).
       SET('rf_clarify_take','rf_clarify','takeFormClarification(cargo, rf_form, rf_next)'),
-      WHEN('rf_clarify_same','rf_clarify && rf_clarify.length === 1',FLOW('rf_clarify_accept','collect-input-accept','call',{hits:'{{rf_clarify}}'})),
-      WHEN('rf_clarify_ask','rf_clarify && rf_clarify.length > 1',FLOW('rf_clarify_flow','disambiguate-input','call',{readings:'{{rf_clarify}}',hits:[],remaining:[]})),
+      WHEN('rf_clarify_ask','rf_clarify',FLOW('rf_clarify_flow','disambiguate-input','call',{readings:'{{rf_clarify}}',hits:[],remaining:[]})),
       WHEN('rf_clarify_repeat','rf_clarify',FLOW('rf_clarify_again','run-form','replace',{ rf_form: '{{rf_form}}', rf_resume: 'true', rf_stop: '{{rf_stop}}',rf_resume_parent:'{{rf_resume_parent}}' })),
       SET('rf_questions', 'rf_questions', 'cargo.forms[rf_form].questions'),
       SET('rf_provides', 'rf_provides', 'cargo.forms[rf_form].providers'),
@@ -899,9 +898,23 @@ const disambiguate = {
    id: 'disambiguate-input', name: 'DisambiguateInput', version: '1.0.0', scope: 'isolated',
    description: "Worker: the answer fits two or more inputs at the same scope (or a declared confirm_against pair). Stores the unambiguous readings, asks which input the rest was for (keys 1..n, never 8), stores the pick. No pick: nothing stored, not a miss. Params: readings, hits.",
    parameters: [{ name: 'readings', type: 'array', description: 'The ambiguous readings' }, { name: 'hits', type: 'array', description: 'Readings to store as they are' }, {name:'remaining',type:'array'}],
-   variables: vars({ di_must:false,di_form:'',di_input:'',di_prompt:'',di_prompt_es:'',di_words:0,di_misses:0, di_keys: [], di_choices: [], di_q: '', di_q_es: '', di_pick: null, di_value: '', di_differ:false, di_shown:[], di_shown_es:[], remaining:[], di_next:[], di_rest:[] }),
+   variables: vars({ di_must:false,di_form:'',di_input:'',di_prompt:'',di_prompt_es:'',di_words:0,di_misses:0, di_keys: [], di_choices: [], di_q: '', di_q_es: '', di_pick: null, di_value: '', di_differ:false, di_shown:[], di_named:[], di_shown_es:[], di_group:'', di_same:[], remaining:[], di_next:[], di_rest:[] }),
    steps: [
       WHEN('di_store_clear', 'Array.isArray(hits) && hits.length > 0', FLOW('di_store_hits', 'collect-input-accept', 'call', { hits: '{{hits}}' })),
+      // An amount and a named plan are judged and asked on the plan's money as it is now: the group's `prepare` prices the plans, after the
+      // readings above are stored (a sub account said with them), and an amount that is the plan's money is the plan, never a question
+      // (owner 2026-12-27; prod 12-26: '$116 on the sub account', 'los 10 dolores del monto vencido').
+      SET('di_money_owner','di_form','readings[0].form'),
+      SET('di_money_group','di_group','moneyPlanGroup(cargo, readings)'),
+      WHEN('di_money_stale','di_group && Array.isArray(hits) && hits.length > 0',SIDE('di_money_reprice','(delete cargo.forms[di_form].prepared[di_group], true)')),
+      WHEN('di_money_prepare','di_group',FLOW('di_money_price','prepare-input','call',{form:'{{di_form}}',input:'{{di_group}}'})),
+      WHEN('di_money_current','di_group',SET('di_money_readings','readings','currentFormReadings(cargo, readings)')),
+      SET('di_money_same','di_same','[sameMoneyReading(cargo, readings)].filter(Boolean)'),
+      WHEN('di_same_store','di_same.length > 0',FLOW('di_same_accept','collect-input-accept','call',{hits:'{{di_same}}'})),
+      SET('di_same_first','di_next','di_same.length && Array.isArray(remaining) && remaining.length ? remaining[0] : []'),
+      SET('di_same_rest','di_rest','di_next.length ? remaining.slice(1) : []'),
+      WHEN('di_same_next','di_next.length > 0',FLOW('di_same_remaining','disambiguate-input','replace',{readings:'{{di_next}}',hits:[],remaining:'{{di_rest}}'})),
+      WHEN('di_same_done','di_same.length > 0',END('di_same_end')),
       SET('di_number', 'di_keys', `${KEYS_JS}(readings.length)`),
       // Readings that carry DIFFERENT values (an amount and an option the request was read as) name each value, and only a whole
       // key or label picks one: any other reply goes to the reply ranker, whose options carry the values (owner 2026-12-12; prod
@@ -909,14 +922,16 @@ const disambiguate = {
       // one thing said read two ways ("6 5 4 6" as an amount and a card) is one value: what was said is compared, digits alone when both have them
       SET('di_values_differ','di_differ',"!readings.every(function (r) { return r.option === true; }) && readings.some(function (r) { var a = String(r.raw || r.value), b = String(readings[0].raw || readings[0].value), da = a.replace(/\\D/g, ''), db = b.replace(/\\D/g, ''); return da && db ? da !== db : a.trim().toLowerCase() !== b.trim().toLowerCase(); })"),
       SET('di_show','di_shown',"readings.map(function (r) { if (r.pii) { return ''; } else if (r.profile && r.profile.kind === 'choice') { var c = (r.profile.choices || []).filter(function (x) { return x.key === String(r.value); })[0] || {}; return String(c.label || ''); } else { return String(r.raw || r.value); } })"),
-      SET('di_show_es','di_shown_es',"readings.map(function (r, i) { if (r.pii) { return ''; } else if (r.profile && r.profile.kind === 'choice') { var c = (r.profile.choices || []).filter(function (x) { return x.key === String(r.value); })[0] || {}; return String(c.label_es || c.label || ''); } else { return di_shown[i]; } })"),
+      // The question names a choice in its customer words (form_client), never in the ranker's label (owner 2026-12-27); the ranker keeps its own (di_shown).
+      SET('di_name','di_named',"readings.map(function (r, i) { if (!r.pii && r.profile && r.profile.kind === 'choice') { var c = (r.profile.choices || []).filter(function (x) { return x.key === String(r.value); })[0] || {}; return String((c.form_client || {}).label || c.label || ''); } else { return di_shown[i]; } })"),
+      SET('di_show_es','di_shown_es',"readings.map(function (r, i) { if (r.pii) { return ''; } else if (r.profile && r.profile.kind === 'choice') { var c = (r.profile.choices || []).filter(function (x) { return x.key === String(r.value); })[0] || {}; return String((c.form_client || {}).label_es || c.label_es || c.label || ''); } else { return di_shown[i]; } })"),
       SET('di_build', 'di_choices', "readings.map(function (r, i) { var own = String(r.label + ' ' + r.label_es).toLowerCase().split(/\\s+/).filter(function (w) { return w.length > 3 && !readings.some(function (o, j) { return j !== i && String(o.label + ' ' + o.label_es).toLowerCase().split(/\\s+/).indexOf(w) > -1; }); }); var params = r.option === true || r.pii ? {} : { parameters: [{ name: r.name, type: 'string', description: 'The ' + r.label + ' (' + r.label_es + ') the reply states for itself, exactly as said, when it states one' }] }; return Object.assign(di_differ ? { key: 'r' + i, label: r.label + (di_shown[i] ? ' ' + di_shown[i] : ''), phrases: [di_keys[i], r.label, r.label_es], exact: true } : { key: 'r' + i, phrases: [di_keys[i], r.label, r.label_es].concat(own), exact: true }, params); })"),
       // Every choice here is EXACT: only a whole key, label or label word picks (owner 2026-12-17: tight lexical parser, else the
       // reply goes on; prod 12-16 17:11 CA130fbb "Monto de la cuenta, 50 50 215 dólares." at "¿50 es su monto o su subcuenta?" was
       // picked by "monto" inside the sentence and the $215 it named was dropped). Until 2026-12-17 the same-value choices matched anywhere.
       SET('di_said', 'di_value', "readings[0].pii ? '' : String(readings[0].value)"),
       // Options of ONE input (a phrase two choices share) are asked by name: "Do you mean A or B?". The value is a choice key, never words to say.
-      SET('di_question', 'di_q', "(di_differ ? 'Do you mean ' + readings.map(function (r, i) { return 'your ' + r.label + (di_shown[i] ? ' (' + di_shown[i] + ')' : ''); }).join(' or ') : readings.every(function (r) { return r.option === true; }) ? 'Do you mean ' + readings.map(function (r) { return r.label; }).join(' or ') : (di_value ? 'Is ' + di_value + ' your ' : 'Is that your ') + readings.map(function (r) { return r.label; }).join(' or your ')) + '? ' + readings.map(function (r, i) { return (cargo.voice ? 'Press ' + di_keys[i] + ' or say ' : (i ? String(cargo.verb || 'type') : String(cargo.verb || 'type').charAt(0).toUpperCase() + String(cargo.verb || 'type').slice(1)) + ' ') + r.label.toUpperCase(); }).join(', ') + '.'"),
+      SET('di_question', 'di_q', "(di_differ ? 'Do you mean ' + readings.map(function (r, i) { return 'your ' + r.label + (di_named[i] ? ' (' + di_named[i] + ')' : ''); }).join(' or ') : readings.every(function (r) { return r.option === true; }) ? 'Do you mean ' + readings.map(function (r) { return r.label; }).join(' or ') : (di_value ? 'Is ' + di_value + ' your ' : 'Is that your ') + readings.map(function (r) { return r.label; }).join(' or your ')) + '? ' + readings.map(function (r, i) { return (cargo.voice ? 'Press ' + di_keys[i] + ' or say ' : (i ? String(cargo.verb || 'type') : String(cargo.verb || 'type').charAt(0).toUpperCase() + String(cargo.verb || 'type').slice(1)) + ' ') + r.label.toUpperCase(); }).join(', ') + '.'"),
       SET('di_question_es', 'di_q_es', "(di_differ ? '¿Se refiere a ' + readings.map(function (r, i) { return 'su ' + r.label_es + (di_shown_es[i] ? ' (' + di_shown_es[i] + ')' : ''); }).join(' o a ') : readings.every(function (r) { return r.option === true; }) ? '¿Se refiere a ' + readings.map(function (r) { return r.label_es; }).join(' o a ') : (di_value ? '¿' + di_value + ' es su ' : '¿Eso es su ') + readings.map(function (r) { return r.label_es; }).join(' o su ')) + '? ' + readings.map(function (r, i) { return (cargo.voice ? 'Presione ' + di_keys[i] + ' o diga ' : (i ? String(cargo.verb_es || 'escriba') : String(cargo.verb_es || 'escriba').charAt(0).toUpperCase() + String(cargo.verb_es || 'escriba').slice(1)) + ' ') + r.label_es.toUpperCase(); }).join(', ') + '.'"),
       SET('di_owner','di_form','readings[0].form'),
       SET('di_must_complete','di_must','readings.some(function(r){return formMustComplete(cargo,r.form,r.name);})'),

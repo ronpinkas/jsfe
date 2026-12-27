@@ -5,20 +5,20 @@
 import assert from 'node:assert/strict';
 import {WorkflowEngine} from '../dist/index.js';
 import {FLOWS,defineForm,linkFormSchemas} from '../dist/forms/index.js';
-import {STANDARD_FUNCTIONS,openFormInstance,deferFormClarification,takeFormClarification,formClarificationKept,acceptFormReadings,exclusiveFormReadings} from '../dist/helpers/index.js';
+import {STANDARD_FUNCTIONS,openFormInstance,deferFormClarification,takeFormClarification,formClarificationKept,acceptFormReadings,sameMoney,statesCents} from '../dist/helpers/index.js';
 const quiet={info(){},debug(){},warn(){},error(){}};
 let checks=0;const test=async(name,fn)=>{await fn();checks++;console.log('PASS '+name);};
 const selection={name:'selection',exclusive:true,label:'payment',question:'An amount or an option?',question_es:'¿Un monto o una opción?',
  any_of:[{name:'amount',label:'amount',label_es:'monto',profile:{kind:'amount',min:1}},
   {name:'option',label:'payment option',label_es:'opción de pago',profile:{kind:'choice',choices:[{key:'monthly',phrases:['monthly','1500','75']},{key:'full',phrases:['full balance']}]}}]};
 let rankPick=null,extracted=null;
-function fixture(){
- const form=defineForm({id:'pay',name:'Pay',primary:true,description:'Make a payment',contract:{summary:'Make a payment'},stop:'cargo.stopPay',
+function fixture(own=null){
+ const form=own?own[0]:defineForm({id:'pay',name:'Pay',primary:true,description:'Make a payment',contract:{summary:'Make a payment'},stop:'cargo.stopPay',
   inputs:[{name:'account',label:'account',profile:{kind:'choice',choices:[{key:'50',phrases:['50']},{key:'51',phrases:['51']}]},question:'Which account?',question_es:'¿Qué cuenta?'},selection],
   after:[{id:'pay-done',type:'SET',variable:'noop',value:'(cargo.paid=cargo.forms[form_instance].values,true)'}]});
  const ranked=[];
  const ai=async(system,user,schema,r)=>{if(r&&r.task==='extract_parameters')return JSON.stringify({parameters:extracted||{}});if(r&&r.task==='rank_reply'){ranked.push({input:r.input,options:r.options});const o=(typeof rankPick==='function'?rankPick(r.input,r.options):null)||'answers';return JSON.stringify({option:o});}return JSON.stringify({flowName:'None',parameters:{}});};
- const engine=new WorkflowEngine(quiet,ai,linkFormSchemas([...FLOWS,form]),[],STANDARD_FUNCTIONS,{},false,'en');engine.disableCommands();
+ const engine=new WorkflowEngine(quiet,ai,linkFormSchemas([...FLOWS,form,...(own?own.slice(1):[])]),[],STANDARD_FUNCTIONS,{},false,'en');engine.disableCommands();
  let session=engine.initSession('synthetic',crypto.randomUUID(),'en');session.cargo.voice=false;
  return {ranked,get session(){return session;},set(k,v){session.cargo[k]=v;},
   async say(content,args){session=JSON.parse(JSON.stringify(await engine.updateActivity({role:'user',content,...(args?{start:{flow:'pay',arguments:args}}:{})},session)));return String(session.response||'').replace(/\s+/g,' ');}};
@@ -105,18 +105,38 @@ await test('a value given at the question settles a kept conflict: never asked l
  assert.equal(takeFormClarification(cargo,id,'selection'),null,'taken once');
  assert.throws(()=>deferFormClarification(cargo,[readings[0]]));
 });
-await test('an amount equal to the money of the plan named with it is that plan: nothing is asked (prod 12-26, "los 10 dolores del monto vencido")',async()=>{
- const at=async(args,money)=>{const t=fixture();await t.say('pay the 10 of the monthly',{...args,__extracted_arguments:Object.keys(args)});
-  if(money!==undefined)for(const s of pay(t).specs.flatMap(s=>s.any_of||[]))for(const c of s.profile.choices||[])if(c.key==='monthly')c.amount=money;   // the flow prices its plans once it knows them
-  const r=await t.say('51');return {r,paid:t.session.cargo.paid};};
- for(const [amount,money] of [['10',10],['10.00',10],['10',10.47],['10.47',10.47]]){const x=await at({amount,option:'monthly'},money);assert.doesNotMatch(x.r,/Do you mean/,x.r);assert.deepEqual(x.paid,{account:'51',option:'monthly'},amount+' '+money);}
- for(const [amount,money] of [['10',167.95],['10.40',10.47],['11',10.47],['10',undefined]]){const x=await at({amount,option:'monthly'},money);assert.match(x.r,/Do you mean your amount/,amount+' '+money+': different money, or not priced, is asked');assert.equal(x.paid,undefined);}
+// An amount and a named plan (owner 2026-12-27; prod 12-26, "los 10 dolores del monto vencido", "de la subcuenta que debo 116 dólares").
+// The plan's money comes from the group's prepare, for the sub account chosen by then.
+const priced=structuredClone(selection);priced.prepare='price';
+const pricer={id:'price',name:'Price',version:'1',description:'price',parameters:[{name:'form',type:'string'},{name:'input',type:'string'}],steps:[{id:'priced',type:'SET',variable:'x',value:"(cargo.priced=(cargo.priced||0)+1,cargo.forms[form].specs.find(s=>s.name==='selection').any_of[1].profile.choices.forEach(c=>{const m=(cargo.money[cargo.forms[form].values.account]||cargo.money.all)[c.key];c.amount=m;c.label='pay '+c.key+' $'+m+' (words only the ranker reads)';c.form_client={label:'Plan '+c.key+', $'+m,label_es:'Opción '+c.key+', $'+m};}),true)"}],variables:{x:{type:'boolean',value:false}}};
+const priceForm=defineForm({id:'pay',name:'Pay',primary:true,description:'Make a payment',contract:{summary:'Make a payment'},
+ inputs:[{name:'account',label:'account',profile:{kind:'choice',choices:[{key:'50',phrases:['50']},{key:'51',phrases:['51']}]},prepare:'price',question:'Which account?',question_es:'¿Qué cuenta?'},priced],
+ after:[{id:'pay-done',type:'SET',variable:'noop',value:'(cargo.paid=cargo.forms[form_instance].values,true)'}]});
+function pricedAt(table,language='en'){const t=fixture([structuredClone(priceForm),pricer]);t.session.language=language;t.set('money',table);return t;}
+async function money(said,args,table,language){
+ const t=pricedAt(table,language),r=await t.say(said,{...args,__extracted_arguments:Object.keys(args),userInput:said});
+ return {r,paid:t.session.cargo.paid,asked:/Do you mean|refiere/.test(r)};
+}
+await test('whole dollars said of a plan are the plan; cents said are exact, even when the model drops them',async()=>{
+ for(const [said,amount,m] of [['pay the 10 of the monthly','10',10],['pay the 10 of the monthly','10.00',10],['pay the 10 of the monthly','10',10.75],['pay the 11 of the monthly','11',10.75],['pay $10.75 of the monthly','10.75',10.75],['pay $10.00 of the monthly','10',10]]){
+  const x=await money(said,{amount,option:'monthly',account:'51'},{all:{full:900,monthly:m}});assert.equal(x.asked,false,said+' '+m+': '+x.r);assert.deepEqual(x.paid,{account:'51',option:'monthly'},said);}
+ for(const [said,amount,m] of [['pay $10.00 toward the monthly','10.00',10.75],['pay $10.00 toward the monthly','10',10.75],['pay 10 dollars and 0 cents of the monthly','10',10.75],['pay 20 of the monthly','20',10.75]]){
+  const x=await money(said,{amount,option:'monthly',account:'51'},{all:{full:900,monthly:m}});assert.equal(x.asked,true,said+' is never raised to '+m+': '+x.r);assert.equal(x.paid,undefined);}
 });
-await test('one batch holding both, plans priced: the plan stays, the other readings with it; different money is still ambiguous',()=>{
- const cargo={};const id=openFormInstance(cargo,'pay-unit',[{name:'account',profile:{kind:'text'}},structuredClone(selection)]);
- const [amount,option]=cargo.forms[id].specs.find(s=>s.name==='selection').any_of;option.profile.choices[1].amount=50;
- const hits=value=>[{form:id,name:'account',value:'51',profile:{kind:'text'}},{form:id,name:'amount',value,profile:amount.profile},{form:id,name:'option',value:'full',profile:option.profile}];
- const one=exclusiveFormReadings(cargo,hits('50'));assert.deepEqual(one.ambiguous,[]);assert.deepEqual(one.hits.map(h=>h.name),['account','option']);
- assert.equal(exclusiveFormReadings(cargo,hits('60')).ambiguous.length,2);
+await test('the plan is priced for the account the request names, not for all of them, and the question names it so',async()=>{
+ const table={all:{full:900,monthly:544.02},51:{full:335.92,monthly:38.95}},on=(said,amount)=>money(said,{amount,option:'monthly',account:'51'},table);
+ for(const [said,amount] of [['pay the $38.95 monthly on 51','38.95'],['pay the 38 monthly on 51','38']]){const x=await on(said,amount);assert.equal(x.asked,false,x.r);assert.deepEqual(x.paid,{account:'51',option:'monthly'});}
+ const all=await on('pay the $544.02 monthly on 51','544.02');assert.match(all.r,/your amount \(\$?544\.02\) or your .*\(Plan monthly, \$38\.95\)/,'the figure of every account is not account 51\'s plan');
+ assert.doesNotMatch(all.r,/only the ranker/);
+ const es=await money('pagar 20 del mensual en 51',{amount:'20',option:'monthly',account:'51'},table,'es');assert.match(es.r,/Opción monthly, \$38\.95/);assert.doesNotMatch(es.r,/only the ranker/);
+});
+await test('said together at the question, the account is stored and the plan priced for it before they are compared',async()=>{
+ const run=async said=>{const t=pricedAt({all:{full:900,monthly:544.02},51:{full:335.92,monthly:38.95}});await t.say('start',{});return {r:await t.say(said),t};};
+ const one=await run('51, $38.95 monthly');assert.doesNotMatch(one.r,/Do you mean/,one.r);assert.deepEqual(one.t.session.cargo.paid,{account:'51',option:'monthly'});
+ const other=await run('51, $544.02 monthly');assert.match(other.r,/Is 544\.02 your amount or your payment option\?/,other.r);assert.equal(other.t.session.cargo.paid,undefined);
+});
+await test('one rule for what money an amount said is',()=>{
+ for(const [m,said,words,yes] of [[10.75,10,'10',1],[10.75,11,'11 dollars',1],[10.75,10,'$10.00',0],[10.75,10.75,'10.75',1],[157.95,157,'157.',1],[157.95,157,'$157.00',0],[157.95,158,'158',1],[157.95,156,'156',0],[10,10,'10 dolares y 0 centavos',1]])
+  assert.equal(sameMoney(m,said,statesCents(words)),!!yes,words+' '+m);
 });
 console.log(`form deferred clarification: ${checks} checks passed`);

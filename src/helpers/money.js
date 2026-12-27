@@ -76,3 +76,12 @@ export function readMoneyAmount(input,options) {
 }
 /** True exactly when the opted-in reader returns a finite amount (bare digits included). */
 export function isMoneyAmount(input,options) {return Number.isFinite(readMoneyAmount(input,options));}
+
+/** Whether the words say cents ("$10.00", "10 con 50 centavos"): the amount is then exact (owner 2026-11-06). A closing period is punctuation. */
+export function statesCents(text) {
+   return /\d[.,]\d{1,2}(?!\d)|cent|centavo/i.test(String(text??'').trim().replace(/[.!?]+$/,''));
+}
+/** Whether an amount said is this money: whole dollars match it with its cents dropped or rounded up (owner 2026-10-31), cents said are exact. */
+export function sameMoney(money,said,cents=false) {
+   return Number.isInteger(said)&&!cents?Math.floor(money+.001)===said||Math.ceil(money-.001)===said:Math.abs(money-said)<.001;
+}

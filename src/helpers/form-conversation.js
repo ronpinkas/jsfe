@@ -1,5 +1,5 @@
 /** Shared FORM retry, contextual yield and recovery policy; all state is conversation-owned. */
-import {formIncompleteOutcome,closeFormInstance,sameMoneyReading} from './form-state.js';
+import {formIncompleteOutcome,closeFormInstance} from './form-state.js';
 import {isWholeNo} from './answer.js';
 import {readInputProfile} from './match-inputs.js';
 import {sorryNotCaught} from './phrases.js';
@@ -45,9 +45,7 @@ export function takeFormClarification(cargo,id,next) {
    if(i<0)return null;
    const [group]=state.clarify.splice(i,1);
    if(!state.clarify.length)delete state.clarify;
-   // By now the form may know each plan's money: an amount equal to the plan's is that plan, one reading and no question.
-   const same=sameMoneyReading(cargo,group);
-   return same?[same]:group;
+   return group;
 }
 /** Whether a conflict kept from the request names input `name` of form `id`: the caller gave a value for it, so a flow that
  * fills inputs on its own (a default plan) leaves it for the form to ask, as it does for a pending value. */

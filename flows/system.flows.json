@@ -7754,31 +7754,10 @@
         "value": "takeFormClarification(cargo, rf_form, rf_next)"
       },
       {
-        "id": "rf_clarify_same",
-        "type": "CASE",
-        "branches": {
-          "condition: rf_clarify && rf_clarify.length === 1": {
-            "id": "rf_clarify_accept",
-            "type": "FLOW",
-            "value": "collect-input-accept",
-            "callType": "call",
-            "parameters": {
-              "hits": "{{rf_clarify}}"
-            }
-          },
-          "default": {
-            "id": "rf_clarify_same_skip",
-            "type": "SET",
-            "variable": "noop",
-            "value": "true"
-          }
-        }
-      },
-      {
         "id": "rf_clarify_ask",
         "type": "CASE",
         "branches": {
-          "condition: rf_clarify && rf_clarify.length > 1": {
+          "condition: rf_clarify": {
             "id": "rf_clarify_flow",
             "type": "FLOW",
             "value": "disambiguate-input",
@@ -9188,7 +9167,19 @@
         "type": "array",
         "value": []
       },
+      "di_named": {
+        "type": "array",
+        "value": []
+      },
       "di_shown_es": {
+        "type": "array",
+        "value": []
+      },
+      "di_group": {
+        "type": "string",
+        "value": ""
+      },
+      "di_same": {
         "type": "array",
         "value": []
       },
@@ -9247,6 +9238,155 @@
         }
       },
       {
+        "id": "di_money_owner",
+        "type": "SET",
+        "variable": "di_form",
+        "value": "readings[0].form"
+      },
+      {
+        "id": "di_money_group",
+        "type": "SET",
+        "variable": "di_group",
+        "value": "moneyPlanGroup(cargo, readings)"
+      },
+      {
+        "id": "di_money_stale",
+        "type": "CASE",
+        "branches": {
+          "condition: di_group && Array.isArray(hits) && hits.length > 0": {
+            "id": "di_money_reprice",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(delete cargo.forms[di_form].prepared[di_group], true)"
+          },
+          "default": {
+            "id": "di_money_stale_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "di_money_prepare",
+        "type": "CASE",
+        "branches": {
+          "condition: di_group": {
+            "id": "di_money_price",
+            "type": "FLOW",
+            "value": "prepare-input",
+            "callType": "call",
+            "parameters": {
+              "form": "{{di_form}}",
+              "input": "{{di_group}}"
+            }
+          },
+          "default": {
+            "id": "di_money_prepare_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "di_money_current",
+        "type": "CASE",
+        "branches": {
+          "condition: di_group": {
+            "id": "di_money_readings",
+            "type": "SET",
+            "variable": "readings",
+            "value": "currentFormReadings(cargo, readings)"
+          },
+          "default": {
+            "id": "di_money_current_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "di_money_same",
+        "type": "SET",
+        "variable": "di_same",
+        "value": "[sameMoneyReading(cargo, readings)].filter(Boolean)"
+      },
+      {
+        "id": "di_same_store",
+        "type": "CASE",
+        "branches": {
+          "condition: di_same.length > 0": {
+            "id": "di_same_accept",
+            "type": "FLOW",
+            "value": "collect-input-accept",
+            "callType": "call",
+            "parameters": {
+              "hits": "{{di_same}}"
+            }
+          },
+          "default": {
+            "id": "di_same_store_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "di_same_first",
+        "type": "SET",
+        "variable": "di_next",
+        "value": "di_same.length && Array.isArray(remaining) && remaining.length ? remaining[0] : []"
+      },
+      {
+        "id": "di_same_rest",
+        "type": "SET",
+        "variable": "di_rest",
+        "value": "di_next.length ? remaining.slice(1) : []"
+      },
+      {
+        "id": "di_same_next",
+        "type": "CASE",
+        "branches": {
+          "condition: di_next.length > 0": {
+            "id": "di_same_remaining",
+            "type": "FLOW",
+            "value": "disambiguate-input",
+            "callType": "replace",
+            "initializeDefaults": true,
+            "parameters": {
+              "readings": "{{di_next}}",
+              "hits": [],
+              "remaining": "{{di_rest}}"
+            }
+          },
+          "default": {
+            "id": "di_same_next_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "di_same_done",
+        "type": "CASE",
+        "branches": {
+          "condition: di_same.length > 0": {
+            "id": "di_same_end",
+            "type": "END"
+          },
+          "default": {
+            "id": "di_same_done_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "di_number",
         "type": "SET",
         "variable": "di_keys",
@@ -9265,10 +9405,16 @@
         "value": "readings.map(function (r) { if (r.pii) { return ''; } else if (r.profile && r.profile.kind === 'choice') { var c = (r.profile.choices || []).filter(function (x) { return x.key === String(r.value); })[0] || {}; return String(c.label || ''); } else { return String(r.raw || r.value); } })"
       },
       {
+        "id": "di_name",
+        "type": "SET",
+        "variable": "di_named",
+        "value": "readings.map(function (r, i) { if (!r.pii && r.profile && r.profile.kind === 'choice') { var c = (r.profile.choices || []).filter(function (x) { return x.key === String(r.value); })[0] || {}; return String((c.form_client || {}).label || c.label || ''); } else { return di_shown[i]; } })"
+      },
+      {
         "id": "di_show_es",
         "type": "SET",
         "variable": "di_shown_es",
-        "value": "readings.map(function (r, i) { if (r.pii) { return ''; } else if (r.profile && r.profile.kind === 'choice') { var c = (r.profile.choices || []).filter(function (x) { return x.key === String(r.value); })[0] || {}; return String(c.label_es || c.label || ''); } else { return di_shown[i]; } })"
+        "value": "readings.map(function (r, i) { if (r.pii) { return ''; } else if (r.profile && r.profile.kind === 'choice') { var c = (r.profile.choices || []).filter(function (x) { return x.key === String(r.value); })[0] || {}; return String((c.form_client || {}).label_es || c.label_es || c.label || ''); } else { return di_shown[i]; } })"
       },
       {
         "id": "di_build",
@@ -9286,7 +9432,7 @@
         "id": "di_question",
         "type": "SET",
         "variable": "di_q",
-        "value": "(di_differ ? 'Do you mean ' + readings.map(function (r, i) { return 'your ' + r.label + (di_shown[i] ? ' (' + di_shown[i] + ')' : ''); }).join(' or ') : readings.every(function (r) { return r.option === true; }) ? 'Do you mean ' + readings.map(function (r) { return r.label; }).join(' or ') : (di_value ? 'Is ' + di_value + ' your ' : 'Is that your ') + readings.map(function (r) { return r.label; }).join(' or your ')) + '? ' + readings.map(function (r, i) { return (cargo.voice ? 'Press ' + di_keys[i] + ' or say ' : (i ? String(cargo.verb || 'type') : String(cargo.verb || 'type').charAt(0).toUpperCase() + String(cargo.verb || 'type').slice(1)) + ' ') + r.label.toUpperCase(); }).join(', ') + '.'"
+        "value": "(di_differ ? 'Do you mean ' + readings.map(function (r, i) { return 'your ' + r.label + (di_named[i] ? ' (' + di_named[i] + ')' : ''); }).join(' or ') : readings.every(function (r) { return r.option === true; }) ? 'Do you mean ' + readings.map(function (r) { return r.label; }).join(' or ') : (di_value ? 'Is ' + di_value + ' your ' : 'Is that your ') + readings.map(function (r) { return r.label; }).join(' or your ')) + '? ' + readings.map(function (r, i) { return (cargo.voice ? 'Press ' + di_keys[i] + ' or say ' : (i ? String(cargo.verb || 'type') : String(cargo.verb || 'type').charAt(0).toUpperCase() + String(cargo.verb || 'type').slice(1)) + ' ') + r.label.toUpperCase(); }).join(', ') + '.'"
       },
       {
         "id": "di_question_es",
