@@ -806,7 +806,8 @@
             "parameters": {
               "error_message": "{{auth_contact_error}}",
               "error_message_es": "{{auth_contact_error_es}}",
-              "retry_flow": "{{retry_flow}}",
+              "retry_flow": "authenticate-user",
+              "retry_call_type": "replace",
               "cancel_flow": "{{cancel_flow}}",
               "capture_patterns": "{{cargo.authCapture}}",
               "parent_form": "{{parent_form}}"
@@ -4691,7 +4692,7 @@
         "id": "count_send",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "(cargo.otpSendFailure ? true : (cargo.otpSendsTo = cargo.otpSendsTo || {}, cargo.otpSendsTo[(cargo.otp_cell_number ? String(cargo.otp_cell_number).replace(/[^0-9]/g,'').slice(-10) : String(cargo.otp_email || '').toLowerCase())] = (cargo.otpSendsTo[(cargo.otp_cell_number ? String(cargo.otp_cell_number).replace(/[^0-9]/g,'').slice(-10) : String(cargo.otp_email || '').toLowerCase())] || 0) + 1, true))"
+        "value": "(cargo.otpSendFailure ? (cargo.otpHash = null, cargo.otpTimestamp = null, true) : (cargo.otpSendsTo = cargo.otpSendsTo || {}, cargo.otpSendsTo[(cargo.otp_cell_number ? String(cargo.otp_cell_number).replace(/[^0-9]/g,'').slice(-10) : String(cargo.otp_email || '').toLowerCase())] = (cargo.otpSendsTo[(cargo.otp_cell_number ? String(cargo.otp_cell_number).replace(/[^0-9]/g,'').slice(-10) : String(cargo.otp_email || '').toLowerCase())] || 0) + 1, true))"
       }
     ]
   },
