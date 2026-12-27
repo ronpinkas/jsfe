@@ -20,7 +20,8 @@ const functions={...STANDARD_FUNCTIONS,
    'send-email-otp':async({to,container,additional})=>{emails.push({to,additional});if(refuse)throw new Error('Failed to generate OTP: address refused');const h=sha('222222');if(additional){container.otpAltHash=h;container.otpAltTimestamp=Date.now();}return h;},
    'validate-otp':async({otp,container})=>STANDARD_FUNCTIONS.validateOTP(otp,container)};
 let rankOption='answers';
-const ai=async(system,user,schema,r)=>r?.task==='rank_reply'?JSON.stringify({option:rankOption}):'{"flowName":"None"}';
+let offered=[];
+const ai=async(system,user,schema,r)=>r?.task==='rank_reply'?(offered=r.choices||[],JSON.stringify({option:rankOption})):'{"flowName":"None"}';
 const engine=new WorkflowEngine(quiet,ai,linkFormSchemas([...FLOWS,probe,resend]),tools,functions,{},false,'en');engine.disableCommands();
 let s;
 const say=async content=>{s=JSON.parse(JSON.stringify(await engine.updateActivity({role:'user',content},JSON.parse(JSON.stringify(s)))));return String(s.response||'').replace(/\s+/g,' ');};
@@ -116,6 +117,22 @@ for(const lang of ['en','es'])for(const voice of [false,true])for(const sent of 
 for(const lang of ['en','es'])for(const said of [NO_PHONE[lang][0],{en:'I lost my phone',es:'perdí mi teléfono'}[lang]]){
    rankOption='choice:no_phone';await begin(lang,true);await say(said);
    const r=await say(said);ok(W[lang].where.test(r)&&emails.length===1&&!/(email on your account instead|Puede usar el correo)/.test(r),`${lang}: "${said}" after the email code hears where the codes are [${r}]`);
+}
+// Losing the email means losing both only after the phone was said to be unavailable: an email code also follows a text that is only
+// late, or an email the caller asked for, and the text may still arrive (Codex review 2026-12-27).
+const lostEmail=()=>/no longer has the email/.test(offered.find(c=>c.key==='no_contact')?.label||'');
+for(const lang of ['en','es'])for(const voice of [false,true]){
+   const tag=`${lang} ${voice?'call':'text'}`;
+   for(const [why,key] of [['the text is late','resend'],['the email was asked for','email']]){
+      rankOption='choice:'+key;await begin(lang,voice);await say('TEST words for '+key);ok(emails.length===1,`${tag}: ${why}, an email code is sent`);
+      rankOption='choice:cannot_find';await say('TEST the email is lost');
+      ok(!lostEmail()&&offered.filter(c=>c.key==='no_contact').length===1,`${tag}: ${why}: a lost email alone is not offered as losing both`);
+      const r=await say('111111');ok(s.cargo.otpVerified===true&&/TEST verified/.test(r),`${tag}: ${why}: the text arrives and still verifies [${r}]`);
+   }
+   for(const said of ['TEST the phone is lost',{en:'I lost my phone',es:'perdí mi teléfono'}[lang]]){
+      rankOption='choice:no_phone';await begin(lang,voice);await say(said);rankOption='choice:no_contact';
+      const r=await say('TEST the email is lost');ok(lostEmail()&&CLOSED[lang].test(r),`${tag}: "${said}", then the email: neither one, a person offered [${r}]`);
+   }
 }
 rankOption='answers';
 console.log(`OTP email too: ${checks} checks passed`);
