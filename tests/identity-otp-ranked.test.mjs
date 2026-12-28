@@ -2,6 +2,7 @@
  * offers (owner 2026-10-29): an offer said in other words is taken, a new request leaves through intent detection, a
  * withdrawal ends, anything else is explained again. The code is asked first; the answer comes in the next turn. */
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {WorkflowEngine} from '../dist/index.js';
 import {FLOWS} from '../dist/forms/index.js';
 import {STANDARD_FUNCTIONS} from '../dist/helpers/index.js';
@@ -15,18 +16,19 @@ const other={id:'balance',name:'Balance',primary:true,description:'Account balan
 const pay={id:'pay',name:'Pay',declarationVersion:2,version:'1',primary:true,description:'The caller wants to make a payment. Not: a payment link.',steps:[{id:'auth',type:'FLOW',value:'authenticate-user',callType:'call'}]};
 const data={id:'test-data',library:'data',declarationVersion:2,data:{gate_exits:{'authenticate-user':[{key:'payment_link',label:'get a payment link instead (no code needed)'}]}}};
 const agent={id:'live-agent-requested',name:'LiveAgentRequested',version:'1',description:'A person',steps:[{id:'ran',type:'SET',variable:'noop',value:'(cargo.agent=true,true)'},{id:'said',type:'SAY',value:'TEST agent'}]};
+const nameTool=[JSON.parse(readFileSync(new URL('../flows/system.tools.json',import.meta.url)))].flatMap(f=>f.tools||f).find(x=>x.id==='set-user-name');
 let checks=0;
-async function at(answer,option,detected='Balance',extra={},ranked=true){
- const calls=[],offered={};
- const ai=async(system,user,schema,r)=>{calls.push(r?.task);if(r?.task==='rank_reply'){offered.options=r.options;offered.choices=r.choices;return JSON.stringify({option});}if(r?.task==='detect_flow')return JSON.stringify({flowName:detected});return '{"flowName":"None"}';};
- const engine=new WorkflowEngine(quiet,ai,[...FLOWS,probe,resend,other,agent,pay,data],[],STANDARD_FUNCTIONS,{},false,'en');engine.disableCommands();
+async function at(answer,option,detected='Balance',extra={},ranked=true,given=''){
+ const calls=[],offered={},stored=[];
+ const ai=async(system,user,schema,r)=>{calls.push(r?.task);if(r?.task==='rank_reply'){offered.options=r.options;offered.choices=r.choices;return JSON.stringify({option});}if(r?.task==='extract_parameters')return JSON.stringify({parameters:given?{name:given}:{}});if(r?.task==='detect_flow')return JSON.stringify({flowName:detected});return '{"flowName":"None"}';};
+ const engine=new WorkflowEngine(quiet,ai,[...FLOWS,probe,resend,other,agent,pay,data],[nameTool],{...STANDARD_FUNCTIONS,setUserName:(name,cargo)=>{stored.push(name);cargo.displayName=name;return 'OK';}},{},false,'en');engine.disableCommands();
  let s=engine.initSession('u','otp-ranked','en');Object.assign(s.cargo,{voice:false,verb:'type',verb_es:'escriba',authOptions:{parent_form:''},authCancelFlow:'contact-support',otpVerified:false,otp_cell_number:'8185550000',otpSentOn:'cell'});
  Object.assign(s.cargo,extra);
  s=await engine.updateActivity({role:'user',content:'start',start:{flow:'otp-probe',arguments:{}}},JSON.parse(JSON.stringify(s)));
  assert.match(s.response,/Code\?/);
  s=await engine.updateActivity({role:'user',content:answer},JSON.parse(JSON.stringify(s)));
  if(ranked)assert.ok(calls.includes('rank_reply'),answer+': ranked '+JSON.stringify(calls)+' '+s.response);checks++;
- return {s,offered,calls};
+ return {s,offered,calls,stored};
 }
 let r=await at('my code never showed up','choice:resend');
 assert.equal(r.s.cargo.testResends,1);assert.doesNotMatch(r.s.response,/Let me explain/);
@@ -89,6 +91,36 @@ assert.ok(r.calls.includes('detect_flow'));assert.match(r.s.response,/Let me exp
 assert.equal(r.calls.filter(t=>t==='detect_flow').length,1,'intent detection asked once');
 r=await at('what is my balance','new_request');
 assert.equal(r.calls.filter(t=>t==='detect_flow').length,1,'a served request: intent detection asked once, its decision reused');
+// "That is not my name" (owner 2026-12-27; prod 12-26: said three times, and the caller was still called by that name): offered only where
+// the code question named the caller from the caller ID's account. The caller is asked their own name, once in place of the code question
+// and at most twice, and called by it; the code question then goes on, naming nobody else.
+const named={callerPreselected:true,callerNamed:true,displayName:'Sample'},WHO='Sorry, who am I speaking with?',NAME='Understood. And what is your name, please?';
+const picks=r=>r.offered.options.filter(o=>/not_named|speaker|no_name/.test(o)).join();
+r=await at("I'm not Sample",'choice:not_named','Balance',named);
+assert.equal(picks(r),'choice:not_named,choice:speaker');assert.equal(r.s.response,WHO);assert.equal(r.s.cargo.nameDeclined,true);assert.equal(r.s.cargo.otpWordMisses||0,0);checks++;
+r=await at("No, I'm Alex",'choice:not_named','Balance',named,true,'Alex');
+assert.match(r.s.response,/^Thank you, Alex\.\s+Please type the 6-digit verification code/);assert.doesNotMatch(r.s.response,/Sample/);assert.equal(r.s.cargo.speakerName,'Alex');assert.deepEqual(r.stored,['Alex']);checks++;
+r=await at("I'm her son",'choice:speaker','Balance',named);
+assert.equal(r.s.response,NAME);checks++;
+r=await at("I'm her son, Sample is at work",'choice:speaker','Balance',named,true,'Sample');
+assert.equal(r.s.response,NAME,'the name just refused is never taken as the speaker\'s');checks++;
+const asked={...named,displayName:'',nameDeclined:true,speakerNot:'Sample',speakerAsked:'who',speakerQuestion:WHO,speakerQuestion_es:'Disculpe, ¿con quién tengo el gusto de hablar?'};
+r=await at("I'm her son",'choice:speaker','Balance',asked);
+assert.equal(picks(r),'choice:not_named,choice:speaker,choice:no_name');assert.equal(r.s.response,NAME);checks++;
+r=await at("I'm her son",'choice:speaker','Balance',{...asked,speakerAsked:'name',speakerQuestion:NAME});
+assert.match(r.s.response,/^Understood\.\s+Please type the 6-digit/,'never asked a third time');checks++;
+for(const [said,option] of [["I'd rather not say",'choice:no_name'],['blue sky','answers'],['uh the','irrelevant']]){
+ r=await at(said,option,'Balance',asked);
+ assert.match(r.s.response,/^Understood\.\s+Please type the 6-digit/,said+': '+r.s.response);assert.equal(r.s.cargo.otpWordMisses||0,0);assert.equal(r.s.cargo.speakerQuestion,'');checks++;
+}
+r=await at("I told you I'm not Sample",'choice:not_named','Balance',{...asked,speakerQuestion:'',displayName:'Sample'});
+assert.doesNotMatch(r.s.response,/Sample/,'a name the host fills in again is not said');checks++;
+for(const extra of [{},{callerPreselected:true},{displayName:'Sample'},{callerNamed:true,displayName:'Sample'}])assert.equal(picks(await at('blue sky','answers','Balance',extra)),'','not offered where the question named nobody: '+JSON.stringify(extra));
+for(const speakerName of ['','Alex']){
+ r=await at("I'd like to use a different account please",'choice:another_account','Balance',{...named,nameDeclined:true,speakerName,displayName:speakerName});
+ assert.equal(r.s.cargo.nameDeclined,!!speakerName);assert.equal(r.s.cargo.displayName,speakerName,'another account: only a name the caller gave stays');checks++;
+}
+console.log('PASS a caller who is not the person named is asked their name and called by it');
 { // the code question asked again in the same frame offers each choice once (the offers are rebuilt, never appended)
  const offers=[];
  const ai=async(system,user,schema,q)=>{if(q?.task==='rank_reply'){offers.push(q.options);return JSON.stringify({option:'answers'});}return '{"flowName":"None"}';};

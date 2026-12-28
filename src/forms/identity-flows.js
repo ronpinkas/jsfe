@@ -293,10 +293,11 @@ export const MAX_OTP_SENDS_PER_CONTACT=3;
 const auth=worker('authenticate-user','AuthenticateUser','Authenticate a contact using shared FORM collection and one-time-code services.',{replaceTarget:true,parameters:Object.keys(AUTH_DEFAULTS).filter(k=>!['contact_valid','auth_result','auth_contact_error','auth_contact_error_es','auth_previous_options','auth_restart','auth_join','otp_expiry_ms'].includes(k)).map(k=>param(k,k.replace(/_/g,' '),['retry_returns','retrying','declined_caller'].includes(k)?'boolean':'string')).concat([param('caller_on_file','Caller-ID eligibility inherited from the invoking service')]),variables:vars(AUTH_DEFAULTS),contract:{role:'gate',summary:'Generic one-time-code identity gate',result:{paths:['cargo.otpVerified','cargo.authRetry'],type:'object'}},steps:[
    set('auth_restart','auth_restart',"retrying === true || retrying === 'true'"),
    set('auth_previous_options','auth_previous_options','cargo.authOptions ? Object.assign({},cargo.authOptions) : null'),
-   when('auth_declined_caller',"declined_caller === true || declined_caller === 'true'",effect('auth_decline_state',"(cargo.callerDeclined=true,cargo.callerPreselected=false,cargo.otpHash=null,cargo.otpAltHash=null,cargo.otpAltTimestamp=null,cargo.contactIntroSkip=true,cargo.callerNamed ? (cargo.displayName='',cargo.displayNameSetBy='flow',cargo.callerNamed=false) : true,true)")),
+   when('auth_declined_caller',"declined_caller === true || declined_caller === 'true'",effect('auth_decline_state',"(cargo.callerDeclined=true,cargo.callerPreselected=false,cargo.otpHash=null,cargo.otpAltHash=null,cargo.otpAltTimestamp=null,cargo.contactIntroSkip=true,cargo.callerNamed ? (cargo.speakerName ? true : (cargo.displayName='',cargo.displayNameSetBy='flow'),cargo.callerNamed=false) : true,cargo.nameDeclined=!!cargo.speakerName,true)")),
    when('auth_already_verified','cargo.otpVerified === true',end('auth_verified_end')),
    ...authKeys.map(key=>set('auth_option_'+key,key,`auth_restart && cargo.authOptions ? cargo.authOptions.${key} || ${key==='retry_returns'?'false':"''"} : ${key}`)),
    set('auth_default_retry','retry_flow',"retry_flow || 'authenticate-user'"),set('auth_default_cancel','cancel_flow',"cancel_flow || 'contact-support'"),
+   effect('auth_speaker_reset',"(cargo.speakerQuestion='',true)"),
    effect('auth_options',`(cargo.authOptions={${authKeys.map(key=>key+':'+key).join(',')}},cargo.authCancelFlow=cancel_flow,cargo.authRetry=!!(auth_restart && !cell_number && !email && retry_returns),true)`),
    when('auth_return_to_caller','cargo.authRetry',end('auth_retry_end')),
    call('auth_gate_begin','task-gate',{form:'{{parent_form}}',gate:'authenticate-user',active:true}),
@@ -332,13 +333,14 @@ export function otpWhere(cargo,es=false) {
    return es?'Se lo envié a su correo'+(email?' '+email:'')+'. Revise su correo.':'I sent it to your email'+(email?' '+email:'')+'. Check your email.';
 }
 export function otpPrompt(cargo,es=false) {
+   if(cargo.speakerQuestion)return es?cargo.speakerQuestion_es:cargo.speakerQuestion;
    const verb=es?cargo.verb_es:cargo.verb,number=String(cargo.otp_cell_number || '').replace(/\D/g,'').slice(-4),tail=cargo.voice?number.split('').join(', '):number;
    // until 2026-12-18: const where=cargo.otpSentOn==='whatsapp'?(es?'que le acabo de enviar aquí en este chat':'I just sent you here in this chat'):(es?'que recibió en ':'you received at ')+(cargo.otp_cell_number?(es?'celular que termina con ':'cell ending with ')+tail:(es?'correo electrónico: ':'email: ')+String(cargo.otp_email || ''));
    // The email is masked as the cell is: the caller is not verified yet (owner 2026-12-18).
    const email=maskEmail(cargo.otp_email,cargo.voice,es?'es':'en');
    const where=cargo.otpSentOn==='whatsapp'?(es?'que le acabo de enviar aquí en este chat':'I just sent you here in this chat'):(es?'que recibió en ':'you received at ')+(cargo.otp_cell_number?(es?'celular que termina con ':'cell ending with ')+tail:(es?'su correo':'your email')+(email?' '+email:''));
    const also=cargo.otp_cell_number && cargo.otpAltSent === true?(es?' o en su correo ':' or at your email ')+maskEmail(cargo.otpAltEmail,cargo.voice,es?'es':'en'):'';
-   const name=cargo.callerPreselected && cargo.callerNamed && cargo.displayName?cargo.displayName:'';
+   const name=cargo.callerPreselected && cargo.callerNamed && cargo.displayName && cargo.nameDeclined!==true?cargo.displayName:'';
    const lead=String((es?cargo.otpIntro_es:cargo.otpIntro) || '');
    return (lead?lead+' ':'')+(name?name+(es?', por favor':', please'):es?'Por favor':'Please')+' '+verb+' '+(cargo.voice?es?'o ingrese ':'or enter ':'')+(es?'el código de verificación de 6 dígitos ':'the 6-digit verification code ')+where+also+'. '+(es?`También puede ${cargo.voice?'presionar * o decir':'escribir'} SALIR para cancelar.`:`You can also ${cargo.voice?'press * or ':''}${verb} EXIT to cancel.`)+(cargo.callerPreselected?(es?` Para usar otra cuenta, ${verb} OTRA CUENTA.`:` To use another account, ${verb} ANOTHER ACCOUNT.`):'');
 }
@@ -391,6 +393,43 @@ const OTP_WORDS={
 //    return /\b(?:no longer|cannot|can't|dont|don't|do not)\s+(?:have(?:\s+access\s+to)?|access|use)\b[^.!?]{0,70}\b(?:phone|number|mobile|cellphone)\b/.test(text)
 //       || /\b(?:ya\s+no|no)\s+(?:tengo|puedo\s+(?:usar|acceder))\b[^.!?]{0,70}\b(?:telefono|numero|celular|movil)\b/.test(text);
 // }
+// Who is speaking (owner 2026-12-27; prod 12-26, "that is not my name" three times, and still called by the account holder's name).
+// At a question that names the caller from an account, a caller who is not that person, or calls for them, is asked their own name
+// and called by it; the account keeps its holder. The name question takes the place of that question for one reply, so its own answer (a
+// code, PAY) is still taken. Asked at most twice ("who", then "name" after a relationship alone), never insisted on.
+// cargo.nameDeclined: an account's name is not said (the tenant reads it before set-user-name); cargo.speakerName: the name given.
+export function speakerChoices(cargo,named) {
+   const asked=!!cargo.speakerQuestion,parameters=[{name:'name',type:'string',description:"The speaker's own proper name, such as Rosa, copied exactly as they say it. Leave it out when they give only who they are to someone (his wife, the son), or name only the person they are not or are calling for."}];
+   if(!named && cargo.nameDeclined!==true)return [];
+   return [{key:'not_named',label:'says they are not the person named',parameters},
+      {key:'speaker',label:asked?'says their own name, or who they are to the person named':'says they are calling for the person named, as a relative or helper; not that someone else has the phone',parameters}]
+      .concat(asked?[{key:'no_name',label:'does not want to give their name',negative:true}]:[]);
+}
+/** The name as a person writes it, or '' for anything that is not one, or for the name we used that is not theirs. */
+export function speakerFirstName(cargo,said) {
+   if(cargo.nameDeclined!==true)cargo.speakerNot=String(cargo.displayName || '');
+   const name=String(said || '').replace(/\\/g,'').replace(/[\s.,!?¡¿]+$/,'').trim();
+   if(!/^\p{L}[\p{L}'’.-]*(?: \p{L}[\p{L}'’.-]*){0,2}$/u.test(name) || name.length>40 || name.toLowerCase()===cargo.speakerNot.toLowerCase())return '';
+   return /\p{Lu}/u.test(name)?name:name.replace(/(^|[ '’-])(\p{L})/gu,(m,a,c)=>a+c.toUpperCase());
+}
+export function speakerReply(cargo,kind,name) {
+   const ask=name || kind==='no_name'?'':kind==='not_named' && !cargo.speakerAsked?'who':kind==='speaker' && !cargo.speakerName && cargo.speakerAsked!=='name'?'name':'';
+   cargo.nameDeclined=true;
+   if(name)cargo.speakerName=name;
+   else if(kind==='not_named')cargo.speakerName='';
+   if(ask)cargo.speakerAsked=ask;
+   cargo.speakerQuestion=ask==='who'?'Sorry, who am I speaking with?':ask?'Understood. And what is your name, please?':'';
+   cargo.speakerQuestion_es=ask==='who'?'Disculpe, ¿con quién tengo el gusto de hablar?':ask?'Entendido. ¿Y cuál es su nombre, por favor?':'';
+   return !ask;
+}
+const speakerOffer=worker('speaker-choices','SpeakerChoices','The reply choices of a question that names the caller from an account, in cargo.speakerChoices: not that person, calling for them, or (once asked) their name.',{parameters:[param('named','The question names the caller from an account','boolean')],contract:{role:'worker',summary:'Reply choices about who is speaking',result:{path:'cargo.speakerChoices',type:'array'}},steps:[
+   effect('speaker_choices','(cargo.speakerChoices='+expression(speakerChoices,'cargo','named === true')+',true)')]});
+const speakerTake=worker('speaker-name','SpeakerName',"Take a picked speaker choice: call the caller by the name given, or put the name question in cargo.speakerQuestion for the caller's next question.",{parameters:[param('kind','The picked choice'),param('name','The name given')],variables:vars({first:'',said:false,stored:''}),contract:{role:'worker',summary:'The name of the person speaking',tools:['set-user-name']},steps:[
+   set('speaker_first','first',expression(speakerFirstName,'cargo','name')),
+   set('speaker_reply','said',expression(speakerReply,'cargo','kind','first')),
+   // no name: the account's is dropped; a name already given is kept unless it is the one refused
+   when('speaker_store',"!!first || !cargo.speakerName",{id:'speaker_store_tool',type:'CALL-TOOL',tool:'set-user-name',variable:'stored',args:{name:'{{first}}',container:'{{cargo}}'},onFail:set('speaker_store_failed','stored',"''")}),
+   when('speaker_said','said',say('speaker_line',"{{first ? 'Thank you, ' + first + '.' : 'Understood.'}}","{{first ? 'Gracias, ' + first + '.' : 'Entendido.'}}"))]});
 // What the reply ranker may take at the code question beside the code: the step's offers. Email and another account are
 // offered only where the step offers them (a code sent by text; a caller-ID preselection, or a tenant that takes an account
 // number: its contact question's account_pattern or its code_validator; owner 2026-12-21: a question whether an account number
@@ -400,9 +439,13 @@ const OTP_WORDS={
 // (Codex review 2026-12-27); until the phone is said lost, the option names both.
 const OTP_REPLY_CHOICES=[{key:'email',label:'asks for the code by email, or to use their email instead of the phone'},{key:'another_account',label:'use another account, or an account number'},{key:'no_other_account',label:'says they have no other account, this is their only one'},
    {key:'where',label:'asks where the code was sent'},{key:'cannot_find',label:'looked for the code and cannot find or see it'},{key:'another_way',label:'asks for another way to get the code, without naming email'},{key:'resend',label:'says they have not received the code, or asks for it to be sent again'},{key:'has_code',label:'has the code now or is getting it (here it is, one moment, let me look)'},{key:'no_phone',label:'does not have that phone or cannot use it now (no longer has it, lost it, it is off or out of battery)'},{key:'no_contact',phone_lost:false,label:'has neither the phone nor the email the codes go to, or cannot get into either one'},{key:'no_contact',phone_lost:true,label:'no longer has the email the code went to, or has neither the phone nor the email (cannot receive the code anywhere)'},{key:'later',label:'is busy right now (driving, at work) and will look for the code later'},{key:'__agent',label:'speak with a person (a live agent)'}];
-const validateCode=worker('validate-otp-code','ValidateOtpCode','Validate a challenge response with explicit bounded retries, alternate-contact handling and tenant callbacks.',{loopBound:'3 mismatches, 3 format misses, 2 resends, 3 sends per contact',variables:vars({otp_phrases:OTP_WORDS,email_too:false,no_code_given:false,wants_other_account:false,other_account_given:false,otp_validation_result:false,whatsapp_invite_sent:false,invite_text:'',otp_cancel:'contact-support',answer_key:'',answer_value:'',otp_reply_choices:OTP_REPLY_CHOICES,otp_words:'',otp_offers:[],otp_reply:{},otp_where:'',otp_where_es:'',otp_last_six:'',otp_last_six_ok:false}),contract:{role:'gate',summary:'Validate the active one-time challenge',tools:['validate-otp','send-whatsapp-invite'],result:{path:'cargo.otpVerified',type:'boolean'}},steps:[
+const validateCode=worker('validate-otp-code','ValidateOtpCode','Validate a challenge response with explicit bounded retries, alternate-contact handling and tenant callbacks.',{loopBound:'3 mismatches, 3 format misses, 2 resends, 3 sends per contact',variables:vars({otp_phrases:OTP_WORDS,email_too:false,no_code_given:false,wants_other_account:false,other_account_given:false,otp_validation_result:false,whatsapp_invite_sent:false,invite_text:'',otp_cancel:'contact-support',answer_key:'',answer_value:'',otp_reply_choices:OTP_REPLY_CHOICES,otp_words:'',otp_offers:[],otp_reply:{},otp_where:'',otp_where_es:'',otp_last_six:'',otp_last_six_ok:false,otp_asked:'',otp_name_asked:false,otp_named:false,otp_speaker_kind:'',otp_speaker_name:''}),contract:{role:'gate',summary:'Validate the active one-time challenge',tools:['validate-otp','send-whatsapp-invite'],result:{path:'cargo.otpVerified',type:'boolean'}},steps:[
    set('otp_cancel','otp_cancel',"cargo.authCancelFlow || 'contact-support'"),
    set('otp_email_too_ready','email_too',"!!(cargo.otp_cell_number && cargo.otpAltSent !== true && cargo.otpAltSent !== 'failed' && validateEmail(String(cargo.otpAltEmail || '')))"),
+   set('otp_named','otp_named','!!(cargo.callerPreselected && cargo.callerNamed && cargo.displayName)'),
+   call('otp_speaker_offer','speaker-choices',{named:'{{otp_named}}'}),
+   set('otp_asked','otp_asked',"cargo.speakerQuestion ? cargo.speakerQuestion+' ('+cargo.speakerQuestion_es+')' : 'Please say the 6-digit verification code I sent you. (Por favor diga el código de verificación de 6 dígitos que le envié.)'"),
+   set('otp_name_asked','otp_name_asked','!!cargo.speakerQuestion'),effect('otp_name_question_said',"(cargo.speakerQuestion='',true)"),
    set('otp_reset_no_code','no_code_given','false'),set('otp_reset_invite','whatsapp_invite_sent','false'),set('otp_reset_callback','answer_key',"''"),
    // Seven or more digits: the last six are tried as the code before the tenant reads the digits (owner 2026-12-05; prod
    // 12-04 'Código 5 5 3 2 4 2 4' was looked up as an account and a stranger got a code). A match verifies; a miss goes on as before.
@@ -457,11 +500,17 @@ const validateCode=worker('validate-otp-code','ValidateOtpCode','Validate a chal
    // new request.
    // until 2026-12-21: another_account only after a caller-ID preselection: (c.key !== 'another_account' || !!cargo.callerPreselected)
    set('otp_offers','otp_offers',"otp_reply_choices.filter(function(c){return ((c.key !== 'email' && c.key !== 'no_contact') || !!cargo.otp_cell_number) && (c.phone_lost === undefined || c.phone_lost === (cargo.otpPhoneLost === true && cargo.otpAltSent === true)) && (c.key !== 'another_account' || !!cargo.callerPreselected || !!(cargo.contactOptions && cargo.contactOptions.account_pattern) || !!(cargo.authOptions && cargo.authOptions.code_validator)) && (c.key !== 'no_other_account' || !!(cargo.callerPreselected && cargo.authOptions && cargo.authOptions.other_whole_answer));})"
+      +".concat(cargo.speakerChoices || [])"
       +".concat(((typeof $callers !== 'undefined' && $callers && $callers['authenticate-user']) || []).map(function(c){return {key:'usecase:'+c.id,label:'states the reason for the call: '+c.label};}))"
       +".concat(((typeof $gateExits !== 'undefined' && $gateExits && $gateExits['authenticate-user']) || []).map(function(a){return {key:'exit:'+a.key,label:a.label,route:'new_request'};}))"),
-   when('otp_off_topic','no_code_given',{id:'otp_reply_rank',type:'DISPATCH',onResponse:'continue',responseContext:'Please say the 6-digit verification code I sent you. (Por favor diga el código de verificación de 6 dígitos que le envié.)',responseChoices:'otp_offers',responseVariable:'otp_reply',onNoIntent:'stay'}),
+   when('otp_off_topic','no_code_given',{id:'otp_reply_rank',type:'DISPATCH',onResponse:'continue',responseContext:'{{otp_asked}}',responseChoices:'otp_offers',responseVariable:'otp_reply',onNoIntent:'stay'}),
    set('otp_where','otp_where',expression(otpWhere,'cargo')),set('otp_where_es','otp_where_es',expression(otpWhere,'cargo','true')),
    set('otp_reply_picked','no_code_given',"no_code_given && !(otp_reply && otp_reply.key && String(otp_reply.key).indexOf('usecase:') !== 0)"),
+   // Who is speaking: a picked choice, or anything else said to the name question, which is not asked again.
+   set('otp_speaker_kind','otp_speaker_kind',"otp_reply && ['not_named','speaker','no_name'].includes(otp_reply.key) ? otp_reply.key : otp_name_asked && no_code_given && !(otp_reply && otp_reply.key) ? 'no_name' : ''"),
+   set('otp_speaker_name','otp_speaker_name',"String(otp_speaker_kind && otp_reply && otp_reply.arguments && otp_reply.arguments.name || '')"),
+   when('otp_speaker','otp_speaker_kind',call('otp_speaker_take','speaker-name',{kind:'{{otp_speaker_kind}}',name:'{{otp_speaker_name}}'})),
+   set('otp_speaker_answered','no_code_given',"no_code_given && !otp_speaker_kind"),
    // "Aquí está", "one moment, let me look" (owner 2026-11-23; prod 11-22 11:48 ended verification as a third word miss): the caller
    // is answering, so it is no miss. Its own bound: from the fourth, it counts as a word miss again.
    set('otp_hold_cap','no_code_given',"no_code_given || !!(otp_reply && otp_reply.key === 'has_code' && (cargo.otpCodeHolds=Number(cargo.otpCodeHolds || 0)+1) > 3)"),
@@ -645,5 +694,5 @@ const failed=worker('verification-failed','VerificationFailed','End a verificati
 // gives the global exit its own path with a flow that `wraps` this one; the engine then starts that wrapper.
 const globalExit=worker('global-exit','GlobalExit','Worker (started by the engine): the caller exited; say the process was cancelled at their request (thanks when the outcome in force is resolved) and offer more help.',{scope:'isolated',version:'1.1.0',parameters:[param('exit_outcome','The declared outcome in force when the caller exited (resolved: thanks)'),param('support_context','What the caller needed help with (the question\'s exit_context), English; not spoken since 1.52.0'),param('support_context_es','The same in Spanish')],steps:[
    {id:'global_exit_say',type:'SAY',value:"{{exit_outcome === 'resolved' ? 'Thank you for contacting us! Is there anything else I can help you with?' : 'The process has been cancelled at your request. Is there anything else I can help you with?'}}",value_es:"{{exit_outcome === 'resolved' ? '¡Gracias por comunicarse con nosotros! ¿Hay algo más en lo que pueda ayudarle?' : 'El proceso fue cancelado a petición suya. ¿Hay algo más en lo que pueda ayudarle?'}}",outcome:"{{exit_outcome === 'resolved' ? 'resolved' : 'user_aborted'}}",reason:"{{exit_outcome === 'resolved' ? 'left_after_resolved' : 'exit_requested'}}"}]});
-export const FLOWS=[taskGate,resume,service,rawTransport,contact,misread,declined,splitFailed,rejected,auth,code,validateCode,emailToo,retry,email,failed,globalExit];
+export const FLOWS=[speakerOffer,speakerTake,taskGate,resume,service,rawTransport,contact,misread,declined,splitFailed,rejected,auth,code,validateCode,emailToo,retry,email,failed,globalExit];
 

@@ -753,7 +753,8 @@ const readFormChoice={
   WHEN('choice_none','!picked && '+HAS_WORD_JS,rankedMiss('choice_miss')),
   WHEN('choice_none_wordless','!picked && !'+HAS_WORD_JS,SIDE('choice_wordless_miss','(missFormInput(cargo,form,input),true)')),
   WHEN('choice_none_end','!picked',END('choice_none_done')),
-  SIDE('choice_take',"(cargo.choice=picked,cargo.choiceText=picked,true)"),
+  // the pick's arguments, for the input's validator
+  SIDE('choice_take',"(cargo.choice=picked,cargo.choiceText=picked,cargo.choiceArguments=reply && reply.arguments || null,true)"),
   // SET('choice_read','reading',"owner ? enrichFormMatches(readFormAnswer(picked, chain, owner, picked, []), chain, form, [owner.name], owner.name) : enrichFormMatches(readFormAnswer(picked, chain, { form: form, name: input }, picked, []), chain, form, [input], input)"), // until 2026-12-17
   // A pick that fills another input than the one asked is out of order, as the word reader marks it, so it is acknowledged
   // (owner 2026-11-02; prod 2026-12-17 CAea0ffd: "Ingresar tarjeta nueva." at the sub-account question was kept silently).

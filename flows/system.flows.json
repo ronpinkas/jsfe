@@ -581,7 +581,7 @@
             "id": "auth_decline_state",
             "type": "SET",
             "variable": "noop",
-            "value": "(cargo.callerDeclined=true,cargo.callerPreselected=false,cargo.otpHash=null,cargo.otpAltHash=null,cargo.otpAltTimestamp=null,cargo.contactIntroSkip=true,cargo.callerNamed ? (cargo.displayName='',cargo.displayNameSetBy='flow',cargo.callerNamed=false) : true,true)"
+            "value": "(cargo.callerDeclined=true,cargo.callerPreselected=false,cargo.otpHash=null,cargo.otpAltHash=null,cargo.otpAltTimestamp=null,cargo.contactIntroSkip=true,cargo.callerNamed ? (cargo.speakerName ? true : (cargo.displayName='',cargo.displayNameSetBy='flow'),cargo.callerNamed=false) : true,cargo.nameDeclined=!!cargo.speakerName,true)"
           },
           "default": {
             "id": "auth_declined_caller_skip",
@@ -696,6 +696,12 @@
         "type": "SET",
         "variable": "cancel_flow",
         "value": "cancel_flow || 'contact-support'"
+      },
+      {
+        "id": "auth_speaker_reset",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(cargo.speakerQuestion='',true)"
       },
       {
         "id": "auth_options",
@@ -2489,13 +2495,13 @@
         "id": "otp_question",
         "type": "SET",
         "variable": "otp_question",
-        "value": "(function otpPrompt(cargo,es=false) {\n   const verb=es?cargo.verb_es:cargo.verb,number=String(cargo.otp_cell_number || '').replace(/\\D/g,'').slice(-4),tail=cargo.voice?number.split('').join(', '):number;\n   // until 2026-12-18: const where=cargo.otpSentOn==='whatsapp'?(es?'que le acabo de enviar aquí en este chat':'I just sent you here in this chat'):(es?'que recibió en ':'you received at ')+(cargo.otp_cell_number?(es?'celular que termina con ':'cell ending with ')+tail:(es?'correo electrónico: ':'email: ')+String(cargo.otp_email || ''));\n   // The email is masked as the cell is: the caller is not verified yet (owner 2026-12-18).\n   const email=maskEmail(cargo.otp_email,cargo.voice,es?'es':'en');\n   const where=cargo.otpSentOn==='whatsapp'?(es?'que le acabo de enviar aquí en este chat':'I just sent you here in this chat'):(es?'que recibió en ':'you received at ')+(cargo.otp_cell_number?(es?'celular que termina con ':'cell ending with ')+tail:(es?'su correo':'your email')+(email?' '+email:''));\n   const also=cargo.otp_cell_number && cargo.otpAltSent === true?(es?' o en su correo ':' or at your email ')+maskEmail(cargo.otpAltEmail,cargo.voice,es?'es':'en'):'';\n   const name=cargo.callerPreselected && cargo.callerNamed && cargo.displayName?cargo.displayName:'';\n   const lead=String((es?cargo.otpIntro_es:cargo.otpIntro) || '');\n   return (lead?lead+' ':'')+(name?name+(es?', por favor':', please'):es?'Por favor':'Please')+' '+verb+' '+(cargo.voice?es?'o ingrese ':'or enter ':'')+(es?'el código de verificación de 6 dígitos ':'the 6-digit verification code ')+where+also+'. '+(es?`También puede ${cargo.voice?'presionar * o decir':'escribir'} SALIR para cancelar.`:`You can also ${cargo.voice?'press * or ':''}${verb} EXIT to cancel.`)+(cargo.callerPreselected?(es?` Para usar otra cuenta, ${verb} OTRA CUENTA.`:` To use another account, ${verb} ANOTHER ACCOUNT.`):'');\n})(cargo)"
+        "value": "(function otpPrompt(cargo,es=false) {\n   if(cargo.speakerQuestion)return es?cargo.speakerQuestion_es:cargo.speakerQuestion;\n   const verb=es?cargo.verb_es:cargo.verb,number=String(cargo.otp_cell_number || '').replace(/\\D/g,'').slice(-4),tail=cargo.voice?number.split('').join(', '):number;\n   // until 2026-12-18: const where=cargo.otpSentOn==='whatsapp'?(es?'que le acabo de enviar aquí en este chat':'I just sent you here in this chat'):(es?'que recibió en ':'you received at ')+(cargo.otp_cell_number?(es?'celular que termina con ':'cell ending with ')+tail:(es?'correo electrónico: ':'email: ')+String(cargo.otp_email || ''));\n   // The email is masked as the cell is: the caller is not verified yet (owner 2026-12-18).\n   const email=maskEmail(cargo.otp_email,cargo.voice,es?'es':'en');\n   const where=cargo.otpSentOn==='whatsapp'?(es?'que le acabo de enviar aquí en este chat':'I just sent you here in this chat'):(es?'que recibió en ':'you received at ')+(cargo.otp_cell_number?(es?'celular que termina con ':'cell ending with ')+tail:(es?'su correo':'your email')+(email?' '+email:''));\n   const also=cargo.otp_cell_number && cargo.otpAltSent === true?(es?' o en su correo ':' or at your email ')+maskEmail(cargo.otpAltEmail,cargo.voice,es?'es':'en'):'';\n   const name=cargo.callerPreselected && cargo.callerNamed && cargo.displayName && cargo.nameDeclined!==true?cargo.displayName:'';\n   const lead=String((es?cargo.otpIntro_es:cargo.otpIntro) || '');\n   return (lead?lead+' ':'')+(name?name+(es?', por favor':', please'):es?'Por favor':'Please')+' '+verb+' '+(cargo.voice?es?'o ingrese ':'or enter ':'')+(es?'el código de verificación de 6 dígitos ':'the 6-digit verification code ')+where+also+'. '+(es?`También puede ${cargo.voice?'presionar * o decir':'escribir'} SALIR para cancelar.`:`You can also ${cargo.voice?'press * or ':''}${verb} EXIT to cancel.`)+(cargo.callerPreselected?(es?` Para usar otra cuenta, ${verb} OTRA CUENTA.`:` To use another account, ${verb} ANOTHER ACCOUNT.`):'');\n})(cargo)"
       },
       {
         "id": "otp_question_es",
         "type": "SET",
         "variable": "otp_question_es",
-        "value": "(function otpPrompt(cargo,es=false) {\n   const verb=es?cargo.verb_es:cargo.verb,number=String(cargo.otp_cell_number || '').replace(/\\D/g,'').slice(-4),tail=cargo.voice?number.split('').join(', '):number;\n   // until 2026-12-18: const where=cargo.otpSentOn==='whatsapp'?(es?'que le acabo de enviar aquí en este chat':'I just sent you here in this chat'):(es?'que recibió en ':'you received at ')+(cargo.otp_cell_number?(es?'celular que termina con ':'cell ending with ')+tail:(es?'correo electrónico: ':'email: ')+String(cargo.otp_email || ''));\n   // The email is masked as the cell is: the caller is not verified yet (owner 2026-12-18).\n   const email=maskEmail(cargo.otp_email,cargo.voice,es?'es':'en');\n   const where=cargo.otpSentOn==='whatsapp'?(es?'que le acabo de enviar aquí en este chat':'I just sent you here in this chat'):(es?'que recibió en ':'you received at ')+(cargo.otp_cell_number?(es?'celular que termina con ':'cell ending with ')+tail:(es?'su correo':'your email')+(email?' '+email:''));\n   const also=cargo.otp_cell_number && cargo.otpAltSent === true?(es?' o en su correo ':' or at your email ')+maskEmail(cargo.otpAltEmail,cargo.voice,es?'es':'en'):'';\n   const name=cargo.callerPreselected && cargo.callerNamed && cargo.displayName?cargo.displayName:'';\n   const lead=String((es?cargo.otpIntro_es:cargo.otpIntro) || '');\n   return (lead?lead+' ':'')+(name?name+(es?', por favor':', please'):es?'Por favor':'Please')+' '+verb+' '+(cargo.voice?es?'o ingrese ':'or enter ':'')+(es?'el código de verificación de 6 dígitos ':'the 6-digit verification code ')+where+also+'. '+(es?`También puede ${cargo.voice?'presionar * o decir':'escribir'} SALIR para cancelar.`:`You can also ${cargo.voice?'press * or ':''}${verb} EXIT to cancel.`)+(cargo.callerPreselected?(es?` Para usar otra cuenta, ${verb} OTRA CUENTA.`:` To use another account, ${verb} ANOTHER ACCOUNT.`):'');\n})(cargo,true)"
+        "value": "(function otpPrompt(cargo,es=false) {\n   if(cargo.speakerQuestion)return es?cargo.speakerQuestion_es:cargo.speakerQuestion;\n   const verb=es?cargo.verb_es:cargo.verb,number=String(cargo.otp_cell_number || '').replace(/\\D/g,'').slice(-4),tail=cargo.voice?number.split('').join(', '):number;\n   // until 2026-12-18: const where=cargo.otpSentOn==='whatsapp'?(es?'que le acabo de enviar aquí en este chat':'I just sent you here in this chat'):(es?'que recibió en ':'you received at ')+(cargo.otp_cell_number?(es?'celular que termina con ':'cell ending with ')+tail:(es?'correo electrónico: ':'email: ')+String(cargo.otp_email || ''));\n   // The email is masked as the cell is: the caller is not verified yet (owner 2026-12-18).\n   const email=maskEmail(cargo.otp_email,cargo.voice,es?'es':'en');\n   const where=cargo.otpSentOn==='whatsapp'?(es?'que le acabo de enviar aquí en este chat':'I just sent you here in this chat'):(es?'que recibió en ':'you received at ')+(cargo.otp_cell_number?(es?'celular que termina con ':'cell ending with ')+tail:(es?'su correo':'your email')+(email?' '+email:''));\n   const also=cargo.otp_cell_number && cargo.otpAltSent === true?(es?' o en su correo ':' or at your email ')+maskEmail(cargo.otpAltEmail,cargo.voice,es?'es':'en'):'';\n   const name=cargo.callerPreselected && cargo.callerNamed && cargo.displayName && cargo.nameDeclined!==true?cargo.displayName:'';\n   const lead=String((es?cargo.otpIntro_es:cargo.otpIntro) || '');\n   return (lead?lead+' ':'')+(name?name+(es?', por favor':', please'):es?'Por favor':'Please')+' '+verb+' '+(cargo.voice?es?'o ingrese ':'or enter ':'')+(es?'el código de verificación de 6 dígitos ':'the 6-digit verification code ')+where+also+'. '+(es?`También puede ${cargo.voice?'presionar * o decir':'escribir'} SALIR para cancelar.`:`You can also ${cargo.voice?'press * or ':''}${verb} EXIT to cancel.`)+(cargo.callerPreselected?(es?` Para usar otra cuenta, ${verb} OTRA CUENTA.`:` To use another account, ${verb} ANOTHER ACCOUNT.`):'');\n})(cargo,true)"
       },
       {
         "id": "otp_intro_said",
@@ -2902,6 +2908,26 @@
         "type": "boolean",
         "value": false
       },
+      "otp_asked": {
+        "type": "string",
+        "value": ""
+      },
+      "otp_name_asked": {
+        "type": "boolean",
+        "value": false
+      },
+      "otp_named": {
+        "type": "boolean",
+        "value": false
+      },
+      "otp_speaker_kind": {
+        "type": "string",
+        "value": ""
+      },
+      "otp_speaker_name": {
+        "type": "string",
+        "value": ""
+      },
       "contract": {
         "type": "object",
         "value": {
@@ -3010,6 +3036,39 @@
         "type": "SET",
         "variable": "email_too",
         "value": "!!(cargo.otp_cell_number && cargo.otpAltSent !== true && cargo.otpAltSent !== 'failed' && validateEmail(String(cargo.otpAltEmail || '')))"
+      },
+      {
+        "id": "otp_named",
+        "type": "SET",
+        "variable": "otp_named",
+        "value": "!!(cargo.callerPreselected && cargo.callerNamed && cargo.displayName)"
+      },
+      {
+        "id": "otp_speaker_offer",
+        "type": "FLOW",
+        "value": "speaker-choices",
+        "callType": "call",
+        "parameters": {
+          "named": "{{otp_named}}"
+        }
+      },
+      {
+        "id": "otp_asked",
+        "type": "SET",
+        "variable": "otp_asked",
+        "value": "cargo.speakerQuestion ? cargo.speakerQuestion+' ('+cargo.speakerQuestion_es+')' : 'Please say the 6-digit verification code I sent you. (Por favor diga el código de verificación de 6 dígitos que le envié.)'"
+      },
+      {
+        "id": "otp_name_asked",
+        "type": "SET",
+        "variable": "otp_name_asked",
+        "value": "!!cargo.speakerQuestion"
+      },
+      {
+        "id": "otp_name_question_said",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(cargo.speakerQuestion='',true)"
       },
       {
         "id": "otp_reset_no_code",
@@ -3332,7 +3391,7 @@
         "id": "otp_offers",
         "type": "SET",
         "variable": "otp_offers",
-        "value": "otp_reply_choices.filter(function(c){return ((c.key !== 'email' && c.key !== 'no_contact') || !!cargo.otp_cell_number) && (c.phone_lost === undefined || c.phone_lost === (cargo.otpPhoneLost === true && cargo.otpAltSent === true)) && (c.key !== 'another_account' || !!cargo.callerPreselected || !!(cargo.contactOptions && cargo.contactOptions.account_pattern) || !!(cargo.authOptions && cargo.authOptions.code_validator)) && (c.key !== 'no_other_account' || !!(cargo.callerPreselected && cargo.authOptions && cargo.authOptions.other_whole_answer));}).concat(((typeof $callers !== 'undefined' && $callers && $callers['authenticate-user']) || []).map(function(c){return {key:'usecase:'+c.id,label:'states the reason for the call: '+c.label};})).concat(((typeof $gateExits !== 'undefined' && $gateExits && $gateExits['authenticate-user']) || []).map(function(a){return {key:'exit:'+a.key,label:a.label,route:'new_request'};}))"
+        "value": "otp_reply_choices.filter(function(c){return ((c.key !== 'email' && c.key !== 'no_contact') || !!cargo.otp_cell_number) && (c.phone_lost === undefined || c.phone_lost === (cargo.otpPhoneLost === true && cargo.otpAltSent === true)) && (c.key !== 'another_account' || !!cargo.callerPreselected || !!(cargo.contactOptions && cargo.contactOptions.account_pattern) || !!(cargo.authOptions && cargo.authOptions.code_validator)) && (c.key !== 'no_other_account' || !!(cargo.callerPreselected && cargo.authOptions && cargo.authOptions.other_whole_answer));}).concat(cargo.speakerChoices || []).concat(((typeof $callers !== 'undefined' && $callers && $callers['authenticate-user']) || []).map(function(c){return {key:'usecase:'+c.id,label:'states the reason for the call: '+c.label};})).concat(((typeof $gateExits !== 'undefined' && $gateExits && $gateExits['authenticate-user']) || []).map(function(a){return {key:'exit:'+a.key,label:a.label,route:'new_request'};}))"
       },
       {
         "id": "otp_off_topic",
@@ -3342,7 +3401,7 @@
             "id": "otp_reply_rank",
             "type": "DISPATCH",
             "onResponse": "continue",
-            "responseContext": "Please say the 6-digit verification code I sent you. (Por favor diga el código de verificación de 6 dígitos que le envié.)",
+            "responseContext": "{{otp_asked}}",
             "responseChoices": "otp_offers",
             "responseVariable": "otp_reply",
             "onNoIntent": "stay"
@@ -3372,6 +3431,46 @@
         "type": "SET",
         "variable": "no_code_given",
         "value": "no_code_given && !(otp_reply && otp_reply.key && String(otp_reply.key).indexOf('usecase:') !== 0)"
+      },
+      {
+        "id": "otp_speaker_kind",
+        "type": "SET",
+        "variable": "otp_speaker_kind",
+        "value": "otp_reply && ['not_named','speaker','no_name'].includes(otp_reply.key) ? otp_reply.key : otp_name_asked && no_code_given && !(otp_reply && otp_reply.key) ? 'no_name' : ''"
+      },
+      {
+        "id": "otp_speaker_name",
+        "type": "SET",
+        "variable": "otp_speaker_name",
+        "value": "String(otp_speaker_kind && otp_reply && otp_reply.arguments && otp_reply.arguments.name || '')"
+      },
+      {
+        "id": "otp_speaker",
+        "type": "CASE",
+        "branches": {
+          "condition: otp_speaker_kind": {
+            "id": "otp_speaker_take",
+            "type": "FLOW",
+            "value": "speaker-name",
+            "callType": "call",
+            "parameters": {
+              "kind": "{{otp_speaker_kind}}",
+              "name": "{{otp_speaker_name}}"
+            }
+          },
+          "default": {
+            "id": "otp_speaker_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "otp_speaker_answered",
+        "type": "SET",
+        "variable": "no_code_given",
+        "value": "no_code_given && !otp_speaker_kind"
       },
       {
         "id": "otp_hold_cap",
@@ -19373,7 +19472,7 @@
         "id": "choice_take",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "(cargo.choice=picked,cargo.choiceText=picked,true)"
+        "value": "(cargo.choice=picked,cargo.choiceText=picked,cargo.choiceArguments=reply && reply.arguments || null,true)"
       },
       {
         "id": "choice_read",
@@ -25337,6 +25436,180 @@
           },
           "default": {
             "id": "gate_args_found_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      }
+    ],
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "shared",
+    "version": "1.0.0",
+    "id": "speaker-choices",
+    "name": "SpeakerChoices",
+    "description": "The reply choices of a question that names the caller from an account, in cargo.speakerChoices: not that person, calling for them, or (once asked) their name.",
+    "parameters": [
+      {
+        "name": "named",
+        "type": "boolean",
+        "description": "The question names the caller from an account"
+      }
+    ],
+    "steps": [
+      {
+        "id": "speaker-choices_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "speaker_choices",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(cargo.speakerChoices=(function speakerChoices(cargo,named) {\n   const asked=!!cargo.speakerQuestion,parameters=[{name:'name',type:'string',description:\"The speaker's own proper name, such as Rosa, copied exactly as they say it. Leave it out when they give only who they are to someone (his wife, the son), or name only the person they are not or are calling for.\"}];\n   if(!named && cargo.nameDeclined!==true)return [];\n   return [{key:'not_named',label:'says they are not the person named',parameters},\n      {key:'speaker',label:asked?'says their own name, or who they are to the person named':'says they are calling for the person named, as a relative or helper; not that someone else has the phone',parameters}]\n      .concat(asked?[{key:'no_name',label:'does not want to give their name',negative:true}]:[]);\n})(cargo,named === true),true)"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Reply choices about who is speaking",
+          "result": {
+            "path": "cargo.speakerChoices",
+            "type": "array"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "shared",
+    "version": "1.0.0",
+    "id": "speaker-name",
+    "name": "SpeakerName",
+    "description": "Take a picked speaker choice: call the caller by the name given, or put the name question in cargo.speakerQuestion for the caller's next question.",
+    "parameters": [
+      {
+        "name": "kind",
+        "type": "string",
+        "description": "The picked choice"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "description": "The name given"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "first": {
+        "type": "string",
+        "value": ""
+      },
+      "said": {
+        "type": "boolean",
+        "value": false
+      },
+      "stored": {
+        "type": "string",
+        "value": ""
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "The name of the person speaking",
+          "tools": [
+            "set-user-name"
+          ],
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "speaker-name_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "speaker_first",
+        "type": "SET",
+        "variable": "first",
+        "value": "(function speakerFirstName(cargo,said) {\n   if(cargo.nameDeclined!==true)cargo.speakerNot=String(cargo.displayName || '');\n   const name=String(said || '').replace(/\\\\/g,'').replace(/[\\s.,!?¡¿]+$/,'').trim();\n   if(!/^\\p{L}[\\p{L}'’.-]*(?: \\p{L}[\\p{L}'’.-]*){0,2}$/u.test(name) || name.length>40 || name.toLowerCase()===cargo.speakerNot.toLowerCase())return '';\n   return /\\p{Lu}/u.test(name)?name:name.replace(/(^|[ '’-])(\\p{L})/gu,(m,a,c)=>a+c.toUpperCase());\n})(cargo,name)"
+      },
+      {
+        "id": "speaker_reply",
+        "type": "SET",
+        "variable": "said",
+        "value": "(function speakerReply(cargo,kind,name) {\n   const ask=name || kind==='no_name'?'':kind==='not_named' && !cargo.speakerAsked?'who':kind==='speaker' && !cargo.speakerName && cargo.speakerAsked!=='name'?'name':'';\n   cargo.nameDeclined=true;\n   if(name)cargo.speakerName=name;\n   else if(kind==='not_named')cargo.speakerName='';\n   if(ask)cargo.speakerAsked=ask;\n   cargo.speakerQuestion=ask==='who'?'Sorry, who am I speaking with?':ask?'Understood. And what is your name, please?':'';\n   cargo.speakerQuestion_es=ask==='who'?'Disculpe, ¿con quién tengo el gusto de hablar?':ask?'Entendido. ¿Y cuál es su nombre, por favor?':'';\n   return !ask;\n})(cargo,kind,first)"
+      },
+      {
+        "id": "speaker_store",
+        "type": "CASE",
+        "branches": {
+          "condition: !!first || !cargo.speakerName": {
+            "id": "speaker_store_tool",
+            "type": "CALL-TOOL",
+            "tool": "set-user-name",
+            "variable": "stored",
+            "args": {
+              "name": "{{first}}",
+              "container": "{{cargo}}"
+            },
+            "onFail": {
+              "id": "speaker_store_failed",
+              "type": "SET",
+              "variable": "stored",
+              "value": "''"
+            }
+          },
+          "default": {
+            "id": "speaker_store_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "speaker_said",
+        "type": "CASE",
+        "branches": {
+          "condition: said": {
+            "id": "speaker_line",
+            "type": "SAY",
+            "value": "{{first ? 'Thank you, ' + first + '.' : 'Understood.'}}",
+            "value_es": "{{first ? 'Gracias, ' + first + '.' : 'Entendido.'}}"
+          },
+          "default": {
+            "id": "speaker_said_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"

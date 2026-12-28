@@ -1,7 +1,7 @@
 # System flows
 
 <!-- generated:start -->
-100 flows (3 entry points), 15 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
+102 flows (3 entry points), 15 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
 
 ```mermaid
 flowchart LR
@@ -128,6 +128,8 @@ flowchart LR
 | [store-city-declined](store-city-declined.md) | steps | NO to the store city: the caller's own words are searched, as said. |
 | [nearby-sound-alikes](nearby-sound-alikes.md) | steps | The known places (anchors) a heard place name may really be: those it sounds like, when it is far from every anchor or is no place at all. |
 | [gate-form-answer](gate-form-answer.md) | steps | Judge an unconfirmed answer with the reply ranker before the form accepts or refuses it. |
+| [speaker-choices](speaker-choices.md) | steps | The reply choices of a question that names the caller from an account, in cargo.speakerChoices: not that person, calling for them, or (once… |
+| [speaker-name](speaker-name.md) | steps | Take a picked speaker choice: call the caller by the name given, or put the name question in cargo.speakerQuestion for the caller's next qu… |
 <!-- generated:end -->
 
 ## How to read these docs
@@ -183,6 +185,9 @@ Each flow page has a generated part (facts and charts, rewritten from `flows/sys
 | `cargo.authOptions` | written by authenticate-user; read by authenticate-user when `retrying` | `{ retry_flow, cancel_flow, email_validator, cell_validator, code_validator, answer_handler, retry_returns }` of the authentication in progress, written at its start. A retry from the menu (`retrying: true`) restores all seven from it. validate-otp-code reads `code_validator` and `answer_handler` from it; a `code_validator` answering `answer_key: 'code_notice'` has said why the answer is not taken: the code question is asked again and it counts as a format miss |
 | `cargo.authRetry` | written by authenticate-user; read by the flow that called it | true when this run of authenticate-user is a retry from the menu with no contact and the authentication was started with `retry_returns: true`; authenticate-user then ends at once so its caller asks for the contact its own way. False on every other run. No system flow reads it |
 | `cargo.authOtherAccount` | written by validate-otp-code; read by the flow that called authenticate-user | the account the caller named at the code question, when the authentication's `code_validator` answered `answer_key: 'another_account'` with it as `answer_value`. No system flow reads it |
+| `cargo.nameDeclined` | written by speaker-name; reset by authenticate-user (ANOTHER ACCOUNT) | true once the caller said they are not the person named from an account, or call for them. An account's name is then not said: a tenant that names the caller after verification reads it before `set-user-name`, and resets it to `!!cargo.speakerName` when it forgets the account |
+| `cargo.speakerName` | written by speaker-name | the name that caller gave for themselves; it outlives a change of account |
+| `cargo.speakerQuestion` | written by speaker-name; cleared by the question that asked it | the name question, asked once in place of the current question: `otpPrompt` says it, and a form input's `refresh` flow words its question with it. A question that names the caller calls `speaker-choices` for its reply choices and `speaker-name` for a pick |
 | `cargo.callerDeclined` | written by authenticate-user (ANOTHER ACCOUNT); read by get-cell-or-email | true once the caller said ANOTHER ACCOUNT after the caller ID was used without asking. For the rest of the session get-cell-or-email treats `caller_on_file` as `'no'`: the caller ID is neither offered nor used |
 | `cargo.gcePartial` | get-cell-or-email (with `merge_partials`) | the digits of an account number given so far in pieces; `''` when none is being joined |
 | `cargo.gceChecks` | get-cell-or-email | `{ '<validate_flow>|phone:<10 digits>' or '<validate_flow>|email:<address>': contactCheck }`: what `validate_flow` answered for each contact this session, so a contact is validated once |
