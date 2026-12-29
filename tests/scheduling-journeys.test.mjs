@@ -85,6 +85,16 @@ for(const line of [undefined,'Wednesday, December 9, 2026']){
  x=await ranked('the Friday after next, in the morning',[DAY,'choice:day:2026-12-18']);check(/^I have Friday, December 18, between 8 AM and 12 PM\./.test(x.r)&&x.seen.length===2,`the ranker picks the day, the part of the day is kept [${x.r}]`);
  check(x.seen[1].options.includes('choice:week:2026-12-21')&&!x.seen[1].options.includes('choice:__agent'),'the second ranking is over the days, weeks and months');
  x=await ranked('my wife is home on the date of our anniversary, January 28',[DAY,'choice:date'],{extracted:{date:'2027-01-28'}});check(/^We book only up to December 23 for now\./.test(x.r),`a date further out, extracted [${x.r}]`);
+ x=await ranked('sometime after March 1',['choice:later']);check(/^We book only up to December 23 for now\./.test(x.r)&&x.seen.length===1,`"later" with a date said: the date stands [${x.r}]`);
+ x=await ranked('got anything a little further along?',['choice:later','choice:later']);check(/^I have Friday, December 11|^I have Thursday|^I have tomorrow/.test(x.r)===true&&!/today/.test(x.r),`a later time in free words is still later [${x.r}]`);
+ x=await ranked('the 15th of next month',[DAY]);check(/^We book only up to December 23 for now\./.test(x.r),`one day of next month, not this month's [${x.r}]`);
+ x=await ranked('the 18th or later',[DAY,'choice:day:2026-12-18']);check(/^I have Friday, December 18/.test(x.r)&&x.seen.length===2,`"or later" is not a later time today [${x.r}]`);
+ for(const [said,want] of [['Friday at 10 am',/^I have Friday, December 11 at 10 AM/],['January 5th at 9 am',/^We book only up to/],['10 am please',/^What is your name\?/]]){
+  const settings=structuredClone(TENANTS.B);Object.assign(settings.services['ac-repair'],{time:'exact',step:60,windows:undefined});
+  const h=harness('B',{settings}).begin('book-ac-repair',{voice:true});await h.say('my AC is broken');const offer=await h.say('91325');
+  const base=h.engine.aiCallback;let n=0;h.engine.aiCallback=async(s,u,sc,q)=>{if(q?.task==='rank_reply'){n++;return JSON.stringify({option:DAY});}return base(s,u,sc,q);};
+  const r=await h.say(said);check(/^I have today at 10 AM/.test(offer)&&want.test(r)&&n===(said==='10 am please'?0:1),`an offered clock time in a longer reply never takes today's: ${said} [${r}]`);
+ }
  x=await ranked('none of those work',[DAY,'choice:other']);check(/^Sure, which day would you like\?/.test(x.r)&&Object.values(x.h.session.cargo.forms)[0].values.sched_slot===undefined,`another day, not said which: asked, nothing taken [${x.r}]`);
  x=await ranked('mumble mumble',[DAY,'answers']);check(/^Sure, which day would you like\?/.test(x.r),`no pick is no guess [${x.r}]`);
  x=await ranked('the week after next',[DAY],{change:true});check(/Monday, December 21/.test(x.r),`the reschedule form reads another day the same way [${x.r}]`);

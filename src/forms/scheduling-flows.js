@@ -82,9 +82,11 @@ function listed(items, or) {
 // The offered times as choices, and the question that offers them.
 function offerData(data, slots, voice, until) {
    const listed = function (items, or) { return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1]; };
-   const later = {key: 'later', phrases: ['later', 'something later', 'a later time', 'later times', 'más tarde', 'algo más tarde', 'otra hora más tarde', 'A later time than those offered, naming no day'], label: 'A later time than those offered, naming no day', label_es: 'Más tarde', form_client: {label: 'A later time', label_es: 'Más tarde'}, neutral: true};
+   // Every option is taken by its words alone (exact). Said with anything more, the reply is the ranker's: "Friday at 10 am" is not
+   // today's 10 AM, and "the 20th or later" is not a later time today (2026-12-28).
+   const later = {key: 'later', phrases: ['later', 'something later', 'a later time', 'later times', 'más tarde', 'algo más tarde', 'otra hora más tarde', 'A later time than those offered, naming no day'], label: 'A later time than those offered, naming no day', label_es: 'Más tarde', form_client: {label: 'A later time', label_es: 'Más tarde'}, neutral: true, exact: true};
    data.slots = slots;
-   const other = {key: 'another_day', phrases: ['another day', 'a different day', 'otro día'], label: 'Another day, week or date than the times offered, named or not', label_es: 'Otro día', form_client: {label: 'Another day', label_es: 'Otro día'}, neutral: true};
+   const other = {key: 'another_day', phrases: ['another day', 'a different day', 'otro día'], label: 'Another day, week or date than the times offered, named or not', label_es: 'Otro día', form_client: {label: 'Another day', label_es: 'Otro día'}, neutral: true, exact: true};
    // an exact time is also picked by its clock ("10 AM", "a las 10"), never by a bare number, which is a key
    const clocks = function (s) {
       if (s.window) return [];
@@ -98,7 +100,7 @@ function offerData(data, slots, voice, until) {
    const ranked = function (s, i) { const dated = slotToWords(s, 'en', ''); return 'Offered time ' + (i + 1) + ' of ' + slots.length + ': ' + s.label + (dated === s.label ? '' : ' (' + dated + ')'); };
    data.slot_choices = slots.map(function (s, i) {
       const own = clocks(s).filter(function (c) { return clockCount[c] === 1; });
-      return {key: s.key, keys: [String(i + 1)], phrases: [s.label, s.label_es].concat(own, slots.length === 1 ? ['yes', 'sí', 'si', 'that works', 'ok', 'okay'] : [], ranked(s, i)), label: ranked(s, i), label_es: s.label_es, form_client: {label: s.label, label_es: s.label_es}, neutral: true};
+      return {key: s.key, keys: [String(i + 1)], phrases: [s.label, s.label_es].concat(own, slots.length === 1 ? ['yes', 'sí', 'si', 'that works', 'ok', 'okay'] : [], ranked(s, i)), label: ranked(s, i), label_es: s.label_es, form_client: {label: s.label, label_es: s.label_es}, neutral: true, exact: true};
    }).concat(slots.length ? [later, other] : []);
    const en = slots.map(function (s) { return s.label; }), es = slots.map(function (s) { return s.label_es; });
    const keysEn = voice ? '' : ' ' + (slots.length > 1 ? 'Type 1 to ' + slots.length + '.' : 'Type 1 or YES.');
@@ -257,8 +259,9 @@ const offer=C('sched-offer','Before each time question: read the busy times (unl
 ],{parameters:[P('form'),P('input')],variables:V({cfg:null,d:null,svc:null,vals:null,cals:[],keys:[],days:30,busy:null,slots:[]}),contract:{tools:['iag:calendar'],result:{path:'cargo.forms[form].data',type:'object'}}});
 
 const slot=C('sched-slot-validate','Take an offered time; LATER moves the offer past the last time offered; another day is read from the reply.',[
-   W('sched_slot_other',"String(value) === 'another_day'",READ_DAY('sched_slot_read','{{reading.said}}')),
-   S('sched_slot_check','noop',"(function(d){var key=String(value),pref=cargo.whenRead,s=(d.slots||[]).filter(function(x){return x.key===key;})[0];if(key==='another_day'){if(pref&&Object.keys(pref).length){"+E(takeWhen,'d','pref')+";cargo.inputCheck={ok:false,quiet:true};}else{cargo.inputCheck="+WHICH_DAY+";}return true;}if(key==='later'){d.not_before=d.slots&&d.slots.length?new Date(Date.parse(d.slots[d.slots.length-1].start)+60000).toISOString():null;cargo.inputCheck={ok:false,quiet:true};return true;}if(!s){cargo.inputCheck={ok:false,quiet:true};return true;}d.slot=s;cargo.inputCheck={ok:true,value:key};return true;})(cargo.forms[form].data)")
+   // a later time the ranker picked may name a day too ("after March 1"): the words are read, and the pick alone never drops them
+   W('sched_slot_other',"String(value) === 'another_day' || (String(value) === 'later' && !!(reading && reading.said))",READ_DAY('sched_slot_read','{{reading.said}}')),
+   S('sched_slot_check','noop',"(function(d){var key=String(value),pref=cargo.whenRead,s=(d.slots||[]).filter(function(x){return x.key===key;})[0];if(key==='another_day'||(key==='later'&&reading&&reading.said)){if(pref&&Object.keys(pref).length){"+E(takeWhen,'d','pref')+";cargo.inputCheck={ok:false,quiet:true};}else{cargo.inputCheck="+WHICH_DAY+";}return true;}if(key==='later'){d.not_before=d.slots&&d.slots.length?new Date(Date.parse(d.slots[d.slots.length-1].start)+60000).toISOString():null;cargo.inputCheck={ok:false,quiet:true};return true;}if(!s){cargo.inputCheck={ok:false,quiet:true};return true;}d.slot=s;cargo.inputCheck={ok:true,value:key};return true;})(cargo.forms[form].data)")
 ],{parameters:[P('form'),P('value'),P('reading','object')],contract:{result:{path:'cargo.inputCheck',type:'object'}}});
 
 const find=C('sched-find','Before the booking question: prove who the customer is (a one-time code unless their own number identifies them), then list their upcoming bookings.',[

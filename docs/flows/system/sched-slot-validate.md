@@ -24,7 +24,7 @@ flowchart TD
    n0 --> c1
    b2[["call sched-read-when"]]
    class b2 flowstep
-   c1 -- "String(value) === 'another_day'" --> b2
+   c1 -- "String(value) === 'another_day' #124;#124; (String(value) === 'later' && !!(r…" --> b2
    n3["set noop"]
    b2 --> n3
    c1 -- "else" --> n3

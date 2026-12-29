@@ -96,6 +96,21 @@ for (const [text, from, to] of [['next week', '2026-12-14', '2026-12-20'], ['any
 eq(span('after Christmas')[0], '2026-12-26', 'after Christmas');
 eq(span('después de las fiestas')[0], '2027-01-02', 'after the holidays: past New Year');
 eq(whole('Mondays in January').dates, ['2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25'], 'a weekday inside a month');
+// what is said together must name the same days; it is never widened to the larger of them (Codex review 2026-12-28)
+for (const [text, day] of [['the 15th of next month', '2027-01-15'], ['the 18th next week', '2026-12-18'], ['el 15 el próximo mes', '2027-01-15'], ['el 15 del próximo mes', '2027-01-15'], ['el 15 del mes que viene', '2027-01-15'], ['el 18 de la próxima semana', '2026-12-18'], ['the 5th in January', '2027-01-05'], ['January 5 in January', '2027-01-05'],
+   ['Friday the 18th next week', '2026-12-18'], ['the 31st of next month', '2027-01-31'], ['today this week', '2026-12-09'], ['Saturday this weekend', '2026-12-12']]) {
+   eq(whole(text), { dates: [day] }, `one day in its period: ${text}`);
+}
+for (const text of ['Monday this week', 'January 5th next week', 'the 31st next week', 'Friday the 25th next week', 'after Christmas next week', 'tomorrow next week', 'Friday or next week', 'the 15th or next week', 'the 20th or later',
+   'Friday this weekend', 'before December 1']) {
+   eq(whole(text), null, `no days in common, or two readings: ${text}`);
+}
+eq(span('after March 1')[0], '2027-03-02', 'a bound past the 60 days read keeps its date');
+for (const [text, want] of [['Friday at 8 in the evening', { at: '20:00', dates: ['2026-12-11'] }], ['el viernes a las 8 por la noche', { at: '20:00', dates: ['2026-12-11'] }], ['at 8 in the morning', { at: '08:00' }],
+   ['at 2 in the morning', { at: '02:00' }], ['between 6 and 8 in the evening', { from: '18:00', to: '20:00' }], ['between 9 and 1 in the afternoon', { from: '09:00', to: '13:00' }], ['after 8 at night', { from: '20:00', to: '24:00' }],
+   ['morning or afternoon', { from: '00:00', to: '17:00' }], ['tonight at 8', { at: '20:00', dates: ['2026-12-09'] }]]) {
+   eq(whole(text), want, `the hour in its part of the day: ${text}`);
+}
 for (const text of ['not this week', 'not Friday', 'Friday week', 'another day', 'otro día', 'the first week of January', 'after Friday', 'January 5 or 6', 'from Monday to Wednesday', 'February 30', 'Monday, December 22', 'after 5 may work', 'the second', 'the second one']) {
    eq(whole(text), null, `left to the ranker: ${text}`);
 }
@@ -116,6 +131,7 @@ const keys = (slots) => slots.map((s) => s.key);
 // A. professional services: exact times, customer picks, a busy calendar
 const doctors = [{ key: 'lee', name: 'Dr. Lee' }, { key: 'patel', name: 'Dr. Patel', schedule: { hours: { thu: r('12:00', '17:00') } } }];
 const visit = { length: 60, buffer: 10, time: 'exact', step: 15, avail: 'check', notice: 240, ahead: 60 };
+eq(openSlots({ hours, calendars: doctors, service: visit, now: NOW, preference: { dates: [] } }), [], 'no matching day is no opening, never every day');
 eq(keys(openSlots({ hours, calendars: doctors, service: visit, now: NOW, calendar: 'lee' })), ['2026-12-09T14:00@lee', '2026-12-09T14:15@lee', '2026-12-09T14:30@lee'], '4 h notice from 10 AM: 2 PM first');
 eq(keys(openSlots({ hours, calendars: doctors, service: visit, now: NOW, calendar: 'lee', busy: [{ calendar: 'lee', start: '2026-12-09T22:30:00Z', end: '2026-12-09T23:30:00Z' }] })),
    ['2026-12-09T15:45@lee', '2026-12-09T16:00@lee', '2026-12-10T08:00@lee'], 'a 2:30-3:30 booking plus 10 min buffers: 3:45 and 4:00, then tomorrow');
