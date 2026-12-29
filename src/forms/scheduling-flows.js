@@ -105,7 +105,11 @@ function offerData(data, slots, voice, until) {
    const en = slots.map(function (s) { return s.label; }), es = slots.map(function (s) { return s.label_es; });
    const keysEn = voice ? '' : ' ' + (slots.length > 1 ? 'Type 1 to ' + slots.length + '.' : 'Type 1 or YES.');
    const keysEs = voice ? '' : ' ' + (slots.length > 1 ? 'Escriba del 1 al ' + slots.length + '.' : 'Escriba 1 o SÍ.');
-   if (!slots.length && until) {
+   if (data.pref && data.pref.either) {
+      // two days, each with its own time (readWhen): one is checked at a time
+      data.slot_question = 'Sure, which day and time should I check first?';
+      data.slot_question_es = 'Claro, ¿qué día y hora reviso primero?';
+   } else if (!slots.length && until) {
       // the days asked for are past the booking window
       data.slot_question = 'We book only up to ' + dateToWords(until, 'en', false) + ' for now. What day before then would work for you?';
       data.slot_question_es = 'Por ahora solo reservamos hasta el ' + dateToWords(until, 'es', false) + '. ¿Qué día antes de esa fecha le funcionaría?';
@@ -229,7 +233,7 @@ const READ_DAY=(id,value)=>({id,type:'FLOW',value:'sched-read-when',callType:'ca
 
 // What a read preference does to the offer; {} is another day, not said which.
 function takeWhen(d, pref) {
-   if (!pref.dates && !pref.later && !pref.any && d.pref && d.pref.dates) { pref.dates = d.pref.dates; }
+   if (!pref.dates && !pref.later && !pref.any && d.pref && d.pref.dates && !d.pref.either) { pref.dates = d.pref.dates; }
    // later than the times offered, unless it names other days ("later next week")
    const last = d.slots && d.slots.length ? d.slots[d.slots.length - 1] : null;
    d.not_before = pref.later && last && (!pref.dates || pref.dates.indexOf(last.date) >= 0) ? new Date(Date.parse(last.start) + 60000).toISOString() : null;

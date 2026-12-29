@@ -95,6 +95,16 @@ for(const line of [undefined,'Wednesday, December 9, 2026']){
   const base=h.engine.aiCallback;let n=0;h.engine.aiCallback=async(s,u,sc,q)=>{if(q?.task==='rank_reply'){n++;return JSON.stringify({option:DAY});}return base(s,u,sc,q);};
   const r=await h.say(said);check(/^I have today at 10 AM/.test(offer)&&want.test(r)&&n===(said==='10 am please'?0:1),`an offered clock time in a longer reply never takes today's: ${said} [${r}]`);
  }
+ for(const [said,language,ask] of [['tomorrow morning or Friday afternoon','en',/^Sure, which day and time should I check first\?/],['mañana por la mañana o el viernes por la tarde','es',/^Claro, ¿qué día y hora reviso primero\?/]]){
+  x=await ranked(said,[DAY],{language});check(ask.test(x.r)&&x.seen.length===1,`each day its own time: asked, never crossed [${x.r}]`);
+ }
+ x=await ranked('tomorrow morning or Friday afternoon',[DAY,'answers'],{extracted:{sched_when:'Friday afternoon'}});let after=await x.h.say('Friday afternoon');check(/^I have Friday, December 11, between 12 PM and 4 PM\./.test(after),`the one chosen first is what is offered [${after}]`);
+ for(const change of [false,true]){const h=harness('B',change?{bookings:[crewJob]}:{}).begin(change?'reschedule-appointment':'book-ac-repair',{voice:true});
+  const base=h.engine.aiCallback;let said='tomorrow morning or Friday afternoon';h.engine.intentDetection='two-stage';h.started=true;h.engine.aiCallback=async(s,u,sc,q)=>q?.stage===1?JSON.stringify({flowName:q.flows.find((f)=>(change?/Reschedule/:/AcRepair/).test(f.name)).name}):q?.stage===2?JSON.stringify({parameters:{sched_when:said}}):q?.task==='rank_reply'?JSON.stringify({option:'answers'}):base(s,u,sc,q);
+  let r=await h.say('Can you come tomorrow morning or Friday afternoon?');r=await h.say(change?'yes':'91325');
+  check(/^Sure, which day and time should I check first\?/.test(r),`said in the opening request: asked, not dropped (${change?'move':'book'}) [${r}]`);
+  said='Friday afternoon';r=await h.say(said);check(/I have Friday, December 11, between 12 PM and 4 PM\./.test(r),`and the answer is offered [${r}]`);}
+ for(const said of ['Friday morning between 8 and 12','Friday morning before 12']){x=await ranked(said,[DAY]);check(/^I have Friday, December 11, between 8 AM and 12 PM\./.test(x.r),`${said}: noon ends the morning [${x.r}]`);}
  x=await ranked('none of those work',[DAY,'choice:other']);check(/^Sure, which day would you like\?/.test(x.r)&&Object.values(x.h.session.cargo.forms)[0].values.sched_slot===undefined,`another day, not said which: asked, nothing taken [${x.r}]`);
  x=await ranked('mumble mumble',[DAY,'answers']);check(/^Sure, which day would you like\?/.test(x.r),`no pick is no guess [${x.r}]`);
  x=await ranked('the week after next',[DAY],{change:true});check(/Monday, December 21/.test(x.r),`the reschedule form reads another day the same way [${x.r}]`);

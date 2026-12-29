@@ -257,15 +257,18 @@ const WHEN_FILLER = new Set(('a an the on in at for to of and or by this i im id
    'el la los las un una en por para de a al que y o este esta me nos lo le es seria sea quiero quisiera puedo puede pueden podria tiene tienen hay si claro favor gracias mejor bien perfecto dia hora solo queda viene ' +
    'venir ir gustaria necesito prefiero cita').split(' '));
 // hour, minutes, am/pm, and a Spanish part of day said as the am/pm ("a las 5 de la tarde"), consumed with the time
-const HOUR = '(\\d{1,2})(?::(\\d{2}))?(?:\\s*(am|pm|a m|p m))?(?:\\s+(de la (?:tarde|noche|manana)))?';
+const HOUR = '(\\d{1,2})(?::(\\d{2}))?(?:\\s*(am|pm|a m|p m))?(?:\\s+(de la (?:tarde|noche|manana)|in the (?:morning|afternoon|evening)|at night))?';
 
-// A time said with a marker: "5", "5pm", "5:30 p.m.", "17:00", "noon". A bare 1-6 is afternoon, 7-11 morning.
+// A time said with a marker: "5", "5pm", "5:30 p.m.", "17:00", "noon". A bare 1-6 is afternoon, 7-11 morning. Twelve said with a part
+// of the day is noon, at night midnight; only "12 am" is the start of the day.
 function hourOf(h, m, ampm, part) {
    let hour = parseInt(h, 10);
    const minute = m ? parseInt(m, 10) : 0;
-   const mark = ampm ? ampm.replace(' ', '') : (/(tarde|noche)$/.test(part || '') ? 'pm' : (/manana$/.test(part || '') ? 'am' : ''));
+   const mark = ampm ? ampm.replace(' ', '') : (/(tarde|noche|afternoon|evening|night)$/.test(part || '') ? 'pm' : (/(manana|morning)$/.test(part || '') ? 'am' : ''));
    if (hour > 23 || minute > 59) {
       return null;
+   } else if (hour === 12 && part && !ampm) {
+      return /(noche|evening|night)$/.test(part) ? '24:00' : hhmmOf(720 + minute);
    } else if (mark === 'pm' && hour < 12) {
       hour += 12;
    } else if (mark === 'am' && hour === 12) {
@@ -319,10 +322,20 @@ export function whenOptions({ now = Date.now(), timezone = 'UTC', days = 60 } = 
  * ("the 12th", "Dec 12", "12 de diciembre", "12/12"), morning/afternoon/evening, at/after/before/between a time,
  * later ({ later: true }: after the times already offered) and any time ({ any: true }). Dates run `days` ahead (60).
  * `whole: true` (owner 2026-12-28): null unless every word is accounted for and the days said agree, so a piece of a phrase is never the answer ("a week
- * from Friday" is not Friday, "not this week" is not this week). What it does not read is for the ranker (whenOptions).
+ * from Friday" is not Friday, "not this week" is not this week). What it does not read is for the ranker (whenOptions). Days that each
+ * have their own time ("tomorrow morning or Friday afternoon") are { either: true, dates: [] }, which no time fits: ask which one first.
  */
 export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, whole = false } = {}) {
    let t = HOLIDAYS.reduce((said, [re, date]) => said.replace(re, date), ` ${fold(text).replace(/([a-z])-(?=[a-z])/g, '$1 ').replace(/['’]/g, '')} `);
+   // "tomorrow morning or Friday afternoon": each day has its own time, and one preference holds one time. Never crossed; asked.
+   if (whole) {
+      const clauses = String(text ?? '').split(/[,;]/).flatMap((piece) => fold(piece).split(/\b(?:or|o|and|y|but|pero)\b(?!\s*(?:a )?(?:las? )?\d)/))
+         .map((piece) => readWhen(piece, { now, timezone, days })).filter((read) => read && read.dates && (read.from || read.to || read.at));
+      const differ = (key) => new Set(clauses.map((read) => JSON.stringify(key(read)))).size > 1;
+      if (differ((read) => read.dates) && differ((read) => [read.from, read.to, read.at])) { return { either: true, dates: [] }; } else { /* one time for the days said */ }
+   } else {
+      // only which days were said
+   }
    if (MONTH_WORDS.flat().includes(t.trim())) { t = ` in${t}`; } else { /* a month alone is that month */ }
    let misread = false; // a date that does not exist or contradicts its weekday: `whole` leaves it to the ranker
    let today;
@@ -337,14 +350,19 @@ export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, 
    const take = (re) => { const m = re.exec(t); if (m) { t = t.replace(m[0], ' '); } else { /* not said */ } return m; };
    // An hour said without am or pm takes the part of the day said with it: "at 8 in the evening" is 20:00.
    const parts = PARTS_OF_DAY.filter(([re]) => re.test(t)).map(([, range]) => range);
-   const said = parts.length === 1 ? (parts[0][0] === '00:00' ? 'am' : 'pm') : '';
-   const hour = (h, m, ampm, part) => hourOf(h, m, ampm || (part ? '' : said), part);
+   const said = parts.length === 1 ? { '00:00': 'morning', '12:00': 'afternoon', '17:00': 'evening' }[parts[0][0]] : '';
+   const hour = (h, m, ampm, part) => hourOf(h, m, ampm, part || said);
+   // the end of a time: "Friday morning between 10 and 1" ends at 1 PM, an hour the morning has already passed
+   const end = ([h, m, ampm, part], start) => {
+      const read = hour(h, m, ampm, part);
+      return read && read <= start && said === 'morning' && !ampm && !part ? hourOf(h, m, '', '') : read;
+   };
 
    // times first, so their words ("de la tarde", "a las 5") are not read as days
    const between = take(new RegExp(`\\b(?:between|entre(?: las?)?|from|de(?: las?)?)\\s+${HOUR}\\s*(?:and|to|until|till|-|y(?: las?)?|a(?: las?)?|hasta(?: las?)?)\\s+${HOUR}`));
    if (between) {
       out.from = hour(between[1], between[2], between[3], between[4]);
-      out.to = hour(between[5], between[6], between[7], between[8]);
+      out.to = end(between.slice(5, 9), out.from || '');
       if (out.from && out.to && out.from > out.to && !between[3] && !between[4] && parseInt(between[1], 10) <= 12) {
          out.from = hour(between[1], between[2], 'am', ''); // "between 9 and 1": 9 AM to 1 PM
       } else {
@@ -361,7 +379,7 @@ export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, 
    }
    const before = take(new RegExp(`\\b(?:before|by|until|antes de(?: las?)?|hasta(?: las?)?)\\s+${HOUR}`));
    if (before) {
-      out.to = hour(before[1], before[2], before[3], before[4]);
+      out.to = end(before.slice(1, 5), out.from || '04:59');
    } else {
       // no end said
    }

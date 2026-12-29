@@ -106,6 +106,22 @@ for (const text of ['Monday this week', 'January 5th next week', 'the 31st next 
    eq(whole(text), null, `no days in common, or two readings: ${text}`);
 }
 eq(when('el viernes siete de noviembre')?.dates?.length > 0, true, 'a loose read still reports the days of a slip: a form that only asks whether a day was said keeps it');
+// twelve and the hours after it end a morning (Codex review 2026-12-28, second round)
+const FRI = ['2026-12-11'];
+for (const [text, want] of [['Friday morning between 9 and 12', { from: '09:00', to: '12:00', dates: FRI }], ['Friday morning before 12', { from: '00:00', to: '12:00', dates: FRI }], ['El viernes por la mañana entre 9 y 12', { from: '09:00', to: '12:00', dates: FRI }],
+   ['Friday between 9 and 12 in the morning', { from: '09:00', to: '12:00', dates: FRI }], ['el viernes entre las 9 y las 12 de la mañana', { from: '09:00', to: '12:00', dates: FRI }], ['Friday morning between 10 and 1', { from: '10:00', to: '13:00', dates: FRI }],
+   ['Friday morning until 1', { from: '00:00', to: '13:00', dates: FRI }], ['before 6 in the morning', { from: '00:00', to: '06:00' }], ['between 5 and 7 in the morning', { from: '05:00', to: '07:00' }], ['between 9 am and 12 pm', { from: '09:00', to: '12:00' }],
+   ['between 12 am and 6 am', { from: '00:00', to: '06:00' }], ['after 12 in the afternoon', { from: '12:00', to: '17:00' }], ['between 8 and 12 at night', { from: '20:00', to: '24:00' }], ['Friday morning after 10', { from: '10:00', to: '12:00', dates: FRI }]]) {
+   eq(whole(text), want, `the end of a part of the day: ${text}`);
+}
+// days that each have their own time are asked, never crossed; one time for all of them is one preference
+for (const text of ['tomorrow morning or Friday afternoon', 'mañana por la mañana o el viernes por la tarde', 'tomorrow at 9 or Friday at 2', 'tomorrow between 9 and 12 or Friday between 1 and 3', 'tomorrow morning, Friday afternoon',
+   'Monday or Tuesday morning or Friday afternoon', 'mañana a las 9 y el viernes a las 2', 'tomorrow morning or Friday after 3']) {
+   eq(whole(text), { either: true, dates: [] }, `each day its own time: ${text}`);
+}
+eq(whole('tomorrow or Friday morning'), { from: '00:00', to: '12:00', dates: ['2026-12-10', '2026-12-11'] }, 'one time for both days');
+eq(whole('Friday morning or afternoon'), { from: '00:00', to: '17:00', dates: FRI }, 'one day, either part');
+eq(whole('Friday morning or Friday afternoon'), null, 'the same day twice: the ranker picks Friday, either part');
 eq(span('after March 1')[0], '2027-03-02', 'a bound past the 60 days read keeps its date');
 for (const [text, want] of [['Friday at 8 in the evening', { at: '20:00', dates: ['2026-12-11'] }], ['el viernes a las 8 por la noche', { at: '20:00', dates: ['2026-12-11'] }], ['at 8 in the morning', { at: '08:00' }],
    ['at 2 in the morning', { at: '02:00' }], ['between 6 and 8 in the evening', { from: '18:00', to: '20:00' }], ['between 9 and 1 in the afternoon', { from: '09:00', to: '13:00' }], ['after 8 at night', { from: '20:00', to: '24:00' }],
