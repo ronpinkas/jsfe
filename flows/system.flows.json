@@ -12482,7 +12482,7 @@
         "id": "cf_current",
         "type": "SET",
         "variable": "cf_current",
-        "value": "cargo.forms[form].proposalPrompt ? {form:cargo.forms[form].parent,name:cargo.forms[form].proposalPrompt.input} : {form:form,name:'',invites:Array.isArray(invites)?invites:[],whole_reply:named_fields === true || named_fields === 'true'}"
+        "value": "cargo.forms[form].proposalPrompt ? {form:cargo.forms[form].parent,name:cargo.forms[form].proposalPrompt.input} : {form:form,name:'',invites:Array.isArray(invites)?invites:[],whole_reply:named_fields === true || named_fields === 'true',grouped:cargo.forms[form].data?.replyGroups || null}"
       },
       {
         "id": "cf_match",
@@ -12500,7 +12500,7 @@
         "id": "cf_enrich",
         "type": "SET",
         "variable": "cf_m",
-        "value": "(function(m){m.hits=m.hits.map(function(h){return Object.assign({},h,{silent:true});});return m;})(enrichFormMatches(cf_m, cf_chain, form))"
+        "value": "(function(m){m.partial=m.partial||[];m.hits=m.hits.map(function(h){return Object.assign({},h,{silent:true});});return m;})(enrichFormMatches(cf_m, cf_chain, form))"
       },
       {
         "id": "cf_count_words",
@@ -12651,7 +12651,8 @@
               "named_fields": "{{named_fields}}",
               "reply_context": "{{reply_context}}",
               "rank_parameters": "{{rank_parameters}}",
-              "invites": "{{invites}}"
+              "invites": "{{invites}}",
+              "partial": "{{cf_m.partial}}"
             }
           },
           "default": {
@@ -19596,6 +19597,11 @@
       {
         "name": "invites",
         "type": "array"
+      },
+      {
+        "name": "partial",
+        "type": "array",
+        "description": "Fields recognized in an incomplete reply that may need clarification."
       }
     ],
     "variables": {
@@ -19603,6 +19609,10 @@
         "type": "boolean",
         "scope": "flow",
         "value": false
+      },
+      "partial": {
+        "type": "array",
+        "value": []
       },
       "confirmation": {
         "type": "string",
@@ -19704,6 +19714,18 @@
         "type": "object",
         "value": null
       },
+      "groupShape": {
+        "type": "object",
+        "value": null
+      },
+      "batch": {
+        "type": "object",
+        "value": null
+      },
+      "askField": {
+        "type": "string",
+        "value": ""
+      },
       "contract": {
         "type": "object",
         "value": {
@@ -19761,7 +19783,7 @@
         "id": "confirm_others",
         "type": "SET",
         "variable": "others",
-        "value": "(function(){var seen=([]).map(function(c){return String(c.key);}).concat(['yes','no']);return (chain || []).filter(function(i){return (prompt ? i.form===prompt.form && i.name===prompt.name : i.form===form) && (i.when_open!==true || i.activation) && !i.confirmation && i.profile && i.profile.kind==='choice' && Array.isArray(i.profile.choices);}).reduce(function(all,i){return all.concat(i.profile.choices.filter(function(c){var k=String(c.key);if(c.current_only===true||seen.indexOf(k)>=0)return false;seen.push(k);return true;}).map(function(c){return Object.assign({key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c),owner:{form:i.form,name:i.name}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters} : {});}));},[]);})()"
+        "value": "(function offerChoices(config, choices) {\n   if (!config?.meanings) return choices;\n   const meanings=config.meanings;\n   return choices.filter(c=>meanings[c.key]!==null).map(c=>({...c,label:meanings[c.key] || c.label}));\n})(cargo.forms[form].data?.replyGroups,(function(){var seen=([]).map(function(c){return String(c.key);}).concat(['yes','no']);return (chain || []).filter(function(i){return (prompt ? i.form===prompt.form && i.name===prompt.name : i.form===form) && (i.when_open!==true || i.activation) && !i.confirmation && i.profile && i.profile.kind==='choice' && Array.isArray(i.profile.choices);}).reduce(function(all,i){return all.concat(i.profile.choices.filter(function(c){var k=String(c.key);if(c.current_only===true||seen.indexOf(k)>=0)return false;seen.push(k);return true;}).map(function(c){return Object.assign({key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c),owner:{form:i.form,name:i.name}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters} : {});}));},[]);})())"
       },
       {
         "id": "confirm_fields",
@@ -19794,6 +19816,12 @@
         "value": "(Array.isArray(rank_parameters) ? rank_parameters : []).map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})"
       },
       {
+        "id": "confirm_groups",
+        "type": "SET",
+        "variable": "groupShape",
+        "value": "(function confirmationGroups(config, others) {\n   if (!config) return null;\n   const fields = Object.keys(config.fields).map(field=>({field,label:config.fields[field],keys:[]}));\n   for (const c of others) {\n      const name = (config.move || {})[c.key] || c.owner.name;\n      const group = fields.find(g=>g.field===name);\n      if (!group) throw new Error('Unassigned confirmation field '+name);\n      group.keys.push(c.key);\n   }\n   return {groups:fields.filter(g=>g.keys.length),questions:config.questions || {},numericParameters:config.numericParameters || null};\n})(cargo.forms[form].data && cargo.forms[form].data.replyGroups,others)"
+      },
+      {
         "id": "confirm_dispatch",
         "type": "DISPATCH",
         "outcome": "{{formConversationOutcome(cargo,form,'confirmation_not_matched',false,\"resume\").outcome}}",
@@ -19811,7 +19839,8 @@
         "responseVariable": "reply",
         "responseConcernForm": "{{form}}",
         "responseParameters": "rank_params",
-        "responseStay": "stay"
+        "responseStay": "stay",
+        "responseShape": "groupShape"
       },
       {
         "id": "confirm_escape_agent",
@@ -19825,6 +19854,205 @@
           },
           "default": {
             "id": "confirm_escape_agent_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "confirm_group_read",
+        "type": "CASE",
+        "branches": {
+          "condition: reply && reply.groups": {
+            "id": "confirm_group_batch",
+            "type": "SET",
+            "variable": "batch",
+            "value": "(function groupedReadings(cargo, form, chain, others, shape, reply, partial) {\n   const hits=[], ask=[];\n   const state=cargo.forms[form], groups=reply.groups, args=reply.arguments || {};\n   const add=(hit)=>{\n      if(!hits.some(h=>h.form===hit.form && h.name===hit.name && h.value===hit.value)) hits.push(hit);\n   };\n   // A numeric choice cannot also supply an argument unless the number was said twice.\n   const used=shape.groups.map(g=>groups[g.field]).filter(k=>/^\\d+$/.test(k));\n   // A numeric choice before an argument (\"70, 50 dollars\") is already spoken for.\n   // Otherwise the digit reader can join them as 7050. Keep decimal separators intact.\n   const argumentText=used.length ? cargo.choiceText.replace(/(?<![\\d.,])\\d+(?=,?\\s+\\d)/g,n=>used.includes(n)?' ':n) : cargo.choiceText;\n   for (const field of shape.groups) {\n      const key=groups[field.field];\n      // A partial choice cannot authorize a correction. If a second correction\n      // would discard it, clarify before offering the revised transaction.\n      if(key==='keep' && partial.includes(field.field) && shape.groups.some(g=>groups[g.field]!=='keep')) ask.push(field.field);\n      if(key==='keep') continue;\n      if(key==='unclear'){ ask.push(field.field); continue; }\n      const pick=others.find(c=>c.key===key);\n      if(!pick) throw new Error('Grouped reply missing a declared choice');\n      const owner=pick.owner;\n      const own=enrichFormMatches(readFormAnswer(key,chain,owner,key,[]),chain,form,[owner.name],owner.name);\n      const extra=[];\n      for (const p of pick.parameters || []) {\n         const value=String(args[p.name] ?? '').trim();\n         if(!value) continue;\n         if(used.some(k=>Number(k)===Number(value)) && findNumbers(cargo.choiceText).filter(n=>Number(n.value)===Number(value)).length<2) continue;\n         const read=readArgument(value,argumentText,chain,{form,name:p.reads || p.name},'');\n         for (const h of enrichFormMatches(read,chain,form).hits) {\n            if((p.said_only && h.absent) || h.form!==form || h.name!==(p.reads || p.name)) continue;\n            extra.push({...h,origin:'rank_argument',argument:p.name});\n         }\n      }\n      // As for a single ranked correction, a stated argument wins over an\n      // inferred choice from the same exclusive input.\n      const spec=state.specs.find(s=>s.exclusive && s.any_of?.some(i=>i.name===owner.name));\n      if(!extra.some(a=>spec && spec.any_of.some(i=>i.name===a.name))) {\n         for(const h of own.hits) add({...h,silent:true});\n      }\n      for(const h of extra) add(h);\n      if(!own.hits.length && !extra.length) ask.push(field.field);\n   }\n   // Acknowledge an out-of-order value when also collecting another field.\n   // A correction on its own is read back immediately.\n   if(hits.length===1) hits[0].silent=true;\n   const question=groups.question;\n   const answer=(state.data.replyGroups.questions || {})[question];\n   const clarify=ask.map(name=>state.specs.find(s=>s.name===name || (s.any_of||[]).some(i=>i.name===name)).name);\n   return {hits,clarify,answer:answer || null,provides:answer?.fact ? state.providers : null,handoff:question==='ask',\n      outcome:hits.length || clarify.length || question!=='keep' ? 'changed' : groups.agreement==='no' ? 'no' : groups.agreement==='yes' ? 'soft_yes' : 'none'};\n})(cargo,form,chain,others,groupShape,reply,partial)"
+          },
+          "default": {
+            "id": "confirm_group_read_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "confirm_group_accept",
+        "type": "CASE",
+        "branches": {
+          "condition: batch && batch.hits.length": {
+            "id": "confirm_group_apply",
+            "type": "FLOW",
+            "value": "collect-input-accept",
+            "callType": "call",
+            "parameters": {
+              "hits": "{{batch.hits}}"
+            }
+          },
+          "default": {
+            "id": "confirm_group_accept_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "confirm_group_record",
+        "type": "CASE",
+        "branches": {
+          "condition: batch": {
+            "id": "confirm_group_outcome",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(cargo.confirmRanked=batch.outcome,true)"
+          },
+          "default": {
+            "id": "confirm_group_record_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "confirm_group_clear",
+        "type": "CASE",
+        "branches": {
+          "condition: batch && batch.clarify.length": {
+            "id": "confirm_group_reset",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(resetFormInputs(cargo,form,batch.clarify),true)"
+          },
+          "default": {
+            "id": "confirm_group_clear_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "confirm_group_fact",
+        "type": "CASE",
+        "branches": {
+          "condition: batch && batch.answer && batch.answer.fact": {
+            "id": "confirm_group_provide",
+            "type": "FLOW",
+            "value": "provide-data",
+            "callType": "call",
+            "parameters": {
+              "form": "{{form}}",
+              "provides": "{{batch.provides}}",
+              "asked": "{{batch.answer.fact}}",
+              "no_menu": "true"
+            }
+          },
+          "default": {
+            "id": "confirm_group_fact_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "confirm_group_answer",
+        "type": "CASE",
+        "branches": {
+          "condition: batch && batch.answer && !batch.answer.fact": {
+            "id": "confirm_group_line",
+            "type": "SAY",
+            "value": "{{batch.answer.en}}",
+            "value_es": "{{batch.answer.es}}"
+          },
+          "default": {
+            "id": "confirm_group_answer_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "confirm_group_unknown",
+        "type": "CASE",
+        "branches": {
+          "condition: batch && batch.handoff": {
+            "id": "confirm_group_host",
+            "type": "RETURN",
+            "value": "''",
+            "outcome": "{{formConversationOutcome(cargo,form,'confirmation_question',false,\"resume\").outcome}}",
+            "reason": "{{formConversationOutcome(cargo,form,'confirmation_question',false,\"resume\").reason}}",
+            "recovery": {
+              "version": 1,
+              "mode": "{{formConversationOutcome(cargo,form,'confirmation_question',false,\"resume\").recovery.mode}}",
+              "reason": "{{formConversationOutcome(cargo,form,'confirmation_question',false,\"resume\").recovery.reason}}",
+              "form": "{{formConversationOutcome(cargo,form,'confirmation_question',false,\"resume\").recovery.form || ''}}",
+              "flow": "{{formConversationOutcome(cargo,form,'confirmation_question',false,\"resume\").recovery.flow || ''}}"
+            }
+          },
+          "default": {
+            "id": "confirm_group_unknown_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "confirm_group_clarify",
+        "type": "CASE",
+        "branches": {
+          "condition: batch && batch.clarify.length": {
+            "id": "confirm_group_field",
+            "type": "SET",
+            "variable": "askField",
+            "value": "batch.clarify[0]"
+          },
+          "default": {
+            "id": "confirm_group_clarify_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "confirm_group_ask",
+        "type": "CASE",
+        "branches": {
+          "condition: askField": {
+            "id": "confirm_group_collect",
+            "type": "FLOW",
+            "value": "collect-input",
+            "callType": "call",
+            "parameters": {
+              "form": "{{form}}",
+              "current": "{{askField}}"
+            }
+          },
+          "default": {
+            "id": "confirm_group_ask_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "confirm_group_done",
+        "type": "CASE",
+        "branches": {
+          "condition: batch": {
+            "id": "confirm_group_end",
+            "type": "END"
+          },
+          "default": {
+            "id": "confirm_group_done_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"

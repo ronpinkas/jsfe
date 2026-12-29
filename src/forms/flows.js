@@ -777,17 +777,92 @@ const readFormChoice={
 // another choice (owner 2026-12-21: "Sí, adelante con ese pago" read as the saved card); it confirms nothing ('soft_yes').
 // Result: cargo.confirmRanked = 'yes' | 'no' | 'soft_yes' | 'changed' | 'none' | 'concern'
 // (ConfirmForm reads it); `abort` ends every flow; `new_request` goes to intent detection.
+// The form opts in for this particular offer via data.replyGroups. Keys belong to the
+// field that supplied them unless the form says otherwise. Keep the normal readers,
+// validators, dependency order and the single confirmation revision.
+// The offer may define more precise meanings than the ordinary field prompt.
+// A null meaning removes an unavailable choice from this ranking only.
+function offerChoices(config, choices) {
+   if (!config?.meanings) return choices;
+   const meanings=config.meanings;
+   return choices.filter(c=>meanings[c.key]!==null).map(c=>({...c,label:meanings[c.key] || c.label}));
+}
+
+function confirmationGroups(config, others) {
+   if (!config) return null;
+   const fields = Object.keys(config.fields).map(field=>({field,label:config.fields[field],keys:[]}));
+   for (const c of others) {
+      const name = (config.move || {})[c.key] || c.owner.name;
+      const group = fields.find(g=>g.field===name);
+      if (!group) throw new Error('Unassigned confirmation field '+name);
+      group.keys.push(c.key);
+   }
+   return {groups:fields.filter(g=>g.keys.length),questions:config.questions || {},numericParameters:config.numericParameters || null};
+}
+
+function groupedReadings(cargo, form, chain, others, shape, reply, partial) {
+   const hits=[], ask=[];
+   const state=cargo.forms[form], groups=reply.groups, args=reply.arguments || {};
+   const add=(hit)=>{
+      if(!hits.some(h=>h.form===hit.form && h.name===hit.name && h.value===hit.value)) hits.push(hit);
+   };
+   // A numeric choice cannot also supply an argument unless the number was said twice.
+   const used=shape.groups.map(g=>groups[g.field]).filter(k=>/^\d+$/.test(k));
+   // A numeric choice before an argument ("70, 50 dollars") is already spoken for.
+   // Otherwise the digit reader can join them as 7050. Keep decimal separators intact.
+   const argumentText=used.length ? cargo.choiceText.replace(/(?<![\d.,])\d+(?=,?\s+\d)/g,n=>used.includes(n)?' ':n) : cargo.choiceText;
+   for (const field of shape.groups) {
+      const key=groups[field.field];
+      // A partial choice cannot authorize a correction. If a second correction
+      // would discard it, clarify before offering the revised transaction.
+      if(key==='keep' && partial.includes(field.field) && shape.groups.some(g=>groups[g.field]!=='keep')) ask.push(field.field);
+      if(key==='keep') continue;
+      if(key==='unclear'){ ask.push(field.field); continue; }
+      const pick=others.find(c=>c.key===key);
+      if(!pick) throw new Error('Grouped reply missing a declared choice');
+      const owner=pick.owner;
+      const own=enrichFormMatches(readFormAnswer(key,chain,owner,key,[]),chain,form,[owner.name],owner.name);
+      const extra=[];
+      for (const p of pick.parameters || []) {
+         const value=String(args[p.name] ?? '').trim();
+         if(!value) continue;
+         if(used.some(k=>Number(k)===Number(value)) && findNumbers(cargo.choiceText).filter(n=>Number(n.value)===Number(value)).length<2) continue;
+         const read=readArgument(value,argumentText,chain,{form,name:p.reads || p.name},'');
+         for (const h of enrichFormMatches(read,chain,form).hits) {
+            if((p.said_only && h.absent) || h.form!==form || h.name!==(p.reads || p.name)) continue;
+            extra.push({...h,origin:'rank_argument',argument:p.name});
+         }
+      }
+      // As for a single ranked correction, a stated argument wins over an
+      // inferred choice from the same exclusive input.
+      const spec=state.specs.find(s=>s.exclusive && s.any_of?.some(i=>i.name===owner.name));
+      if(!extra.some(a=>spec && spec.any_of.some(i=>i.name===a.name))) {
+         for(const h of own.hits) add({...h,silent:true});
+      }
+      for(const h of extra) add(h);
+      if(!own.hits.length && !extra.length) ask.push(field.field);
+   }
+   // Acknowledge an out-of-order value when also collecting another field.
+   // A correction on its own is read back immediately.
+   if(hits.length===1) hits[0].silent=true;
+   const question=groups.question;
+   const answer=(state.data.replyGroups.questions || {})[question];
+   const clarify=ask.map(name=>state.specs.find(s=>s.name===name || (s.any_of||[]).some(i=>i.name===name)).name);
+   return {hits,clarify,answer:answer || null,provides:answer?.fact ? state.providers : null,handoff:question==='ask',
+      outcome:hits.length || clarify.length || question!=='keep' ? 'changed' : groups.agreement==='no' ? 'no' : groups.agreement==='yes' ? 'soft_yes' : 'none'};
+}
+
 const readConfirmReply={
  id:'read-confirm-reply',name:'ReadConfirmReply',version:'1.6.0',scope:'isolated',description:'Rank an unreadable answer to a confirmation: it declines (NO), picks another of the form\'s choices (a correction, read as that input\'s answer), says a named field read back is wrong (confirm.named_fields: that input is asked again), asks for a person, or is asked again; a withdrawal or a new request leaves with saved form progress. A soft confirmation is also offered YES, which confirms; a firm one never is.',
- parameters:[{name:'form',type:'string'},{name:'confirmation',type:'string'},{name:'question',type:'string'},{name:'question_es',type:'string'},{name:'named_fields',type:'boolean'},{name:'reply_context',type:'string'},{name:'rank_parameters',type:'array'},{name:'invites',type:'array'}],
- variables:vars({confirmation:'',question:'',question_es:'',asked:'',ranked:[],reply:null,chain:null,others:[],fields:[],field:null,picked:null,reading:null,named_fields:false,prompt:null,field_arguments:[],corrections:[],reply_context:'',stay:false,rank_parameters:[],invites:[],rank_params:[],edits:[],edit:null,edit_hits:[],args:null}),
+ parameters:[{name:'form',type:'string'},{name:'confirmation',type:'string'},{name:'question',type:'string'},{name:'question_es',type:'string'},{name:'named_fields',type:'boolean'},{name:'reply_context',type:'string'},{name:'rank_parameters',type:'array'},{name:'invites',type:'array'},{name:'partial',type:'array',description:'Fields recognized in an incomplete reply that may need clarification.'}],
+ variables:vars({partial:[],confirmation:'',question:'',question_es:'',asked:'',ranked:[],reply:null,chain:null,others:[],fields:[],field:null,picked:null,reading:null,named_fields:false,prompt:null,field_arguments:[],corrections:[],reply_context:'',stay:false,rank_parameters:[],invites:[],rank_params:[],edits:[],edit:null,edit_hits:[],args:null,groupShape:null,batch:null,askField:''}),
  steps:[// confirm.reply_context: what the form says a reply may contain, for the ranker and the extraction (never spoken)
   SET('confirm_asked','asked',"(language === 'es' && question_es ? question_es : question)+(reply_context ? ' '+reply_context : '')"),
   SET('confirm_stay','stay',"formMustComplete(cargo,form,'__confirm')"),
   SET('confirm_chain','chain','formInputChain(cargo.forms, form, cargo)'),
   // a proposal's confirmation belongs to its parent's input: a correction names another of that input's choices
   SET('confirm_prompt','prompt',"cargo.forms[form] && cargo.forms[form].proposalPrompt ? {form:cargo.forms[form].parent,name:cargo.forms[form].proposalPrompt.input} : null"),
-  SET('confirm_others','others',otherChoicesJS("''",'[]',"(prompt ? i.form===prompt.form && i.name===prompt.name : i.form===form)")),
+  SET('confirm_others','others',`(${offerChoices})(cargo.forms[form].data?.replyGroups,${otherChoicesJS("''",'[]',"(prompt ? i.form===prompt.form && i.name===prompt.name : i.form===form)")})`),
   // confirm.named_fields: a field read back may be corrected in the caller's own words ('es Long Beach' at an address
   // read back with the ZIP code's city): each named input of this form that holds a value is offered, and a pick asks
   // that input again, so the caller's value replaces the one read back
@@ -801,8 +876,19 @@ const readConfirmReply={
   rankedChoices('confirm_ranked_choices',"[{key:'yes',label:'yes: agrees to what the question asks to confirm'}].concat([{key:'no',label:'no: declines or refuses what the question asks to confirm'}]).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {});})).concat(fields.map(function(c){return {key:c.key,label:c.label,parameters:field_arguments};})).concat(edits.map(function(c){return {key:c.key,label:c.label};}))"),
   // confirm.rank_parameters: values extracted when the ranker says the reply answers (owner 2026-11-06), read as RANK_ARGUMENTS_JS says
   SET('confirm_rank_params','rank_params',"(Array.isArray(rank_parameters) ? rank_parameters : []).map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})"),
-  rankedDispatch('confirm_dispatch','confirmation_not_matched',true,'rank_params'),
+  SET('confirm_groups','groupShape',`(${confirmationGroups})(cargo.forms[form].data && cargo.forms[form].data.replyGroups,others)`),
+  rankedDispatch('confirm_dispatch','confirmation_not_matched',true,'rank_params','groupShape'),
   ...escapeRoutes('confirm_escape'),
+  WHEN('confirm_group_read','reply && reply.groups',SET('confirm_group_batch','batch',`(${groupedReadings})(cargo,form,chain,others,groupShape,reply,partial)`)),
+  WHEN('confirm_group_accept','batch && batch.hits.length',FLOW('confirm_group_apply','collect-input-accept','call',{hits:'{{batch.hits}}'})),
+  WHEN('confirm_group_record','batch',SIDE('confirm_group_outcome',"(cargo.confirmRanked=batch.outcome,true)")),
+  WHEN('confirm_group_clear','batch && batch.clarify.length',SIDE('confirm_group_reset',"(resetFormInputs(cargo,form,batch.clarify),true)")),
+  WHEN('confirm_group_fact','batch && batch.answer && batch.answer.fact',FLOW('confirm_group_provide','provide-data','call',{form:'{{form}}',provides:'{{batch.provides}}',asked:'{{batch.answer.fact}}',no_menu:'true'})),
+  WHEN('confirm_group_answer','batch && batch.answer && !batch.answer.fact',SAY('confirm_group_line','{{batch.answer.en}}','{{batch.answer.es}}')),
+  WHEN('confirm_group_unknown','batch && batch.handoff',{id:'confirm_group_host',type:'RETURN',value:"''",...recoveryAttrs('form',"'confirmation_question'")}),
+  WHEN('confirm_group_clarify','batch && batch.clarify.length',SET('confirm_group_field','askField','batch.clarify[0]')),
+  WHEN('confirm_group_ask','askField',FLOW('confirm_group_collect','collect-input','call',{form:'{{form}}',current:'{{askField}}'})),
+  WHEN('confirm_group_done','batch',END('confirm_group_end')),
   WHEN('confirm_concern','reply && reply.concern === true',SIDE('confirm_concern_line',"(cargo.forms[form].concernText=String(reply.concern_text || ''),cargo.forms[form].feedback=cargo.forms[form].feedback || {},cargo.forms[form].feedback['__confirm']='concern',cargo.confirmRanked='concern',true)")),
   WHEN('confirm_concern_end','reply && reply.concern === true',END('confirm_concern_done')),
   // a correction picked by the ranker is read as its input's answer: the form changes and is confirmed again, never confirmed
@@ -1000,10 +1086,10 @@ const confirmForm = {
       SET('cf_question_catalog','cf_questions','cargo.forms[form].questions || []'),
       SET('cf_provider_catalog','cf_provides','cargo.forms[form].providers'),
       SET('cf_gate_policy','cf_skip_gate',"!cf_provides || !cf_provides.gate || [].concat(cf_provides.gate.verified || []).every(function(p){return !!formPath({cargo:cargo},p);}) ? 'true' : ''"),
-      SET('cf_current','cf_current',"cargo.forms[form].proposalPrompt ? {form:cargo.forms[form].parent,name:cargo.forms[form].proposalPrompt.input} : {form:form,name:'',invites:Array.isArray(invites)?invites:[],whole_reply:named_fields === true || named_fields === 'true'}"),
+      SET('cf_current','cf_current',"cargo.forms[form].proposalPrompt ? {form:cargo.forms[form].parent,name:cargo.forms[form].proposalPrompt.input} : {form:form,name:'',invites:Array.isArray(invites)?invites:[],whole_reply:named_fields === true || named_fields === 'true',grouped:cargo.forms[form].data?.replyGroups || null}"),
       SET('cf_match', 'cf_m', "cargo.choice === 'yes' || cargo.choice === 'no' && pickChoice(cargo.choiceText, [{key:'no',phrases:Array.isArray(no_keys)?no_keys:['2'],exact:true}], false) === 'no' ? { hits: [], ambiguous: [], questions:[] } : readFormAnswer(cargo.choiceText, cf_chain, cf_current, '',cf_questions)"),
       SIDE('cf_acceptance_trace', "(cargo.formAcceptance = formAcceptanceTrace(cargo.formAcceptance, cf_m), true)"),
-      SET('cf_enrich','cf_m',"(function(m){m.hits=m.hits.map(function(h){return Object.assign({},h,{silent:true});});return m;})(enrichFormMatches(cf_m, cf_chain, form))"),
+      SET('cf_enrich','cf_m',"(function(m){m.partial=m.partial||[];m.hits=m.hits.map(function(h){return Object.assign({},h,{silent:true});});return m;})(enrichFormMatches(cf_m, cf_chain, form))"),
       SET('cf_count_words', 'cf_words', "String(cargo.choiceText || '').split(/\\s+/).filter(function (w) { return /[a-záéíóúüñ]/i.test(w); }).length"),
       WHEN('cf_question_fields','cf_m.questions.length > 0 && cf_m.hits.length > 0',FLOW('cf_question_accept','collect-input-accept','call',{hits:'{{cf_m.hits}}'})),
       WHEN('cf_question_provide','cf_m.questions.length > 0',FLOW('cf_question_answer','provide-data','call',{form:'{{form}}',provides:'{{cf_provides}}',asked_keys:'{{cf_m.questions}}',no_menu:'true',no_gate:'{{cf_skip_gate}}'})),
@@ -1019,7 +1105,7 @@ const confirmForm = {
          'condition: cf_m.hits.length > 0': FLOW('cf_accept', 'collect-input-accept', 'call', { hits: '{{cf_m.hits}}' }),
          "condition: cargo.choice === 'no'": SET('cf_declined', 'cf_result', "'no'"),
          "condition: Array.isArray(clarifications) && pickChoice(String(cargo.choiceText || '').replace(/[?¿]/g,''),[{key:'clarify',phrases:clarifications,exact:true}],false)==='clarify'": SET('cf_clarification','cf_result',"'clarification'"),
-         'condition: cf_words > 0': FLOW('cf_elsewhere', 'read-confirm-reply', 'call', { form: '{{form}}', confirmation: '{{confirmation}}', question: '{{cf_prompt}}', question_es: '{{cf_prompt_es}}', named_fields: '{{named_fields}}', reply_context: '{{reply_context}}', rank_parameters: '{{rank_parameters}}', invites: '{{invites}}' }),
+         'condition: cf_words > 0': FLOW('cf_elsewhere', 'read-confirm-reply', 'call', { form: '{{form}}', confirmation: '{{confirmation}}', question: '{{cf_prompt}}', question_es: '{{cf_prompt_es}}', named_fields: '{{named_fields}}', reply_context: '{{reply_context}}', rank_parameters: '{{rank_parameters}}', invites: '{{invites}}', partial: '{{cf_m.partial}}' }),
          default: SET('cf_unclear', 'cf_result', "'unclear'") } },
       // the ranker's reading of an unread answer: a decline is the NO; an answer that declines nothing is asked again
       // A firm confirmation's YES read by the ranker (owner 2026-12-21) is not the exact confirmation: it is said so, with the

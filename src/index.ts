@@ -3,6 +3,7 @@ import {findFlowTraps, formatFlowTrap} from './forms/flow-traps.js';
 import {compileNamedFunctions} from './helpers/named-functions.js';
 import {ExpressionSandbox, sharedSandbox} from './helpers/expression-sandbox.js';
 import {closeFormInstance} from './helpers/form-state.js';
+import {findNumbers} from './helpers/numbers.js';
 import {isGlobalExit} from './helpers/answer.js';
 import {callerTextNumber} from './helpers/contact.js';
 import {formUserDescriptionSource,clearFormLines} from './helpers/form-conversation.js';
@@ -38,8 +39,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 **/
 import { buildFlowStage, buildParameterStage, hasStageParameters } from './host/intent-stages.js';
 import type { IntentStageRequest } from './host/intent-stages.js';
-import { buildReplyRank, buildReplyRankRules, buildReplyGate, withTodaysDate, CHOICE_PREFIX } from './host/reply-rank.js';
-import type { ReplyRankRequest, ReplyOption, ReplyChoice, ReplyRules, ReplyGate } from './host/reply-rank.js';
+import { buildGroupedReply, groupedResult, buildReplyRank, buildReplyRankRules, buildReplyGate, withTodaysDate, CHOICE_PREFIX } from './host/reply-rank.js';
+import type { ReplyGroup, ReplyRankRequest, ReplyOption, ReplyChoice, ReplyRules, ReplyGate } from './host/reply-rank.js';
 
 /*
   // Deploy new version to NPM:
@@ -3880,11 +3881,16 @@ async function detectFlowInTwoStages(input: string, engine: Engine, flows: FlowD
  * when the host says `answers` is the default because no option cleared its cut (`fallback: true`); an answer
  * without that flag (a text model's pick, or a host that does not send it) is a confident one.
  */
-async function rankReply(input: string, engine: Engine, question: string, choices: ReplyChoice[] = [], reasonFor = '', concern = '', shape: 'noul' | 'choice' = 'noul', rules: ReplyRules | null = null, gate: ReplyGate | null = null): Promise<{ option: ReplyOption, confident: boolean, also: string[] }> {
+async function rankReply(input: string, engine: Engine, question: string, choices: ReplyChoice[] = [], reasonFor = '', concern = '', shape: 'noul' | 'choice' = 'noul', rules: ReplyRules | null = null, gate: ReplyGate | null = null, groups?: ReplyGroup[], questions?:Record<string,{label:string}>): Promise<{ option: ReplyOption, confident: boolean, also: string[], picks?:Record<string,string> }> {
   const { input: cleanInput, conversation } = buildDetectFlowRequest(input, engine.lastChatTurn, []);
-  const built = gate ? buildReplyGate(cleanInput, gate, choices) : rules ? buildReplyRankRules(cleanInput, conversation, rules, choices) : buildReplyRank(cleanInput, conversation, question, choices, { reasonFor, concern, shape });
+  const built = groups ? buildGroupedReply(cleanInput, conversation, question, choices, groups, questions) : gate ? buildReplyGate(cleanInput, gate, choices) : rules ? buildReplyRankRules(cleanInput, conversation, rules, choices) : buildReplyRank(cleanInput, conversation, question, choices, { reasonFor, concern, shape });
   const request = withTodaysDate(built, engine.todaysDate);
   const reply = parseStageReply(await fetchAiResponse(request.llm.system, request.llm.user, engine.aiCallback, engine.aiTimeOut, stageSchema('rank_reply', request.llm.schema), request));
+  if (groups) {
+    const result = groupedResult(request,reply.groups);
+    if (result.option !== reply.option) throw new Error('Inconsistent grouped reply route');
+    return {option:result.option,confident:true,also:[],picks:result.groups};
+  }
   // A rules question's text-model schema names a choice by its key: the option is choice:<key>.
   const said = String(reply.option ?? '');
   const option = (rules && !request.options.includes(said as ReplyOption) && request.options.includes(`${CHOICE_PREFIX}${said}` as ReplyOption) ? `${CHOICE_PREFIX}${said}` : said) as ReplyOption;
@@ -7747,7 +7753,10 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
       } else {
         // the generic reply ranker, or a rules question
       }
-      try { ({ option, confident, also } = await rankReply(reply,engine,question,choices,reasonFor,concern,declaration?.shape && frame.variables[declaration.shape] === 'choice' ? 'choice' : 'noul',rules,gate)); } catch (error) {
+      const shape = declaration?.shape ? frame.variables[declaration.shape] : undefined;
+      const grouped = shape && typeof shape === 'object' ? shape as { groups: ReplyGroup[], numericParameters?: Record<string,string>, questions?: Record<string,{label:string}> } : undefined;
+      let picks: Record<string,string> | undefined;
+      try { ({ option, confident, also, picks } = await rankReply(reply,engine,question,choices,reasonFor,concern,shape === 'choice' ? 'choice' : 'noul',rules,gate,grouped?.groups,grouped?.questions)); } catch (error) {
         // A field's own question fails open (owner 2026-12-22): with no verdict the reply is an answer, and the field's validator still reads it.
         if (gate) {
           logger.warn(`Contextual DISPATCH in '${frame.flowName}': no verdict (${(error as Error)?.message}); the reply is taken as an answer`);
@@ -7774,6 +7783,33 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
         // the reply may leave, or it did not ask to
       }
       ranked = option.startsWith(CHOICE_PREFIX) ? 'answers' : option;
+      if (picks && grouped && declaration && option === 'answers') {
+        // Extract the union once, even when several choices share parameters.
+        const selected = choices.filter(c => grouped.groups.some(g => picks[g.field] === c.key));
+        // Always extract a directly requested number. For an optional numeric
+        // argument, look for a number beyond any choices already identified.
+        const numeric = grouped.numericParameters;
+        const numbers = numeric ? findNumbers(reply) : [];
+        for (const c of selected) {
+          const index = numbers.findIndex(n => n.value === c.key);
+          if (index >= 0) numbers.splice(index, 1);
+        }
+        const params = selected.flatMap(c => (c.parameters || []).filter(p =>
+          !numeric?.[p.name] || numeric[p.name] === c.key || numbers.length > 0));
+        const wanted = [...new Map(params.map(p=>[p.name,p])).values()];
+        let args = {};
+        if (wanted.length) {
+          try {
+            const context = question + '\nSelected options: ' + selected.map(c=>c.key).join(', ') +
+              '. Extract only values explicitly supplied in the latest reply. Never infer a value from an option price or reuse a choice identifier.';
+            args = await extractReplyParameters(reply, engine, context, wanted);
+          } catch (error) {
+            logger.warn(`Contextual DISPATCH in '${frame.flowName}': grouped argument extraction failed (${(error as Error)?.message}); ask for missing values`);
+          }
+        }
+        frame.variables[declaration.variable] = { groups: picks, arguments: args };
+        return false;
+      }
       if (option.startsWith(CHOICE_PREFIX)) {
         // A declared choice is the whole answer, unless it declares arguments: they are extracted like a flow's, and the
         // pick stands when extraction finds none or fails (the flow asks for what is missing).

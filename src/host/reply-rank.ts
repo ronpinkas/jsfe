@@ -78,7 +78,8 @@ export interface ReplyRankRequest {
   /** what the process does (the step's responseConcern): offers `concern` */
   concern?: string;
   /** 'rules': instructions in order, one selection; `none` when nothing fits (buildReplyRankRules) */
-  mode?: 'rules' | 'gate';
+  mode?: 'rules' | 'gate' | 'groups';
+  groups?: ReplyGroup[];
   llm: { system: string; user: string; schema: Record<string, unknown> };
   systemOne: { state: Record<string, unknown>; questions: Record<string, unknown>; index: { id: string; option: ReplyOption; value?: string }[] };
 }
@@ -328,9 +329,64 @@ export function buildReplyGate(input: string, gate: ReplyGate, choices: ReplyCho
   };
 }
 
+// Multiple corrections to a single offer. Routing is exclusive, a question can accompany any corrections.
+// Each executor gets the same closed sets. A partial answer is an executor failure, never consent.
+export interface ReplyGroup { field: string; label: string; keys: string[] }
+type GroupValues = Record<string,string>;
+export function buildGroupedReply(input: string, conversation: ReplyTurn[], question: string, choices: ReplyChoice[], fields: ReplyGroup[], questionsOffered:Record<string,{label:string}>={}): ReplyRankRequest {
+  const base = buildReplyRank(input,conversation,question,choices);
+  const questions: Record<string,{type:'choice';criteria:GroupValues;instructions:string}> = {};
+  const add = (name:string, instructions:string, criteria:GroupValues) => {
+    if (!/^[a-z][a-z0-9_]*$/i.test(name) || name in questions) throw new Error('Invalid reply group: '+name);
+    questions[name] = {type:'choice',criteria,instructions};
+  };
+  add('route','What does the caller want to do with this offer?',{
+    answers:'Respond to this offer. Includes naming a field or value, even if unavailable, a correction, a refusal or a question about it.',
+    abort:'Withdraws the request, including changing their mind about going ahead. Excludes a pause or a correction to one detail.',
+    agent:'Ask for a live person or representative.',
+    new_request:'Start a different, unrelated request.',
+    irrelevant:'Gibberish or background noise only.'
+  });
+  add('agreement','Did the caller agree or decline?',{yes:'Says yes or agrees.',no:'Says no or declines.',keep:'Neither stated.'});
+  add('question','Does the caller want information about this transaction?',{
+    keep:'No information requested. Includes naming an option or asking to change a value, even when phrased as a question about increasing or decreasing it.',
+    ask:'Asks for a fact or explanation outside the listed topics.',
+    ...Object.fromEntries(Object.entries(questionsOffered).map(([id,s])=>[id,s.label]))
+  });
+  const available = new Map(choices.filter(c=>!['yes','no','__agent'].includes(c.key)).map(c=>[c.key,c.label]));
+  for (const {field,label,keys} of fields) {
+    const criteria:GroupValues = {keep:'No change requested, including agreement or refusal alone.',unclear:'Explicit change to this field requested, but unclear or unavailable.'};
+    for (const key of keys) {
+      if (!available.has(key) || key in criteria) throw new Error('Invalid grouped choice: '+key);
+      criteria[key] = available.get(key)!;
+      available.delete(key);
+    }
+    add(field,label+' Choose keep unless the latest reply explicitly selects a value for this field.',criteria);
+  }
+  if (!fields.length || available.size) throw new Error('Incomplete reply groups');
+  const task = 'Interpret only the latest reply. Choose one value independently per field. Do not copy details from the offer into changes. A single number refers to one field only.';
+  const properties = Object.fromEntries(Object.entries(questions).map(([id,q])=>[id,{type:'string',enum:Object.keys(q.criteria)}]));
+  const schema = {type:'object',required:Object.keys(properties),additionalProperties:false,properties};
+  const instructions = task+'\n\nThe current question:\n'+question;
+  return {...base,mode:'groups',groups:fields,
+    systemOne:{...base.systemOne,questions,index:[],state:{...base.systemOne.state,assistant_instructions:instructions}},
+    llm:{user:base.llm.user,schema,system:instructions+'\n'+JSON.stringify(questions)+'\nReturn only JSON matching '+JSON.stringify(schema)}};
+}
+
+export function groupedResult(request: ReplyRankRequest, values: unknown): {option:ReplyOption;groups:GroupValues} {
+  const entries = Object.entries(request.systemOne.questions);
+  if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).length !== entries.length) throw new Error('Incomplete grouped reply');
+  const groups = values as GroupValues;
+  for (const [id,q] of entries) {
+    if (typeof groups[id] !== 'string' || !Object.hasOwn((q as {criteria:GroupValues}).criteria,groups[id])) throw new Error('Invalid reply group '+id);
+  }
+  return {option:groups.route==='agent'?'choice:__agent':groups.route as ReplyOption,groups};
+}
+
 /** A text model's answer as the canonical reply; throws when it names no offered option. */
-export function decodeReplyRankLlm(text: string, request: ReplyRankRequest): { option: ReplyOption } {
+export function decodeReplyRankLlm(text: string, request: ReplyRankRequest): { option: ReplyOption; groups?: GroupValues } {
   const parsed = parseJsonObject(text);
+  if (request.mode === 'groups') return groupedResult(request,parsed);
   const said = String(parsed.option ?? '').trim().toLowerCase();
   const option = request.options.find(o => o === said) ?? (request.mode === 'rules' ? request.options.find(o => o === `${CHOICE_PREFIX}${said}`) : undefined);
   if (!option) throw new Error(`rank_reply: "${said.slice(0, 40)}" is not an offered option`);
@@ -346,8 +402,22 @@ export function decodeReplyRankSystemOne(
   answers: Record<string, { noul?: unknown; probabilities?: Record<string, unknown> } | undefined> | undefined,
   request: ReplyRankRequest,
   { threshold = REPLY_YES_THRESHOLD, cuts = REPLY_CUTS }: { threshold?: number; cuts?: Partial<Record<ReplyOption, number>> } = {}
-): { option: ReplyOption; also?: string[]; scores: Record<string, number>; fallback: boolean } {
+): { option: ReplyOption; also?: string[]; groups?: GroupValues; scores: Record<string, number>; fallback: boolean } {
   const scores: Record<string, number> = {};
+  if (request.mode === 'groups') {
+    const values: GroupValues = {};
+    for (const [id,q] of Object.entries(request.systemOne.questions)) {
+      let best = 0;
+      for (const key of Object.keys((q as {criteria:GroupValues}).criteria)) {
+        const p = answers?.[id]?.probabilities?.[key];
+        if (typeof p !== 'number' || !(p >= 0 && p <= 1)) throw new Error('Missing group score: '+id);
+        scores[id+'.'+key] = p;
+        if (p > best) { best = p; values[id] = key; }
+        else if (p === best) delete values[id];
+      }
+    }
+    return {...groupedResult(request,values),scores,fallback:false};
+  }
   if (request.mode === 'rules' || request.mode === 'gate') {
     // One selection: the highest-rated option, if it clears its own cut; otherwise none (the host answers).
     for (const q of request.systemOne.index) {

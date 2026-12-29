@@ -874,12 +874,32 @@ export function matchInputs(answer, candidates, current, choiceKey) {
    // Several fields from one answer: those filled out of order are a compound answer.
    if (kept.length > 1) kept.forEach((r) => { if (r.rule === 'out_of_order') r.rule = 'compound'; });
    hits.push(...kept.map(({ rule, ...r }) => strip(r)));
+   // Validate complete lexical corrections in the same field order as ranked ones.
+   if (cur.grouped && hits.length > 1) {
+      const fields = Object.keys(cur.grouped.fields);
+      const index = h => fields.indexOf(cur.grouped.move?.[h.name] || h.name);
+      hits.sort((a, b) => index(a) - index(b));
+   }
    // Why each field was filled other than as the current answer, kept beside the hits so their shape never changes.
    const decisions = kept.filter((r) => r.rule).map((r) => ({ form: r.form, name: r.name, rule: r.rule }));
    // current.whole_reply (a read-back whose fields a caller may correct): a reply with words the readings do not account for
    // ("It's Long Beach, apartment 4" read only as the apartment) is the reply ranker's, so none of it is lost.
-   if (current?.whole_reply === true && hits.length && !isReaderFiller(unclaimedSpans(raw, kept).map(([a, b]) => raw.slice(a, b)).join(' '))) {
-      return { hits: [], ambiguous, refused: [...stopped, ...hits.map((hit) => ({ form: hit.form, name: hit.name, value: hit.value, rule: 'unaccounted_words', spans: hit.spans }))], ...(decisions.length ? {decisions} : {}) };
+   // Grouped offers also require every number to belong to a reading. isReaderFiller
+   // normally allows unused numbers. Preserve declared wording such as "pay monthly".
+   // The numeric span can end before its currency unit ("94.25 dollars", "1 dólar").
+   if (cur.grouped) for (const r of kept) {
+      if (fieldOf(r).profile.kind !== 'amount') continue;
+      const money = groundAmount(raw, r.value);
+      if (money) r.spans = [[money.start, money.end]];
+   }
+   const rest = (cur.whole_reply === true || cur.grouped) && hits.length
+      ? unclaimedSpans(raw, kept).map(([a, b]) => raw.slice(a, b)).join(' ') : '';
+   const template = cur.grouped && rest ? list.filter(c => kept.some(r => r.form === c.form &&
+      (c.name === r.name || c.group && c.group === r.group)))
+      .flatMap(c => c.profile.kind === 'identifier' ? inputWords(c) : c.profile.template_words || []) : [];
+   if (rest && (!isReaderFiller(rest, template) || (cur.grouped && /\d/.test(rest)))) {
+      const partial = cur.grouped ? kept.filter(r => r.choice && r.form === cur.form).map(r => cur.grouped.move?.[r.value] || r.name) : [];
+      return { hits: [], ambiguous, ...(partial.length ? {partial} : {}), refused: [...stopped, ...hits.map((hit) => ({ form: hit.form, name: hit.name, value: hit.value, rule: 'unaccounted_words', spans: hit.spans }))], ...(decisions.length ? {decisions} : {}) };
    } else {
       if (clarify.length > 1) clarify[0] = { ...clarify[0], also: clarify.slice(1).filter((other, i, all) => other.name !== clarify[0].name && all.findIndex((x) => x.name === other.name) === i) };
       return { hits, ambiguous, ...(remaining.length ? {remaining} : {}), ...(stopped.length ? {refused: stopped} : {}), ...(decisions.length ? {decisions} : {}), ...(clarify.length ? {clarify} : {}) };
