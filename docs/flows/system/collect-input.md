@@ -12,7 +12,7 @@
   - `provides`: provides
   - `exit_context`: exit_context
   - `exit_context_es`: exit_context_es
-- **Calls:** {{ci_exhaustion.flow}} (reboot), [give-up](give-up.md) (reboot), [prepare-input](prepare-input.md) (call), {{ci_spec.refresh}} (call), [ask-choice](ask-choice.md) (call), {{ci_routed}} (call), {{ci_no_flow}} (call), [resume-form](resume-form.md) (reboot), [disambiguate-input](disambiguate-input.md) (call), [collect-input-accept](collect-input-accept.md) (call), [provide-data](provide-data.md) (call), [read-form-choice](read-form-choice.md) (by name), {{ci_reply_reader}} (call)
+- **Calls:** {{ci_exhaustion.flow}} (reboot), [give-up](give-up.md) (reboot), [prepare-input](prepare-input.md) (call), {{ci_spec.refresh}} (call), [ask-choice](ask-choice.md) (call), {{ci_routed}} (call), {{ci_no_flow}} (call), [resume-form](resume-form.md) (reboot), [disambiguate-input](disambiguate-input.md) (call), [collect-input-accept](collect-input-accept.md) (call), [provide-data](provide-data.md) (call), [read-form-choice](read-form-choice.md) (by name), [read-confirm-reply](read-confirm-reply.md) (call), {{ci_reply_reader}} (call)
 - **Tools:** none
 - **Called by:** [run-form](run-form.md), [read-confirm-reply](read-confirm-reply.md)
 
@@ -112,7 +112,7 @@ flowchart TD
    b35(["end (back to caller)"])
    class b35 endstep
    c34 -- "ci_no_flow" --> b35
-   n36["set ci_chain, ci_m, assignment_side_effect, ci_qkey"]
+   n36["set ci_chain, ci_group_form, ci_m, assignment_side_effect, ci_qkey"]
    c34 -- "else" --> n36
    c37{"case"}
    n36 --> c37
@@ -177,11 +177,14 @@ flowchart TD
    b60[["call provide-data"]]
    class b60 flowstep
    c56 -- "ci_qkey && ci_qkey.indexOf('__') !== 0" --> b60
-   b61[["call #123;#123;ci_reply_reader#125;#125;"]]
+   b61[["call read-confirm-reply"]]
    class b61 flowstep
-   c56 -- "ci_said" --> b61
-   b62["set assignment_side_effect"]
-   c56 -- "else" --> b62
+   c56 -- "ci_said && ci_group_form" --> b61
+   b62[["call #123;#123;ci_reply_reader#125;#125;"]]
+   class b62 flowstep
+   c56 -- "ci_said" --> b62
+   b63["set assignment_side_effect"]
+   c56 -- "else" --> b63
    DONE(["end (back to caller)"])
    class DONE endstep
    b57 --> DONE
@@ -189,6 +192,7 @@ flowchart TD
    b60 --> DONE
    b61 --> DONE
    b62 --> DONE
+   b63 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

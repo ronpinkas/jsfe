@@ -7754,7 +7754,7 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
         // the generic reply ranker, or a rules question
       }
       const shape = declaration?.shape ? frame.variables[declaration.shape] : undefined;
-      const grouped = shape && typeof shape === 'object' ? shape as { groups: ReplyGroup[], numericParameters?: Record<string,string>, questions?: Record<string,{label:string}> } : undefined;
+      const grouped = shape && typeof shape === 'object' ? shape as { groups: ReplyGroup[], decline?: string, numericParameters?: Record<string,string>, questions?: Record<string,{label:string}> } : undefined;
       let picks: Record<string,string> | undefined;
       try { ({ option, confident, also, picks } = await rankReply(reply,engine,question,choices,reasonFor,concern,shape === 'choice' ? 'choice' : 'noul',rules,gate,grouped?.groups,grouped?.questions)); } catch (error) {
         // A field's own question fails open (owner 2026-12-22): with no verdict the reply is an answer, and the field's validator still reads it.
@@ -7783,6 +7783,11 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
         // the reply may leave, or it did not ask to
       }
       ranked = option.startsWith(CHOICE_PREFIX) ? 'answers' : option;
+      // A menu with its own finish choice handles a withdrawal locally, without extracting any edits.
+      if (picks && grouped?.decline && declaration && option === 'abort') {
+        frame.variables[declaration.variable] = { groups: picks };
+        return false;
+      }
       if (picks && grouped && declaration && option === 'answers') {
         // Extract the union once, even when several choices share parameters.
         const selected = choices.filter(c => grouped.groups.some(g => picks[g.field] === c.key));
