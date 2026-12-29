@@ -105,6 +105,7 @@ for (const text of ['Monday this week', 'January 5th next week', 'the 31st next 
    'Friday this weekend', 'before December 1']) {
    eq(whole(text), null, `no days in common, or two readings: ${text}`);
 }
+eq(when('el viernes siete de noviembre')?.dates?.length > 0, true, 'a loose read still reports the days of a slip: a form that only asks whether a day was said keeps it');
 eq(span('after March 1')[0], '2027-03-02', 'a bound past the 60 days read keeps its date');
 for (const [text, want] of [['Friday at 8 in the evening', { at: '20:00', dates: ['2026-12-11'] }], ['el viernes a las 8 por la noche', { at: '20:00', dates: ['2026-12-11'] }], ['at 8 in the morning', { at: '08:00' }],
    ['at 2 in the morning', { at: '02:00' }], ['between 6 and 8 in the evening', { from: '18:00', to: '20:00' }], ['between 9 and 1 in the afternoon', { from: '09:00', to: '13:00' }], ['after 8 at night', { from: '20:00', to: '24:00' }],

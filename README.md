@@ -575,7 +575,7 @@ const engine = new WorkflowEngine(logger, aiCallback, flows, tools,
 - Schedules and appointment times (`{timezone, hours: {mon: [{open, close}]}}`, the User Admin hours editor's shape):
   `scheduleOpenNow(schedule, now)` (no hours = always open), `hoursPhrase(schedule, lang)` ("every day from 9 AM to 5 PM,
   Pacific time"), `zipCovered(zips, zip)` ('913xx', '91301-91311', '91325'), `readWhen(text, {now, timezone, whole})` (what a
-  customer said about when, in English or Spanish, as `{dates, from, to, at, later, any}`, or null; `whole`: null unless every word is
+  customer said about when, in English or Spanish, as `{dates, from, to, at, later, any}`, or null; `whole`: null unless the days said agree and every word is
   read), `whenOptions({now, timezone, days})` (the days, weeks and months ahead as the ranker's choices, for words it does not read), `openSlots({hours,
   calendars, service, busy, preference, now, zip, calendar, count})` (up to `count` open times, earliest first, with
   `label` / `label_es`; no business hours = nothing to book), `slotToWords(slot, lang, today)`, `todayIn(timezone)`, `businessDaysPassed(time, {days, cutoff, timezone, holidays})` and

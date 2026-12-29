@@ -318,7 +318,7 @@ export function whenOptions({ now = Date.now(), timezone = 'UTC', days = 60 } = 
  * English and Spanish: today, tomorrow, weekday names (plural = every one), this/next week, weekend, weekdays, a date
  * ("the 12th", "Dec 12", "12 de diciembre", "12/12"), morning/afternoon/evening, at/after/before/between a time,
  * later ({ later: true }: after the times already offered) and any time ({ any: true }). Dates run `days` ahead (60).
- * `whole: true` (owner 2026-12-28): null unless every word is accounted for, so a piece of a phrase is never the answer ("a week
+ * `whole: true` (owner 2026-12-28): null unless every word is accounted for and the days said agree, so a piece of a phrase is never the answer ("a week
  * from Friday" is not Friday, "not this week" is not this week). What it does not read is for the ranker (whenOptions).
  */
 export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, whole = false } = {}) {
@@ -566,6 +566,9 @@ export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, 
    }
    // a date "or later" is not that date alone
    if (out.later && exact.length) { misread = true; } else { /* later alone, or in a week */ }
+   // Without `whole` the question is only which days were said, so days that contradict each other are all reported.
+   const mentioned = [...new Set([...exact, ...weekdays, ...(within ? [within] : [])].flat())].sort();
+   if (!whole && misread && mentioned.length) { out.dates = mentioned; } else { /* the days they agree on, or a strict read */ }
    if (whole && (misread || t.split(' ').some((word) => word && !WHEN_FILLER.has(word)))) {
       return null;
    } else {
