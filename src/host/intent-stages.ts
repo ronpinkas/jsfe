@@ -31,12 +31,13 @@ export const SPLIT_ROUTE_SHARE = 0.7;
 
 export interface StageTurn { role: 'user' | 'assistant'; content: string }
 export interface StageFlow { id: string; name: string; description: string }
-export interface StageParameter { name: string; type?: string; enum?: string[]; enumLabels?: Record<string, string>; description?: string; internal?: boolean; jsonSchema?: Record<string, unknown> }
+export interface StageParameter { name: string; type?: string; enum?: string[]; enumNone?: string; enumDescriptions?: Record<string,string>; enumLabels?: Record<string, string>; description?: string; internal?: boolean; jsonSchema?: Record<string, unknown> }
 export interface StageLlm { system: string; user: string; schema: Record<string, unknown> }
 export interface StageSystemOne<I> { state: Record<string, unknown>; questions: Record<string, unknown>; index: I[] }
 /** Stage 1, System One: `route` is the choice among the flows, `any` whether the message starts one at all. */
 export interface FlowQuestionRef { id: 'route' | 'any' }
 export type ParameterQuestionRef =
+  | { id: string; kind: 'choice'; param: string; values: string[] }
   | { id: string; kind: 'enum'; param: string; value: string }
   | { id: string; kind: 'boolean'; param: string };
 
@@ -63,7 +64,7 @@ export interface ParameterStageRequest {
 }
 export type IntentStageRequest = FlowStageRequest | ParameterStageRequest;
 /** System One's answers, keyed by question id. */
-export type StageSystemOneAnswers = Record<string, { noul?: unknown } | undefined> | undefined;
+export type StageSystemOneAnswers = Record<string, { noul?: unknown; choice?: unknown } | undefined> | undefined;
 
 // ── the rules: written once, rendered for both executors ─────────────────────────────────────────────
 const FLOW_TRUE = "The latest message, read with the conversation, is what the workflow's description says should start it: the user asks for its action or information, or raises the problem it exists to handle. Also when it accepts the assistant's offer in the conversation to start or resume it (assistant: \"Shall I try the payment again?\" → user: \"yes\").";
@@ -216,18 +217,34 @@ export function buildParameterStage(
   flow: { id: string; name: string; parameterInstructions?: string; parameters?: (StageParameter | FlowParameterDefinition)[] }
 ): ParameterStageRequest {
   const params: StageParameter[] = (flow.parameters || []).filter(p => p && p.name && !isInternalParameter(p))
-    .map(p => ({ name: p.name, ...(p.type ? { type: p.type } : {}), ...(Array.isArray(p.enum) ? { enum: [...p.enum] } : {}), ...((p as StageParameter).enumLabels ? { enumLabels: { ...(p as StageParameter).enumLabels } } : {}), description: String(p.description ?? ''), ...(p.jsonSchema ? {jsonSchema:structuredClone(p.jsonSchema)} : {}) }));
+    .map(p => ({
+      name: p.name, ...(p.type ? { type: p.type } : {}),
+      ...(Array.isArray(p.enum) ? { enum: [...p.enum] } : {}),
+      ...(p.enumNone ? { enumNone: p.enumNone, enumLabels: p.enumDescriptions } : p.enumLabels ? { enumLabels: { ...p.enumLabels } } : {}),
+      description: String(p.description ?? ''), ...(p.jsonSchema ? { jsonSchema: structuredClone(p.jsonSchema) } : {}),
+    }));
   const typeOf = (p: StageParameter) => (p.type === 'boolean' ? 'boolean' : p.type === 'number' || p.type === 'integer' ? 'number' : 'string');
+  const property = (p: StageParameter) => {
+    if (p.jsonSchema) return { anyOf: [p.jsonSchema, { type: 'null' }] };
+    if (p.enumNone) return { type: 'string', enum: [...p.enum!, 'none'] };
+    if (isEnum(p)) return { type: ['string', 'null'], enum: [...p.enum!, null] };
+    return { type: [typeOf(p), 'null'] };
+  };
   const schema = {
     type: 'object', additionalProperties: false, required: params.map(p => p.name),
-    properties: Object.fromEntries(params.map(p => [p.name, p.jsonSchema ? {anyOf:[p.jsonSchema,{type:'null'}]} : isEnum(p) ? { type: ['string', 'null'], enum: [...(p.enum as string[]), null] } : { type: [typeOf(p), 'null'] }])),
+    properties: Object.fromEntries(params.map(p => [p.name, property(p)])),
   };
-  const valueText = (p: StageParameter, v: string) => (p.enumLabels?.[v] ? `${v} = ${JSON.stringify(p.enumLabels[v])}` : v);
-  const line = (p: StageParameter) => `- ${p.name} (${isEnum(p) ? `one of: ${(p.enum as string[]).map(v => valueText(p, v)).join(' | ')}` : p.jsonSchema ? p.type || 'object' : typeOf(p)}): ${p.description}`;
+  const line = (p: StageParameter) => {
+    const values = p.enum?.map(v => p.enumLabels?.[v] ? `${v} = ${JSON.stringify(p.enumLabels[v])}` : v);
+    if (p.enumNone) values!.push('none = ' + p.enumNone);
+    const type = isEnum(p) ? 'one of: ' + values!.join(' | ') : p.jsonSchema ? p.type || 'object' : typeOf(p);
+    return `- ${p.name} (${type}): ${p.description}`;
+  };
   const instructions = String(flow.parameterInstructions ?? '').trim();
   const rules = [
     `The workflow ${flow.name} was chosen. Extract the values the user gave for its parameters.`,
     ...PARAMETER_RULES.map(r => `- ${r}`),
+    ...(params.some(p => p.enumNone) ? ['- When a choice offers none, use none instead of null for no selection.'] : []),
     ...(instructions ? ['', instructions] : []),
   ].join('\n');
   const system = `${rules}\n\n<parameters>\n${params.map(line).join('\n')}\n</parameters>` + jsonTail(schema);
@@ -238,7 +255,12 @@ export function buildParameterStage(
     const questions: Record<string, unknown> = {};
     const index: ParameterQuestionRef[] = [];
     closed.forEach((p, k) => {
-      if (isEnum(p)) {
+      if (isEnum(p) && p.enumNone) {
+        const id = `p${k}`, values = p.enum!;
+        const criteria = Object.fromEntries(values.map(v => [v, p.enumLabels?.[v] || v]));
+        questions[id] = { type: 'choice', criteria: { ...criteria, none: p.enumNone }, instructions: p.description };
+        index.push({ id, kind: 'choice', param: p.name, values });
+      } else if (isEnum(p)) {
         (p.enum as string[]).forEach((value, v) => {
           const id = `p${k}v${v}`;
           const label = p.enumLabels?.[value];
@@ -283,7 +305,7 @@ export function decodeParametersLlm(text: string, stage: ParameterStageRequest):
 }
 
 /**
- * System One's stage-2 answers as the canonical reply: an enum takes its argmax value if it clears the cut, a
+ * An exclusive choice records even an explicit no-selection. Other enums take their argmax above the cut, a
  * boolean is true if it clears it; otherwise the parameter is omitted (the flow asks), never set false.
  */
 export function decodeParametersSystemOne(
@@ -292,11 +314,18 @@ export function decodeParametersSystemOne(
   { threshold = STAGE_YES_THRESHOLD } = {}
 ): { parameters: Record<string, unknown> } {
   if (!stage.systemOne) return { parameters: {} };
-  const p = answered(answers, stage.systemOne.index);
   const parameters: Record<string, unknown> = {};
   const best = new Map<string, { value: string; p: number }>();
   for (const q of stage.systemOne.index) {
-    const prob = p.get(q.id) as number;
+    if (q.kind === 'choice') {
+      const value = answers?.[q.id]?.choice;
+      if (typeof value !== 'string' || (value !== 'none' && !q.values.includes(value))) throw new Error(`System One: invalid choice for ${q.id}`);
+      // An explicit absence must survive the host's parameter merge. JSFE drops null before activation.
+      parameters[q.param] = value === 'none' ? null : value;
+      continue;
+    }
+    const prob = Number(answers?.[q.id]?.noul);
+    if (!Number.isFinite(prob)) throw new Error(`System One: question ${q.id} unanswered`);
     if (q.kind === 'boolean') {
       if (prob >= threshold) parameters[q.param] = true; else { /* omitted */ }
     } else {
@@ -327,14 +356,4 @@ function parseJsonObject(text: string): Record<string, unknown> {
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not a JSON object');
   return parsed as Record<string, unknown>;
-}
-
-function answered(answers: StageSystemOneAnswers, index: { id: string }[]): Map<string, number> {
-  const p = new Map<string, number>();
-  for (const q of index) {
-    const noul = Number(answers?.[q.id]?.noul);
-    if (!Number.isFinite(noul)) throw new Error(`System One: question ${q.id} unanswered`);
-    p.set(q.id, noul);
-  }
-  return p;
 }

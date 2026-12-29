@@ -108,9 +108,17 @@ function describeLeaf(input,leaf,{top=false}={}){
  const out={...leaf},choices=extractableChoices(input),rule=input.response?.description||input.description||'';
  if(choices&&Array.isArray(out.enum)){
   out.enum=choices.map(choice=>choice.key);
-  if(choices.some(choice=>choice.description)){
+  const exclusive=top && input.extract_none!==undefined;
+  const described=choices.some(choice=>choice.description);
+  if(exclusive){
+   if(!out.enum.length || out.enum.includes('none') || typeof input.extract_none!=='string' || !input.extract_none.trim())throw new Error('extract_none needs a choice list, a meaning and a free "none" key');
+   out.enumNone=input.extract_none;
+   out.description=rule||leaf.description;
+  }else if(described){
    out.description=rule?rule+(/[.:;]$/.test(rule.trim())?' ':': ')+meaningText(choices):meaningText(choices);
-   if(top)out.enumDescriptions=Object.fromEntries(choices.map(choice=>[choice.key,choice.description||choice.label||choice.key]));
+  }
+  if(top && (exclusive||described)){
+   out.enumDescriptions=Object.fromEntries(choices.map(choice=>[choice.key,choice.description||choice.label||choice.key]));
   }
  }
  if(top&&input.internal===true)out.internal=true;

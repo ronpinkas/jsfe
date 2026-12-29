@@ -496,6 +496,8 @@ export interface FlowParameterDefinition {
   jsonSchema?: Record<string, unknown>; // Opt-in structured extraction; FORM validates individual leaves.
   internal?: boolean; // The flow's own (set by its callers), never asked of the user; two-stage detection leaves it out.
   enum_from?: string; // Two-stage only: the enum is read from the session when the flow is selected (a jsfe source, e.g. 'sendables').
+  enumNone?: string; // Opt in to one stage-2 choice, including this explicit absence.
+  enumDescriptions?: Record<string, string>; // Authored meanings of a form's choices.
   enumLabels?: Record<string, string>; // Set by enum_from for stage 2: each value's label. Never declared by a flow.
 }
 

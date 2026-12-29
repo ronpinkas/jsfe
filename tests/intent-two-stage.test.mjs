@@ -17,6 +17,21 @@ let checks = 0;
 const ok = (cond, what) => { assert.ok(cond, what); checks++; };
 const eq = (a, b, what) => { assert.deepEqual(a, b, what); checks++; };
 
+// One exclusive decision can coexist with ordinary independent questions.
+{
+  const stage = buildParameterStage('show prices', [], { id:'plans', name:'Plans', parameters:[
+    { name:'plan', enum:['basic','plus'], enumDescriptions:{basic:'Base service',plus:'Extra service'}, enumNone:'No selection' },
+    { name:'notify', type:'boolean' }, { name:'amount' },
+  ] });
+  eq(stage.systemOne.questions.p0.criteria, {basic:'Base service',plus:'Extra service',none:'No selection'}, 'one choice');
+  eq(stage.llm.schema.properties.plan.enum, ['basic','plus','none'], 'same choices for text extraction');
+  const read = choice => decodeParametersSystemOne({ p0:{choice}, p1:{noul:1} }, stage).parameters;
+  eq(read('none'), {plan:null, notify:true}, 'explicit none survives merge');
+  eq(read('plus'), {plan:'plus', notify:true}, 'explicit selection');
+  assert.throws(() => read('unknown'), /invalid choice/);
+  eq(decodeParametersLlm('{"plan":"none","amount":"40"}',stage).parameters, {amount:'40'}, 'no synthetic plan');
+}
+
 const pay = {
   id: 'make-payment', name: 'MakePayment', description: 'The caller wants to pay their account.', version: '1.0.0', primary: true,
   parameterInstructions: 'A card number given is the card to pay with, never an account number.',
