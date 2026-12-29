@@ -152,6 +152,28 @@ const criteriaOf = (option: ReplyOption, choices: ReplyChoice[], reasonFor = '',
   }
 };
 
+/**
+ * The request with today's date in both executors' instructions, whichever builder made it (owner 2026-12-28). Without it a
+ * reply naming a day ("Friday morning") cannot be told from an offer that says "tomorrow". `today` is the host's, in the
+ * tenant's time zone ("Wednesday, December 9, 2026"); empty changes nothing.
+ * System One reads it beside the question. Measured on 231 distinct live requests: as a line of its own before the question, or
+ * as a state field, "Friday morning" was still taken as tomorrow; after the question it moved an unrelated menu answer.
+ * A gate has no instructions, only facts: there it is one more fact.
+ */
+const QUESTION_HEADING = /^(The current question|The question the caller heard):$/m;
+export function withTodaysDate(request: ReplyRankRequest, today = ''): ReplyRankRequest {
+  const day = String(today || '').trim();
+  if (!day) {
+    return request;
+  } else {
+    const told = request.systemOne.state.assistant_instructions;
+    const state = typeof told === 'string'
+      ? { ...request.systemOne.state, assistant_instructions: told.replace(QUESTION_HEADING, (_m, heading) => `${heading} (today is ${day}):`) }
+      : { todays_date: day, ...request.systemOne.state };
+    return { ...request, llm: { ...request.llm, system: `Today is ${day}.\n\n${request.llm.system}` }, systemOne: { ...request.systemOne, state } };
+  }
+}
+
 const conversationText = (conversation: ReplyTurn[], input: string) =>
   `${conversation.length ? `<conversation>\n${conversation.map(t => `${t.role}: ${t.content}`).join('\n')}\n</conversation>\n` : ''}<latest-message>\n${input}\n</latest-message>`;
 

@@ -54,12 +54,20 @@ h=harness('B').begin('book-ac-repair',{identified:false});await h.say('my AC is 
 {const choices=Object.values(h.session.cargo.forms)[0].data.slot_choices;
  assert.deepEqual(choices.slice(0,3).map(c=>c.label),['Offered time 1 of 3: today between 12 PM and 4 PM (Wednesday, December 9, between 12 PM and 4 PM)','Offered time 2 of 3: tomorrow between 8 AM and 12 PM (Thursday, December 10, between 8 AM and 12 PM)','Offered time 3 of 3: tomorrow between 12 PM and 4 PM (Thursday, December 10, between 12 PM and 4 PM)']);checks++;
  assert.deepEqual(choices.slice(0,3).map(c=>c.form_client.label),['today between 12 PM and 4 PM','tomorrow between 8 AM and 12 PM','tomorrow between 12 PM and 4 PM']);checks++;
+ assert.equal(choices[3].label,'A later time than those offered, naming no day');assert.equal(choices[3].form_client.label,'A later time');checks++;
  const {projectForm}=await import('../dist/forms/form-client.js');
  for(const [forSubmission,want] of [[false,'tomorrow between 8 AM and 12 PM'],[true,choices[1].label]]){
   const view=projectForm(h.session,h.engine.flowsMenu,{forSubmission}),field=view.fields.find(f=>f.name==='sched_slot');
   check(field.choices[1].label===want,`the card's option [${field.choices[1].label}]`);}
  r=await h.say(choices[1].label);check(r==='What is your name?',`a time picked on the card is that time [${r}]`);
  check(Object.values(h.session.cargo.forms)[0].values.sched_slot===choices[1].key,'the second window');}
+
+// ---- the engine sends the host's date with every reply it ranks ----
+for(const line of [undefined,'Wednesday, December 9, 2026']){
+ h=harness('B').begin('book-ac-repair',{voice:true});if(line)h.engine.todaysDate=line;
+ const stub=h.engine.aiCallback,seen=[];h.engine.aiCallback=async(...a)=>{if(a[3]?.task==='rank_reply')seen.push(a);return stub(...a);};
+ await h.say('my AC is broken');await h.say('91325');await h.say('Friday morning');
+ check(seen.length>0&&seen.every(a=>a[3].systemOne.state.assistant_instructions.includes(line?`(today is ${line}):`:'The current question:')&&a[0].startsWith('Today is ')===!!line),`the ranked reply carries ${line||'no date when the host gives none'}`);}
 
 // ---- C. estimate: the customer says when, the time is accepted, the office assigns later ----
 h=harness('C').begin('book-estimate');

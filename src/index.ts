@@ -38,7 +38,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 **/
 import { buildFlowStage, buildParameterStage, hasStageParameters } from './host/intent-stages.js';
 import type { IntentStageRequest } from './host/intent-stages.js';
-import { buildReplyRank, buildReplyRankRules, buildReplyGate, CHOICE_PREFIX } from './host/reply-rank.js';
+import { buildReplyRank, buildReplyRankRules, buildReplyGate, withTodaysDate, CHOICE_PREFIX } from './host/reply-rank.js';
 import type { ReplyRankRequest, ReplyOption, ReplyChoice, ReplyRules, ReplyGate } from './host/reply-rank.js';
 
 /*
@@ -3882,7 +3882,8 @@ async function detectFlowInTwoStages(input: string, engine: Engine, flows: FlowD
  */
 async function rankReply(input: string, engine: Engine, question: string, choices: ReplyChoice[] = [], reasonFor = '', concern = '', shape: 'noul' | 'choice' = 'noul', rules: ReplyRules | null = null, gate: ReplyGate | null = null): Promise<{ option: ReplyOption, confident: boolean, also: string[] }> {
   const { input: cleanInput, conversation } = buildDetectFlowRequest(input, engine.lastChatTurn, []);
-  const request = gate ? buildReplyGate(cleanInput, gate, choices) : rules ? buildReplyRankRules(cleanInput, conversation, rules, choices) : buildReplyRank(cleanInput, conversation, question, choices, { reasonFor, concern, shape });
+  const built = gate ? buildReplyGate(cleanInput, gate, choices) : rules ? buildReplyRankRules(cleanInput, conversation, rules, choices) : buildReplyRank(cleanInput, conversation, question, choices, { reasonFor, concern, shape });
+  const request = withTodaysDate(built, engine.todaysDate);
   const reply = parseStageReply(await fetchAiResponse(request.llm.system, request.llm.user, engine.aiCallback, engine.aiTimeOut, stageSchema('rank_reply', request.llm.schema), request));
   // A rules question's text-model schema names a choice by its key: the option is choice:<key>.
   const said = String(reply.option ?? '');
@@ -8252,6 +8253,8 @@ export function applyWraps(flowsMenu: FlowDefinition[]): FlowDefinition[] {
 }
 
 export class WorkflowEngine implements Engine {
+  /** Today's date in the tenant's time zone ("Wednesday, December 9, 2026"), set by the host: every rank_reply request carries it. Unset: none does. */
+  public todaysDate?: string;
   private _actionPersistence: 'durable' | 'session-only' = 'durable';
   /** Native actions require durable storage unless the host deliberately selects session-only guards. */
   public get actionPersistence(): 'durable' | 'session-only' { return this._actionPersistence; }

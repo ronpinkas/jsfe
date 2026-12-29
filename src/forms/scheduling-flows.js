@@ -82,7 +82,7 @@ function listed(items, or) {
 // The offered times as choices, and the question that offers them.
 function offerData(data, slots, voice) {
    const listed = function (items, or) { return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1]; };
-   const later = {key: 'later', phrases: ['later', 'something later', 'a later time', 'later times', 'más tarde', 'algo más tarde', 'otra hora más tarde'], label: 'A later time', label_es: 'Más tarde', neutral: true};
+   const later = {key: 'later', phrases: ['later', 'something later', 'a later time', 'later times', 'más tarde', 'algo más tarde', 'otra hora más tarde', 'A later time than those offered, naming no day'], label: 'A later time than those offered, naming no day', label_es: 'Más tarde', form_client: {label: 'A later time', label_es: 'Más tarde'}, neutral: true};
    data.slots = slots;
    // an exact time is also picked by its clock ("10 AM", "a las 10"), never by a bare number, which is a key
    const clocks = function (s) {
@@ -93,7 +93,7 @@ function offerData(data, slots, voice) {
    const clockCount = {};
    slots.forEach(function (s) { clocks(s).forEach(function (c) { clockCount[c] = (clockCount[c] || 0) + 1; }); });
    // What the ranker reads: which of the times offered, and the date behind "tomorrow". Without the date "Friday morning" was
-   // taken as tomorrow morning (2026-12-28: 87 of 180 live samples on other-day replies wrong, 2 of 180 with it). The customer hears and sees s.label.
+   // taken as tomorrow morning (2026-12-28), and with "A later time" alone a named day was taken as later. The customer hears and sees s.label.
    const ranked = function (s, i) { const dated = slotToWords(s, 'en', ''); return 'Offered time ' + (i + 1) + ' of ' + slots.length + ': ' + s.label + (dated === s.label ? '' : ' (' + dated + ')'); };
    data.slot_choices = slots.map(function (s, i) {
       const own = clocks(s).filter(function (c) { return clockCount[c] === 1; });

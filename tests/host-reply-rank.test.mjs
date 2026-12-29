@@ -1,6 +1,6 @@
 /** jsfe/host reply-rank: both executors' instructions from one set of criteria, and their decoders. No network. */
 import assert from 'node:assert/strict';
-import {buildReplyRank,decodeReplyRankLlm,decodeReplyRankSystemOne,isReplyRankRequest,REPLY_OPTIONS,REPLY_DEFAULT} from '../dist/host/index.js';
+import {buildReplyRank,buildReplyRankRules,buildReplyGate,withTodaysDate,decodeReplyRankLlm,decodeReplyRankSystemOne,isReplyRankRequest,REPLY_OPTIONS,REPLY_DEFAULT} from '../dist/host/index.js';
 let checks=0;const test=(name,fn)=>{fn();checks++;console.log('PASS '+name);};
 const conversation=[{role:'user',content:'cancel my service'},{role:'assistant',content:'Why do you want to cancel?'}];
 const r=buildReplyRank('I picked the wrong item.',conversation,'Current question: Why do you want to cancel? Requested answer: the reason.');
@@ -79,4 +79,15 @@ test('a refusal that names another offered choice is that choice; a plain NO sta
  assert.equal(jev({'choice:no':.7,'choice:yes':.55}).option,'choice:no','YES never takes the NO');
  assert.ok(idx['choice:mcm']);
 });
+// ---- today's date (owner 2026-12-28): both executors, whichever builder made the request ----
+{const day='Wednesday, December 9, 2026';
+ const built={plain:r,choices:c,reason:buildReplyRank('no la uso',conversation,'Why?',[],{reasonFor:'your membership'}),rules:buildReplyRankRules('friday',conversation,{heard:'Which day?',answers:'names a day'}),gate:buildReplyGate('friday',{question:'Which day?',expects:'a day'})};
+ for(const [name,request] of Object.entries(built))test(`today's date reaches both executors (${name}) and nothing else changes`,()=>{
+  const dated=withTodaysDate(request,day),told=request.systemOne.state.assistant_instructions;
+  if(name==='gate')assert.deepEqual(dated.systemOne.state,{todays_date:day,...request.systemOne.state});
+  else{assert.equal(dated.systemOne.state.assistant_instructions.replace(` (today is ${day})`,''),told);assert.match(dated.systemOne.state.assistant_instructions,/\n(The current question|The question the caller heard) \(today is Wednesday, December 9, 2026\):\n/);}
+  assert.equal(dated.llm.system,`Today is ${day}.\n\n${request.llm.system}`);
+  assert.deepEqual({...dated,llm:{...dated.llm,system:request.llm.system},systemOne:{...dated.systemOne,state:request.systemOne.state}},request);
+  assert.equal(withTodaysDate(request,''),request);assert.equal(withTodaysDate(request),request);
+ });}
 console.log(`Reply rank: all checks passed (${checks})`);

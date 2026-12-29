@@ -374,7 +374,9 @@ is the original single call.
 deterministic reader cannot read, jsfe asks what the reply does with the step's `responseContext` (the question):
 `answers`, `abort`, `new_request` or `irrelevant`. ONE aiCallback call whose 4th argument is `task: 'rank_reply'` with both
 executors' instructions (`llm`, `systemOne`); the host replies `{ "option": … }`, plus `"fallback": true` when the
-option is `answers` only because nothing cleared the cut (System One). `jsfe/host` exports
+option is `answers` only because nothing cleared the cut (System One). Set `engine.todaysDate` to today's date in the tenant's
+time zone ("Wednesday, December 9, 2026"): every request then carries it, and without it a reply naming a day cannot be told from
+an offer that says "tomorrow". `jsfe/host` exports
 `buildReplyRank`, `decodeReplyRankLlm` and `decodeReplyRankSystemOne` (the highest option at or above its cut: 0.5, or `choice:no` 0.65, `new_request` 0.6, `irrelevant` 0.7; a cleared choice outranks `answers` and `new_request`, and `irrelevant` rated above it outranks the choice; else `answers`). `answers` continues the flow, after extracting the step's `responseParameters` with a stage-2 request
 when it declares them. A confident `answers` (no `fallback`) is never lost: when the declaration is one parameter marked
 `verbatim: true` (an open string whose words are the value, such as a reason) and extraction finds nothing or fails,
