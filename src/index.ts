@@ -7695,7 +7695,11 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
     engine.dispatchIfMatched = async (frame,step) => {
       if(activatedThisTurn && step.responseParameters === undefined && step.responseVariable === undefined && step.responseChoices === undefined)return false;
       let declaration;
-      try { declaration = validateContextualResponseStep(step,engine.flowsMenu.find(flow=>flow.id===frame.flowId)); if(activatedThisTurn && declaration)throw new Error('Typed contextual response cannot classify after a flow activation this turn'); } catch(error) { guardedRoutingFailed = true; throw error; }
+      // The message that started a flow answers no question yet, so it is not judged as a reply. A step that names the words to read
+      // (responseInput: a value extracted from it) and keeps the question (responseStay) reads that value and can route nowhere (owner 2026-12-28).
+      const readsNamedValue = step.responseInput !== undefined && !!step.responseChoices && !!step.responseStay && frame.variables[step.responseStay] === true
+        && String(interpolateMessage(step.responseInput,frame.contextStack,frame.variables,engine)).trim() !== '';
+      try { declaration = validateContextualResponseStep(step,engine.flowsMenu.find(flow=>flow.id===frame.flowId)); if(activatedThisTurn && declaration && !readsNamedValue)throw new Error('Typed contextual response cannot classify after a flow activation this turn'); } catch(error) { guardedRoutingFailed = true; throw error; }
       const question = interpolateMessage(step.responseContext,frame.contextStack,frame.variables,engine).trim();
       // The reply judged: the turn's own input, or the reply the flow names (responseInput, owner 2026-12-19). A flow that
       // keeps its reply and runs another flow first (an identity gate) names it, or the gate's last input is judged.

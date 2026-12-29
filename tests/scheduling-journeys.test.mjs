@@ -69,6 +69,37 @@ for(const line of [undefined,'Wednesday, December 9, 2026']){
  await h.say('my AC is broken');await h.say('91325');await h.say('Friday morning');
  check(seen.length>0&&seen.every(a=>a[3].systemOne.state.assistant_instructions.includes(line?`(today is ${line}):`:'The current question:')&&a[0].startsWith('Today is ')===!!line),`the ranked reply carries ${line||'no date when the host gives none'}`);}
 
+// ---- another day at the offer (owner 2026-12-28): the ranker picks "another day", the caller's words are read whole, and only
+// words the reader does not account for go back to the ranker, as one choice among the real days, weeks and months ----
+{const ranked=async(said,picks,{language='en',extracted=null,change=false}={})=>{
+  const h=harness('B',change?{bookings:[crewJob]}:{});if(change)h.begin('reschedule-appointment',{voice:true,language});else h.begin('book-ac-repair',{voice:true,language});
+  const seen=[],base=h.engine.aiCallback;
+  if(change){await h.say('I need to move my appointment');await h.say('yes');}else{await h.say('my AC is broken');await h.say('91325');}
+  h.engine.aiCallback=async(s,u,sc,q)=>{if(q?.task==='rank_reply'){seen.push(q);return JSON.stringify({option:picks[seen.length-1]});}if(q?.stage===2)return JSON.stringify({parameters:extracted||{}});return base(s,u,sc,q);};
+  const r=await h.say(said);return {r,seen,h};};
+ const DAY='choice:another_day';
+ let x=await ranked('Tuesday the 22nd',[DAY]);check(/^I have Tuesday, December 22, between 8 AM and 12 PM or Tuesday, December 22, between 12 PM and 4 PM\./.test(x.r)&&x.seen.length===1,`another day: read from the words, no second ranking [${x.r}]`);
+ check(x.seen[0].options.includes('choice:another_day')&&x.seen[0].options.includes('choice:later'),'another day and a later time are both offered to the ranker');
+ x=await ranked('Do you have anything the week after next?',[DAY]);check(/^I have Monday, December 21, between 8 AM/.test(x.r)&&x.seen.length===1,`the week after next [${x.r}]`);
+ x=await ranked('el mes que viene',[DAY],{language:'es'});check(x.r==='Por ahora solo reservamos hasta el 23 de diciembre. ¿Qué día antes de esa fecha le funcionaría?',`next month, past the 14-day booking window: said so [${x.r}]`);
+ x=await ranked('the Friday after next, in the morning',[DAY,'choice:day:2026-12-18']);check(/^I have Friday, December 18, between 8 AM and 12 PM\./.test(x.r)&&x.seen.length===2,`the ranker picks the day, the part of the day is kept [${x.r}]`);
+ check(x.seen[1].options.includes('choice:week:2026-12-21')&&!x.seen[1].options.includes('choice:__agent'),'the second ranking is over the days, weeks and months');
+ x=await ranked('my wife is home on the date of our anniversary, January 28',[DAY,'choice:date'],{extracted:{date:'2027-01-28'}});check(/^We book only up to December 23 for now\./.test(x.r),`a date further out, extracted [${x.r}]`);
+ x=await ranked('none of those work',[DAY,'choice:other']);check(/^Sure, which day would you like\?/.test(x.r)&&Object.values(x.h.session.cargo.forms)[0].values.sched_slot===undefined,`another day, not said which: asked, nothing taken [${x.r}]`);
+ x=await ranked('mumble mumble',[DAY,'answers']);check(/^Sure, which day would you like\?/.test(x.r),`no pick is no guess [${x.r}]`);
+ x=await ranked('the week after next',[DAY],{change:true});check(/Monday, December 21/.test(x.r),`the reschedule form reads another day the same way [${x.r}]`);
+}
+
+// the opening request's extraction is told what "when" covers, not only the label (owner 2026-12-28: "next month" was dropped)
+{const {engine}=harness('B');for(const id of ['book-ac-repair','reschedule-appointment']){const p=engine.flowsMenu.find(f=>f.id===id).parameters.find(p=>p.name==='sched_when');check(/a week, a month/.test(p.description),id+': the full description reaches extraction');}}
+
+// an opening request whose words only the ranker reads: ranked in the turn that starts the form, over the words alone (owner 2026-12-28)
+{const h=harness('A').begin('book-new-patient',{voice:true}),base=h.engine.aiCallback,seen=[];h.started=true;h.engine.intentDetection='two-stage';
+ h.engine.aiCallback=async(s,u,sc,q)=>{if(q?.stage===1)return JSON.stringify({flowName:'BookNewPatient'});if(q?.stage===2)return JSON.stringify({parameters:{sched_when:'Christmas week'}});if(q?.task==='rank_reply'){seen.push(q);return JSON.stringify({option:'choice:week:2026-12-21'});}return base(s,u,sc,q);};
+ let r=await h.say('I am a new patient, can I come Christmas week?');check(/^Who would you like/.test(r),`the form starts [${r}]`);
+ check(seen.length===1&&seen[0].input==='Christmas week',`the extracted words alone are ranked [${seen.map(q=>q.input)}]`);
+ r=await h.say('anyone');check(/^I have Monday, December 21 at /.test(r),`that week is offered [${r}]`);}
+
 // ---- C. estimate: the customer says when, the time is accepted, the office assigns later ----
 h=harness('C').begin('book-estimate');
 r=await h.say('I would like an estimate for a new kitchen');check(r==='What is the zip code where you need us?',`C: the zip code [${r}]`);

@@ -1,7 +1,7 @@
 // jsfe/helpers schedule.js — schedules, service areas, reading a time preference, open times, a slot in words.
 //   node tests/helpers-schedule.test.mjs
 import assert from 'node:assert/strict';
-import { agentHoursText, hoursPhrase, scheduleOpenNow, zipCovered, readWhen, openSlots, slotToWords, todayIn, minutesUntil, businessDaysPassed } from '../dist/helpers/schedule.js';
+import { agentHoursText, hoursPhrase, scheduleOpenNow, zipCovered, readWhen, whenOptions, openSlots, slotToWords, todayIn, minutesUntil, businessDaysPassed } from '../dist/helpers/schedule.js';
 import { STANDARD_FUNCTIONS } from '../dist/helpers/index.js';
 
 let checks = 0;
@@ -77,6 +77,38 @@ eq(when('I need my AC fixed'), null, 'nothing about time');
 eq(when('may I come in'), null, 'a month word without a day is not a date');
 eq(when(''), null, 'nothing');
 
+// ---- whole: every word read, or the ranker reads it (owner 2026-12-28). A piece of a phrase is never the answer ----
+const whole = (text) => readWhen(text, { now: NOW, timezone: PT, whole: true });
+const span = (text) => { const d = whole(text)?.dates; return d ? [d[0], d.at(-1)] : null; };
+for (const text of ['January 5th', 'the 5th of January', '5 January', 'January fifth', '1/5/27', '2027-01-05', 'el 5 de enero', 'el cinco de enero de 2027', 'can I do January 5?']) {
+   eq(whole(text), { dates: ['2027-01-05'] }, `one date: ${text}`);
+}
+for (const [text, day] of [['Tuesday the 22nd', '2026-12-22'], ['Tuesday, December 22, 2026', '2026-12-22'], ['martes 22 de diciembre', '2026-12-22'], ['the twenty-second', '2026-12-22'], ['the day after tomorrow', '2026-12-11'],
+   ['in 10 days', '2026-12-19'], ['a week from Friday', '2026-12-18'], ['three weeks from Monday', '2027-01-04'], ['Friday next week', '2026-12-18'], ['el viernes de la próxima semana', '2026-12-18'],
+   ['Christmas Eve', '2026-12-24'], ['the day before Christmas Eve', '2026-12-23']]) {
+   eq(whole(text), { dates: [day] }, `one day: ${text}`);
+}
+for (const [text, from, to] of [['next week', '2026-12-14', '2026-12-20'], ['anything next week', '2026-12-14', '2026-12-20'], ['the week after next', '2026-12-21', '2026-12-27'], ['la semana después de la próxima', '2026-12-21', '2026-12-27'],
+   ['in two weeks', '2026-12-21', '2026-12-27'], ['the week of the 21st', '2026-12-21', '2026-12-27'], ['next month', '2027-01-01', '2027-01-31'], ['el mes que viene', '2027-01-01', '2027-01-31'], ['in January', '2027-01-01', '2027-01-31'], ['January', '2027-01-01', '2027-01-31'],
+   ['late January', '2027-01-22', '2027-01-31'], ['a principios de enero', '2027-01-01', '2027-01-10'], ['end of the month', '2026-12-25', '2026-12-31'], ['before Christmas', '2026-12-09', '2026-12-24']]) {
+   eq(span(text), [from, to], `a span: ${text}`);
+}
+eq(span('after Christmas')[0], '2026-12-26', 'after Christmas');
+eq(span('después de las fiestas')[0], '2027-01-02', 'after the holidays: past New Year');
+eq(whole('Mondays in January').dates, ['2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25'], 'a weekday inside a month');
+for (const text of ['not this week', 'not Friday', 'Friday week', 'another day', 'otro día', 'the first week of January', 'after Friday', 'January 5 or 6', 'from Monday to Wednesday', 'February 30', 'Monday, December 22', 'after 5 may work', 'the second', 'the second one']) {
+   eq(whole(text), null, `left to the ranker: ${text}`);
+}
+{
+   const options = whenOptions({ now: NOW, timezone: PT, days: 60 }), of = (key) => options.find((o) => o.key === key);
+   eq(of('day:2026-12-11').label, 'Friday, December 11 (the day after tomorrow)', 'a day option: its weekday and date');
+   eq(of('week:2026-12-21').preference.dates.length, 7, 'a week option');
+   eq(of('month:2027-01').preference.dates.length, 31, 'a month option');
+   eq(of('date').parameters[0].name, 'date', 'a date further out: its day is extracted');
+   eq([of('later').preference, of('any').preference, of('other').preference], [{ later: true }, { any: true }, {}], 'later, any, another day');
+   eq(whenOptions({ now: NOW, timezone: PT, days: 14 }).some((o) => o.key.startsWith('month:')), false, 'nothing past the booking window');
+}
+
 // ---- open times ----
 const hours = { timezone: PT, hours: { mon: r('08:00', '17:00'), tue: r('08:00', '17:00'), wed: r('08:00', '17:00'), thu: r('08:00', '17:00'), fri: r('08:00', '17:00'), sat: r('09:00', '13:00') } };
 const keys = (slots) => slots.map((s) => s.key);
@@ -149,7 +181,7 @@ eq(passed('2027-03-12T12:00-08:00', '2027-03-15T17:00-07:00'), true, 'across the
 eq([passed('soon', '2026-12-28T17:00Z'), passed('2026-12-01T12:00Z', '2026-12-28T17:00Z', { ...biz, timezone: 'Not/AZone' }), passed('2026-12-01T12:00Z', '2026-12-28T17:00Z', { ...biz, cutoff: '5pm' })], [false, false, false], 'unreadable: false');
 
 // the flow-callable ones are standard functions
-for (const name of ['hoursPhrase', 'scheduleOpenNow', 'zipCovered', 'readWhen', 'openSlots', 'slotToWords', 'todayIn', 'minutesUntil', 'businessDaysPassed']) {
+for (const name of ['hoursPhrase', 'scheduleOpenNow', 'zipCovered', 'readWhen', 'whenOptions', 'openSlots', 'slotToWords', 'todayIn', 'minutesUntil', 'businessDaysPassed']) {
    eq(typeof STANDARD_FUNCTIONS[name], 'function', `${name} is a standard function`);
 }
 console.log(`schedule: ${checks} checks passed`);

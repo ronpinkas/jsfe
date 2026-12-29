@@ -106,7 +106,7 @@ flowchart TD
    b33(["end (back to caller)"])
    class b33 endstep
    c32 -- "!picked" --> b33
-   n34["set assignment_side_effect, reading"]
+   n34["set said, assignment_side_effect, reading"]
    c32 -- "else" --> n34
    c35{"case"}
    n34 --> c35
@@ -118,7 +118,7 @@ flowchart TD
    b38(["end (back to caller)"])
    class b38 endstep
    c37 -- "!reading.hits.length" --> b38
-   n39["set assignment_side_effect"]
+   n39["set assignment_side_effect, said_hits"]
    c37 -- "else" --> n39
    n40[["call collect-input-accept"]]
    class n40 flowstep

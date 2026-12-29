@@ -715,7 +715,7 @@ const readFormResponse={
 const readFormChoice={
  id:'read-form-choice',name:'ReadFormChoice',version:'1.6.1',scope:'isolated',description:'Rank an unreadable answer to a choice question and take the offered option it picks, or a request for a person or for text; otherwise ask again. A withdrawal or a new request leaves with saved form progress.',
  parameters:[{name:'form',type:'string'},{name:'input',type:'string'},{name:'question',type:'string'},{name:'question_es',type:'string'},{name:'choices',type:'array'},{name:'firm',type:'string'}],
- variables:vars({question:'',question_es:'',choices:[],firm:'',asked:'',ranked:[],reply:null,picked:'',chain:null,reading:null,others:[],owner:null,stay:false,params:[],rank_params:[],args:null,none_label:'',shape:''}),
+ variables:vars({question:'',question_es:'',choices:[],firm:'',asked:'',ranked:[],reply:null,picked:'',chain:null,reading:null,others:[],owner:null,stay:false,params:[],rank_params:[],args:null,none_label:'',shape:'',said:'',said_hits:[]}),
  // An input's `reply_context` is a fact the ranker needs and the question does not say (never spoken), as confirm.reply_context is for
  // a confirmation (owner 2026-12-21: "pay it to the account, which is 62" was read as $62; nothing said that 62 is a sub account).
  steps:[SET('choice_asked','asked',"(language === 'es' && question_es ? question_es : question)+(function(){var spec=((cargo.forms[form] || {}).specs || []).reduce(function(all,i){return all.concat([i],i.any_of || []);},[]).filter(function(i){return i.name===input && i.reply_context;})[0];return spec ? ' '+spec.reply_context : '';})()"),
@@ -754,6 +754,8 @@ const readFormChoice={
   WHEN('choice_none_wordless','!picked && !'+HAS_WORD_JS,SIDE('choice_wordless_miss','(missFormInput(cargo,form,input),true)')),
   WHEN('choice_none_end','!picked',END('choice_none_done')),
   // the pick's arguments, for the input's validator
+  // the caller's own words behind the pick, on the reading (`said`): a choice that stands for them ("another day") is read from them
+  SET('choice_said','said',"String(cargo.choiceText || '')"),
   SIDE('choice_take',"(cargo.choice=picked,cargo.choiceText=picked,cargo.choiceArguments=reply && reply.arguments || null,true)"),
   // SET('choice_read','reading',"owner ? enrichFormMatches(readFormAnswer(picked, chain, owner, picked, []), chain, form, [owner.name], owner.name) : enrichFormMatches(readFormAnswer(picked, chain, { form: form, name: input }, picked, []), chain, form, [input], input)"), // until 2026-12-17
   // A pick that fills another input than the one asked is out of order, as the word reader marks it, so it is acknowledged
@@ -765,7 +767,8 @@ const readFormChoice={
   WHEN('choice_unread','!reading.hits.length',rankedMiss('choice_unread_miss')),
   WHEN('choice_unread_end','!reading.hits.length',END('choice_unread_done')),
   SIDE('choice_clear','clearFormMisses(cargo,form,input)'),
-  FLOW('choice_accept','collect-input-accept','call',{hits:'{{reading.hits}}'})]
+  SET('choice_hits','said_hits',"reading.hits.map(function(h){return String(h.value)===String(picked) ? Object.assign({},h,{said:said}) : h;})"),
+  FLOW('choice_accept','collect-input-accept','call',{hits:'{{said_hits}}'})]
 };
 // A confirmation's unread answer goes to the reply ranker with the confirmation question (owner 2026-10-27), never
 // straight to the host. A firm confirmation authorizes the form's action, so the ranker is offered NO, the form's other

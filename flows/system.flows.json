@@ -19078,6 +19078,14 @@
         "type": "string",
         "value": ""
       },
+      "said": {
+        "type": "string",
+        "value": ""
+      },
+      "said_hits": {
+        "type": "array",
+        "value": []
+      },
       "contract": {
         "type": "object",
         "value": {
@@ -19469,6 +19477,12 @@
         }
       },
       {
+        "id": "choice_said",
+        "type": "SET",
+        "variable": "said",
+        "value": "String(cargo.choiceText || '')"
+      },
+      {
         "id": "choice_take",
         "type": "SET",
         "variable": "assignment_side_effect",
@@ -19527,12 +19541,18 @@
         "value": "clearFormMisses(cargo,form,input)"
       },
       {
+        "id": "choice_hits",
+        "type": "SET",
+        "variable": "said_hits",
+        "value": "reading.hits.map(function(h){return String(h.value)===String(picked) ? Object.assign({},h,{said:said}) : h;})"
+      },
+      {
         "id": "choice_accept",
         "type": "FLOW",
         "value": "collect-input-accept",
         "callType": "call",
         "parameters": {
-          "hits": "{{reading.hits}}"
+          "hits": "{{said_hits}}"
         }
       }
     ],
@@ -24117,15 +24137,36 @@
         "description": "value"
       }
     ],
+    "steps": [
+      {
+        "id": "sched-when-validate_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_when_read",
+        "type": "FLOW",
+        "value": "sched-read-when",
+        "callType": "call",
+        "parameters": {
+          "form": "{{form}}",
+          "value": "{{value}}"
+        }
+      },
+      {
+        "id": "sched_when_check",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function(d,pref){if(!pref){cargo.inputCheck={ok:false,message:'Sorry, I did not catch a day or time.',message_es:'Disculpe, no entendí un día o una hora.'};return true;}if(!Object.keys(pref).length){cargo.inputCheck={ok:false,message:'Sure, which day would you like?',message_es:'Claro, ¿qué día le gustaría?'};return true;}(function takeWhen(d, pref) {\n   if (!pref.dates && !pref.later && !pref.any && d.pref && d.pref.dates) { pref.dates = d.pref.dates; }\n   // later than the times offered, unless it names other days (\"later next week\")\n   const last = d.slots && d.slots.length ? d.slots[d.slots.length - 1] : null;\n   d.not_before = pref.later && last && (!pref.dates || pref.dates.indexOf(last.date) >= 0) ? new Date(Date.parse(last.start) + 60000).toISOString() : null;\n   d.pref = pref.any || (pref.later && !pref.dates) ? null : pref;\n   return true;\n})(d,pref);cargo.inputCheck={ok:true,value:String(value)};return true;})(cargo.forms[form].data,cargo.whenRead)"
+      }
+    ],
     "variables": {
       "noop": {
         "type": "boolean",
         "scope": "flow",
         "value": false
-      },
-      "pref": {
-        "type": "object",
-        "value": null
       },
       "contract": {
         "type": "object",
@@ -24144,27 +24185,6 @@
         }
       }
     },
-    "steps": [
-      {
-        "id": "sched-when-validate_continuation_safety_protocol",
-        "type": "SET",
-        "variable": "noop",
-        "value": "continuationSafetyProtocol() === 1",
-        "requireTrue": true
-      },
-      {
-        "id": "sched_when_read",
-        "type": "SET",
-        "variable": "pref",
-        "value": "readWhen(String(value),{timezone:((cargo.forms[form].data.settings||{}).hours||{}).timezone||'UTC'})"
-      },
-      {
-        "id": "sched_when_check",
-        "type": "SET",
-        "variable": "noop",
-        "value": "(function(d){if(!pref){cargo.inputCheck={ok:false,message:'Sorry, I did not catch a day or time.',message_es:'Disculpe, no entendí un día o una hora.'};return true;}if(!pref.dates&&!pref.later&&!pref.any&&d.pref&&d.pref.dates){pref.dates=d.pref.dates;}d.not_before=pref.later&&d.slots&&d.slots.length?new Date(Date.parse(d.slots[d.slots.length-1].start)+60000).toISOString():null;d.pref=pref.any||pref.later?null:pref;cargo.inputCheck={ok:true,value:String(value)};return true;})(cargo.forms[form].data)"
-      }
-    ],
     "safetyRevision": "dispatch-intake-2026-10-22"
   },
   {
@@ -24339,7 +24359,7 @@
         "id": "sched_offer_question",
         "type": "SET",
         "variable": "noop",
-        "value": "(function offerData(data, slots, voice) {\n   const listed = function (items, or) { return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1]; };\n   const later = {key: 'later', phrases: ['later', 'something later', 'a later time', 'later times', 'más tarde', 'algo más tarde', 'otra hora más tarde', 'A later time than those offered, naming no day'], label: 'A later time than those offered, naming no day', label_es: 'Más tarde', form_client: {label: 'A later time', label_es: 'Más tarde'}, neutral: true};\n   data.slots = slots;\n   // an exact time is also picked by its clock (\"10 AM\", \"a las 10\"), never by a bare number, which is a key\n   const clocks = function (s) {\n      if (s.window) return [];\n      const h = parseInt(s.from, 10), m = s.from.slice(3), h12 = h % 12 || 12, ap = h < 12 ? 'am' : 'pm', hm = m === '00' ? String(h12) : h12 + ':' + m;\n      return [hm + ' ' + ap, hm + ap, 'at ' + hm, 'a las ' + (m === '00' ? String(h) : h + ':' + m), 'a la ' + hm];\n   };\n   const clockCount = {};\n   slots.forEach(function (s) { clocks(s).forEach(function (c) { clockCount[c] = (clockCount[c] || 0) + 1; }); });\n   // What the ranker reads: which of the times offered, and the date behind \"tomorrow\". Without the date \"Friday morning\" was\n   // taken as tomorrow morning (2026-12-28), and with \"A later time\" alone a named day was taken as later. The customer hears and sees s.label.\n   const ranked = function (s, i) { const dated = slotToWords(s, 'en', ''); return 'Offered time ' + (i + 1) + ' of ' + slots.length + ': ' + s.label + (dated === s.label ? '' : ' (' + dated + ')'); };\n   data.slot_choices = slots.map(function (s, i) {\n      const own = clocks(s).filter(function (c) { return clockCount[c] === 1; });\n      return {key: s.key, keys: [String(i + 1)], phrases: [s.label, s.label_es].concat(own, slots.length === 1 ? ['yes', 'sí', 'si', 'that works', 'ok', 'okay'] : [], ranked(s, i)), label: ranked(s, i), label_es: s.label_es, form_client: {label: s.label, label_es: s.label_es}, neutral: true};\n   }).concat(slots.length ? [later] : []);\n   const en = slots.map(function (s) { return s.label; }), es = slots.map(function (s) { return s.label_es; });\n   const keysEn = voice ? '' : ' ' + (slots.length > 1 ? 'Type 1 to ' + slots.length + '.' : 'Type 1 or YES.');\n   const keysEs = voice ? '' : ' ' + (slots.length > 1 ? 'Escriba del 1 al ' + slots.length + '.' : 'Escriba 1 o SÍ.');\n   if (!slots.length) {\n      data.slot_question = data.pref ? 'I do not have an opening then. What other day or time would work for you?' : 'I do not see an opening in the coming days. What day or time would work for you?';\n      data.slot_question_es = data.pref ? 'No tengo un espacio disponible en ese momento. ¿Qué otro día u hora le funcionaría?' : 'No veo espacios disponibles en los próximos días. ¿Qué día u hora le funcionaría?';\n   } else if (slots.length === 1) {\n      data.slot_question = 'I have ' + en[0] + '. Does that work for you?' + keysEn;\n      data.slot_question_es = 'Tengo ' + es[0] + '. ¿Le funciona?' + keysEs;\n   } else {\n      data.slot_question = 'I have ' + listed(en, 'or') + '. Which works for you? You can also ask for another day or time.' + keysEn;\n      data.slot_question_es = 'Tengo ' + listed(es, 'o') + '. ¿Cuál le funciona? También puede pedir otro día u hora.' + keysEs;\n   }\n   return true;\n})(d,slots,cargo.voice === true)"
+        "value": "(function offerData(data, slots, voice, until) {\n   const listed = function (items, or) { return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1]; };\n   const later = {key: 'later', phrases: ['later', 'something later', 'a later time', 'later times', 'más tarde', 'algo más tarde', 'otra hora más tarde', 'A later time than those offered, naming no day'], label: 'A later time than those offered, naming no day', label_es: 'Más tarde', form_client: {label: 'A later time', label_es: 'Más tarde'}, neutral: true};\n   data.slots = slots;\n   const other = {key: 'another_day', phrases: ['another day', 'a different day', 'otro día'], label: 'Another day, week or date than the times offered, named or not', label_es: 'Otro día', form_client: {label: 'Another day', label_es: 'Otro día'}, neutral: true};\n   // an exact time is also picked by its clock (\"10 AM\", \"a las 10\"), never by a bare number, which is a key\n   const clocks = function (s) {\n      if (s.window) return [];\n      const h = parseInt(s.from, 10), m = s.from.slice(3), h12 = h % 12 || 12, ap = h < 12 ? 'am' : 'pm', hm = m === '00' ? String(h12) : h12 + ':' + m;\n      return [hm + ' ' + ap, hm + ap, 'at ' + hm, 'a las ' + (m === '00' ? String(h) : h + ':' + m), 'a la ' + hm];\n   };\n   const clockCount = {};\n   slots.forEach(function (s) { clocks(s).forEach(function (c) { clockCount[c] = (clockCount[c] || 0) + 1; }); });\n   // What the ranker reads: which of the times offered, and the date behind \"tomorrow\". Without the date \"Friday morning\" was\n   // taken as tomorrow morning (2026-12-28), and with \"A later time\" alone a named day was taken as later. The customer hears and sees s.label.\n   const ranked = function (s, i) { const dated = slotToWords(s, 'en', ''); return 'Offered time ' + (i + 1) + ' of ' + slots.length + ': ' + s.label + (dated === s.label ? '' : ' (' + dated + ')'); };\n   data.slot_choices = slots.map(function (s, i) {\n      const own = clocks(s).filter(function (c) { return clockCount[c] === 1; });\n      return {key: s.key, keys: [String(i + 1)], phrases: [s.label, s.label_es].concat(own, slots.length === 1 ? ['yes', 'sí', 'si', 'that works', 'ok', 'okay'] : [], ranked(s, i)), label: ranked(s, i), label_es: s.label_es, form_client: {label: s.label, label_es: s.label_es}, neutral: true};\n   }).concat(slots.length ? [later, other] : []);\n   const en = slots.map(function (s) { return s.label; }), es = slots.map(function (s) { return s.label_es; });\n   const keysEn = voice ? '' : ' ' + (slots.length > 1 ? 'Type 1 to ' + slots.length + '.' : 'Type 1 or YES.');\n   const keysEs = voice ? '' : ' ' + (slots.length > 1 ? 'Escriba del 1 al ' + slots.length + '.' : 'Escriba 1 o SÍ.');\n   if (!slots.length && until) {\n      // the days asked for are past the booking window\n      data.slot_question = 'We book only up to ' + dateToWords(until, 'en', false) + ' for now. What day before then would work for you?';\n      data.slot_question_es = 'Por ahora solo reservamos hasta el ' + dateToWords(until, 'es', false) + '. ¿Qué día antes de esa fecha le funcionaría?';\n   } else if (!slots.length) {\n      data.slot_question = data.pref ? 'I do not have an opening then. What other day or time would work for you?' : 'I do not see an opening in the coming days. What day or time would work for you?';\n      data.slot_question_es = data.pref ? 'No tengo un espacio disponible en ese momento. ¿Qué otro día u hora le funcionaría?' : 'No veo espacios disponibles en los próximos días. ¿Qué día u hora le funcionaría?';\n   } else if (slots.length === 1) {\n      data.slot_question = 'I have ' + en[0] + '. Does that work for you?' + keysEn;\n      data.slot_question_es = 'Tengo ' + es[0] + '. ¿Le funciona?' + keysEs;\n   } else {\n      data.slot_question = 'I have ' + listed(en, 'or') + '. Which works for you? You can also ask for another day or time.' + keysEn;\n      data.slot_question_es = 'Tengo ' + listed(es, 'o') + '. ¿Cuál le funciona? También puede pedir otro día u hora.' + keysEs;\n   }\n   return true;\n})(d,slots,cargo.voice === true,(function(last){return d.pref&&d.pref.dates&&d.pref.dates[0]>last?last:'';})(new Date(Date.parse(todayIn((cfg.hours||{}).timezone||'UTC')+'T12:00:00Z')+(Number(svc.ahead)||30)*86400000).toISOString().slice(0,10)))"
       },
       {
         "id": "sched_offer_unreachable",
@@ -24367,7 +24387,7 @@
     "version": "1.0.0",
     "id": "sched-slot-validate",
     "name": "SchedSlotValidate",
-    "description": "Take an offered time; LATER moves the offer past the last time offered.",
+    "description": "Take an offered time; LATER moves the offer past the last time offered; another day is read from the reply.",
     "parameters": [
       {
         "name": "form",
@@ -24378,6 +24398,11 @@
         "name": "value",
         "type": "string",
         "description": "value"
+      },
+      {
+        "name": "reading",
+        "type": "object",
+        "description": "reading"
       }
     ],
     "steps": [
@@ -24389,10 +24414,32 @@
         "requireTrue": true
       },
       {
+        "id": "sched_slot_other",
+        "type": "CASE",
+        "branches": {
+          "condition: String(value) === 'another_day'": {
+            "id": "sched_slot_read",
+            "type": "FLOW",
+            "value": "sched-read-when",
+            "callType": "call",
+            "parameters": {
+              "form": "{{form}}",
+              "value": "{{reading.said}}"
+            }
+          },
+          "default": {
+            "id": "sched_slot_other_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "sched_slot_check",
         "type": "SET",
         "variable": "noop",
-        "value": "(function(d){var key=String(value),s=(d.slots||[]).filter(function(x){return x.key===key;})[0];if(key==='later'){d.not_before=d.slots&&d.slots.length?new Date(Date.parse(d.slots[d.slots.length-1].start)+60000).toISOString():null;cargo.inputCheck={ok:false,quiet:true};return true;}if(!s){cargo.inputCheck={ok:false,quiet:true};return true;}d.slot=s;cargo.inputCheck={ok:true,value:key};return true;})(cargo.forms[form].data)"
+        "value": "(function(d){var key=String(value),pref=cargo.whenRead,s=(d.slots||[]).filter(function(x){return x.key===key;})[0];if(key==='another_day'){if(pref&&Object.keys(pref).length){(function takeWhen(d, pref) {\n   if (!pref.dates && !pref.later && !pref.any && d.pref && d.pref.dates) { pref.dates = d.pref.dates; }\n   // later than the times offered, unless it names other days (\"later next week\")\n   const last = d.slots && d.slots.length ? d.slots[d.slots.length - 1] : null;\n   d.not_before = pref.later && last && (!pref.dates || pref.dates.indexOf(last.date) >= 0) ? new Date(Date.parse(last.start) + 60000).toISOString() : null;\n   d.pref = pref.any || (pref.later && !pref.dates) ? null : pref;\n   return true;\n})(d,pref);cargo.inputCheck={ok:false,quiet:true};}else{cargo.inputCheck={ok:false,message:'Sure, which day would you like?',message_es:'Claro, ¿qué día le gustaría?'};}return true;}if(key==='later'){d.not_before=d.slots&&d.slots.length?new Date(Date.parse(d.slots[d.slots.length-1].start)+60000).toISOString():null;cargo.inputCheck={ok:false,quiet:true};return true;}if(!s){cargo.inputCheck={ok:false,quiet:true};return true;}d.slot=s;cargo.inputCheck={ok:true,value:key};return true;})(cargo.forms[form].data)"
       }
     ],
     "variables": {
@@ -24406,7 +24453,7 @@
         "value": {
           "version": 1,
           "role": "worker",
-          "summary": "Take an offered time; LATER moves the offer past the last time offered.",
+          "summary": "Take an offered time; LATER moves the offer past the last time offered; another day is read from the reply.",
           "result": {
             "path": "cargo.inputCheck",
             "type": "object"
@@ -25615,6 +25662,147 @@
             "value": "true"
           }
         }
+      }
+    ],
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "sched-read-when",
+    "name": "SchedReadWhen",
+    "description": "Read when the customer would like to come: every word read, or the day, week or month the ranker picks.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "description": "value"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "zone": {
+        "type": "string",
+        "value": ""
+      },
+      "pref": {
+        "type": "object",
+        "value": null
+      },
+      "options": {
+        "type": "array",
+        "value": []
+      },
+      "ranked": {
+        "type": "array",
+        "value": []
+      },
+      "reply": {
+        "type": "object",
+        "value": null
+      },
+      "shape": {
+        "type": "string",
+        "value": "choice"
+      },
+      "stay": {
+        "type": "boolean",
+        "value": true
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "Read when the customer would like to come: every word read, or the day, week or month the ranker picks.",
+          "result": {
+            "path": "cargo.whenRead",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:contextual-responses:v1",
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "sched-read-when_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched-read-when_contextual_response_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "contextualResponseProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_day_zone",
+        "type": "SET",
+        "variable": "zone",
+        "value": "((cargo.forms[form].data.settings||{}).hours||{}).timezone||'UTC'"
+      },
+      {
+        "id": "sched_day_read",
+        "type": "SET",
+        "variable": "pref",
+        "value": "value ? readWhen(String(value),{timezone:zone,whole:true}) : null"
+      },
+      {
+        "id": "sched_day_options",
+        "type": "SET",
+        "variable": "options",
+        "value": "pref ? [] : whenOptions({timezone:zone,days:Number((((cargo.forms[form].data.settings||{}).services||{})[cargo.forms[form].data.service]||{}).ahead)||30})"
+      },
+      {
+        "id": "sched_day_ranked",
+        "type": "SET",
+        "variable": "ranked",
+        "value": "options.map(function(o){return Object.assign({key:o.key,label:o.label},o.parameters?{parameters:o.parameters}:{});})"
+      },
+      {
+        "id": "sched_day_rank",
+        "type": "CASE",
+        "branches": {
+          "condition: !pref && !!value && ranked.length > 0": {
+            "id": "sched_day_dispatch",
+            "type": "DISPATCH",
+            "onResponse": "continue",
+            "responseContext": "Current question: {{cargo.forms[form].data.slot_question || 'When would be a good time for you?'}}",
+            "responseInput": "{{value}}",
+            "responseChoices": "ranked",
+            "responseVariable": "reply",
+            "responseShape": "shape",
+            "responseStay": "stay"
+          },
+          "default": {
+            "id": "sched_day_rank_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sched_day_take",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function(){if(pref){cargo.whenRead=pref;return true;}var picked=options.filter(function(o){return reply&&o.key===String(reply.key||'');})[0];if(!picked){cargo.whenRead=null;return true;}var said=readWhen(String(value||''),{timezone:zone})||{},date=picked.key==='date'?readWhen(String((reply.arguments||{}).date||''),{timezone:zone,whole:true}):null,out=Object.assign({},picked.key==='date'?(date||{}):picked.preference);['from','to','at'].forEach(function(k){if(said[k])out[k]=said[k];});cargo.whenRead=out;return true;})()"
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"

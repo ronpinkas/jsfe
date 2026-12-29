@@ -236,6 +236,26 @@ const PARTS_OF_DAY = [
    [/\b(?:afternoons?|(?:por|en|de) la tarde|por las tardes)\b/, ['12:00', '17:00']],
    [/\b(?:evenings?|tonight|(?:por|en|de) la noche|por las noches|esta noche)\b/, ['17:00', '24:00']],
 ];
+// Holidays with one fixed date, said as that date ("after Christmas"); "the holidays" end with New Year's Day.
+const HOLIDAYS = [
+   [/\b(?:christmas eve|nochebuena)\b/, 'december 24'], [/\b(?:christmas(?: day)?|navidad)\b(?! week)/, 'december 25'],
+   [/\b(?:new years? eve|nochevieja|fin de ano)\b/, 'december 31'], [/\b(?:(?:the )?new years?(?: day)?|ano nuevo|(?<=(?:after|despues de) )(?:the holidays|las fiestas))\b/, 'january 1'],
+];
+const COUNT_WORDS = { a: 1,  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10, un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, diez: 10, quince: 15 };
+// Days of the month as a caller says them ("January fifth", "el veintidós de diciembre"), in the fold's spelling.
+const ONES_EN = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth'];
+const DAY_WORDS = {
+   ...Object.fromEntries([...ONES_EN, 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'].map((w, i) => [w, i + 1])),
+   ...Object.fromEntries(ONES_EN.map((w, i) => [`twenty ${w}`, i + 21])), thirtieth: 30, 'thirty first': 31,
+   ...Object.fromEntries(['primero', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciseis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte',
+      'veintiuno', 'veintidos', 'veintitres', 'veinticuatro', 'veinticinco', 'veintiseis', 'veintisiete', 'veintiocho', 'veintinueve', 'treinta', 'treinta y uno'].map((w, i) => [w, i + 1])),
+};
+const DAY_WORD = Object.keys(DAY_WORDS).sort((a, b) => b.length - a.length).join('|');
+// Words around a day or time that never change which one it is. A word not here (not, but, before, last, other...) sends the reply to the ranker.
+const WHEN_FILLER = new Set(('a an the on in at for to of and or by this i im id we you my it is be would will like want need prefer could can do does have has get got come take make book ' +
+   'please thanks thank ok okay yes yeah sure hi hello maybe how about what works work good great fine best better perfect instead sometime some time day me us if possible only just then there anything ' +
+   'el la los las un una en por para de a al que y o este esta me nos lo le es seria sea quiero quisiera puedo puede pueden podria tiene tienen hay si claro favor gracias mejor bien perfecto dia hora solo queda viene ' +
+   'venir ir gustaria necesito prefiero cita').split(' '));
 // hour, minutes, am/pm, and a Spanish part of day said as the am/pm ("a las 5 de la tarde"), consumed with the time
 const HOUR = '(\\d{1,2})(?::(\\d{2}))?(?:\\s*(am|pm|a m|p m))?(?:\\s+(de la (?:tarde|noche|manana)))?';
 
@@ -259,14 +279,52 @@ function hourOf(h, m, ampm, part) {
 }
 
 /**
+ * The days, weeks and months a caller may mean, as the ranker's choices, for words readWhen({whole:true}) does not read. Each has
+ * the preference it stands for: { dates } | { later } | { any } | {} (another day, not said which: it is asked). `date` is a date further
+ * out, whose day the ranker's argument extraction gives as YYYY-MM-DD.
+ */
+export function whenOptions({ now = Date.now(), timezone = 'UTC', days = 60 } = {}) {
+   const today = todayIn(timezone, now);
+   const span = Math.max(7, Math.min(120, Number(days) || 60));
+   const named = (date) => `${DAY_NAMES.en[dayOf(date)]}, ${MONTH_NAMES.en[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8))}`;
+   const run = (from, to) => { const out = []; for (let d = from; d <= to; d = addDays(d, 1)) { out.push(d); } return out; };
+   const last = addDays(today, span);
+   const options = [];
+   for (const date of run(today, addDays(today, Math.min(span, 20)))) {
+      const near = { [today]: ' (today)', [addDays(today, 1)]: ' (tomorrow)', [addDays(today, 2)]: ' (the day after tomorrow)' }[date] || '';
+      options.push({ key: `day:${date}`, label: `${named(date)}${near}`, preference: { dates: [date] } });
+   }
+   const monday = addDays(today, 7 - DAYS.indexOf(dayOf(today)));
+   for (let w = 0, start = monday; start <= last && w < 9; w++, start = addDays(start, 7)) {
+      const near = ['next week', 'the week after next'][w];
+      options.push({ key: `week:${start}`, label: `any day of the week of ${named(start)} to ${named(addDays(start, 6))}${near ? ` (${near})` : ''}`, preference: { dates: run(start, addDays(start, 6)) } });
+   }
+   for (let m = 1; m <= 3; m++) {
+      const index = Number(today.slice(5, 7)) - 1 + m;
+      const first = `${Number(today.slice(0, 4)) + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}-01`;
+      if (first > last) { break; } else { /* within reach */ }
+      options.push({ key: `month:${first.slice(0, 7)}`, label: `any day in ${MONTH_NAMES.en[index % 12]}${m === 1 ? ' (next month)' : ''}, no week named`, preference: { dates: run(first, addDays(first, 30)).filter((d) => d.slice(0, 7) === first.slice(0, 7)) } });
+   }
+   options.push({ key: 'date', label: 'one specific date, given by its month and day or counted from a day, that no single day above names', parameters: [{ name: 'date', type: 'string', description: `The date the caller asks for, as YYYY-MM-DD. Today is ${named(today)}, ${today.slice(0, 4)}; a month and day already past is next year's.` }], preference: null });
+   options.push({ key: 'later', label: 'a later time than those offered, naming no day', preference: { later: true } });
+   options.push({ key: 'any', label: 'the soonest opening, or any time at all', preference: { any: true } });
+   options.push({ key: 'other', label: 'another day, with no hint of which day, week, month, holiday or number of days', preference: {} });
+   return options;
+}
+
+/**
  * What a customer said about when, as a constraint for openSlots, or null when nothing in it is a time.
  *   readWhen('Saturday morning', { now, timezone }) → { dates: ['2026-12-12'], from: '00:00', to: '12:00' }
  * English and Spanish: today, tomorrow, weekday names (plural = every one), this/next week, weekend, weekdays, a date
  * ("the 12th", "Dec 12", "12 de diciembre", "12/12"), morning/afternoon/evening, at/after/before/between a time,
  * later ({ later: true }: after the times already offered) and any time ({ any: true }). Dates run `days` ahead (60).
+ * `whole: true` (owner 2026-12-28): null unless every word is accounted for, so a piece of a phrase is never the answer ("a week
+ * from Friday" is not Friday, "not this week" is not this week). What it does not read is for the ranker (whenOptions).
  */
-export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60 } = {}) {
-   let t = ` ${fold(text)} `;
+export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, whole = false } = {}) {
+   let t = HOLIDAYS.reduce((said, [re, date]) => said.replace(re, date), ` ${fold(text).replace(/([a-z])-(?=[a-z])/g, '$1 ').replace(/['’]/g, '')} `);
+   if (MONTH_WORDS.flat().includes(t.trim())) { t = ` in${t}`; } else { /* a month alone is that month */ }
+   let misread = false; // a date that does not exist or contradicts its weekday: `whole` leaves it to the ranker
    let today;
    try {
       today = wallClock(toEpoch(now), timezone).date;
@@ -329,7 +387,7 @@ export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60 }
    }
 
    // days
-   if (take(/\bpasado manana\b/)) {
+   if (take(/\b(?:pasado manana|(?:the )?day after tomorrow)\b/)) {
       addDates([addDays(today, 2)]);
    } else if (take(/\b(?:tomorrow|manana)\b/)) {
       addDates([addDays(today, 1)]);
@@ -341,46 +399,21 @@ export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60 }
    } else {
       // not today
    }
-   if (take(/\b(?:next week|la semana que viene|la proxima semana|la semana proxima)\b/)) {
-      const toMonday = (7 - DAYS.indexOf(dayOf(today))) % 7 || 7;
-      addDates(Array.from({ length: 7 }, (_, i) => addDays(today, toMonday + i)));
-   } else if (take(/\b(?:this week|esta semana)\b/)) {
-      addDates(horizon.slice(0, 7 - DAYS.indexOf(dayOf(today))));
-   } else {
-      // no week named
-   }
-   if (take(/\b(?:weekends|los fines de semana)\b/)) {
-      addDates(horizon.filter((d) => ['sat', 'sun'].includes(dayOf(d))));
-   } else if (take(/\b(?:this weekend|the weekend|weekend|este fin de semana|el fin de semana|fin de semana)\b/)) {
-      addDates(horizon.filter((d) => ['sat', 'sun'].includes(dayOf(d))).slice(0, 2));
-   } else if (take(/\b(?:weekdays|during the week|entre semana)\b/)) {
-      addDates(horizon.filter((d) => !['sat', 'sun'].includes(dayOf(d))));
-   } else {
-      // no weekend or weekdays
-   }
-   for (const [day, words] of WEEKDAY_WORDS) {
-      for (const word of words) {
-         const plural = take(new RegExp(`\\b(?:${word}s|(?:los|todos los) ${word}s?)\\b`));
-         const next = plural ? null : take(new RegExp(`\\b(?:next|el proximo|este proximo) ${word}\\b`));
-         const single = plural || next ? null : take(new RegExp(`\\b${word}\\b`));
-         const matching = horizon.filter((d) => dayOf(d) === day && !(next && d === today));
-         if (plural) {
-            addDates(matching);
-         } else if (next || single) {
-            addDates(matching.slice(0, 1));
-         } else {
-            // not this weekday
-         }
-      }
-   }
+   const monday = addDays(today, 7 - DAYS.indexOf(dayOf(today)));
+   const weekFrom = (start) => Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter((d) => d >= today);
+   const weekOf = (date) => weekFrom(addDays(date, -DAYS.indexOf(dayOf(date))));
 
-   // a date: "december 12", "12 de diciembre", "12/12", "the 12th", "el 12"
+   // one date: "december 12", "the 12th of december", "january fifth", "12 de diciembre", "12/12", "2026-12-12", "the 12th", "el 12",
+   // with its weekday or year when said
    const monthIndex = (word) => MONTH_WORDS.findIndex((names) => names.includes(word));
-   const resolve = (month, day) => {
+   const dayNumber = (word) => DAY_WORDS[word] || Number(word);
+   const singleDays = WEEKDAY_WORDS.filter(([, words]) => words.some((w) => new RegExp(`\\b${w}\\b`).test(t))).map(([day]) => day);
+   const resolve = (month, day, said) => {
       const year = Number(today.slice(0, 4));
-      for (const y of [year, year + 1]) {
+      const years = said ? [said.length === 2 ? 2000 + Number(said) : Number(said)] : [year, year + 1];
+      for (const y of years) {
          const date = `${y}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-         if (date >= today && new Date(`${date}T00:00:00Z`).getUTCDate() === day) {
+         if (month >= 0 && month < 12 && date >= today && new Date(`${date}T00:00:00Z`).getUTCDate() === day) {
             return date;
          } else {
             // past, or no such day this year
@@ -389,25 +422,115 @@ export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60 }
       return null;
    };
    const monthWord = MONTH_WORDS.flat().join('|');
-   const md = take(new RegExp(`\\b(${monthWord})\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`)) || take(new RegExp(`\\b(\\d{1,2})\\s+de\\s+(${monthWord})\\b`));
-   const slash = md ? null : take(/\b(\d{1,2})\/(\d{1,2})\b/);
-   const nth = md || slash ? null : take(/\b(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b|\bel (\d{1,2})\b/);
+   const sureMonth = MONTH_WORDS.flat().filter((w) => !['may', 'march', 'mar'].includes(w)).join('|'); // "after 5 may work" is no date
+   const YEAR = '(?:\\s+(?:del? )?(20\\d{2}))?';
+   const side = take(new RegExp(`\\b((?:the |el |un )?(?:day|dia) )?(?:(after|despues del?)|(before|antes del?))\\s+(?=(?:the |el )?(?:(?:${monthWord}) (?:the )?(?:\\d|${DAY_WORD})|\\d{1,2}(?:st|nd|rd|th)\\b|\\d{1,2} de [a-z]))`));
+   const weekNamed = take(/(?<!(?:first|second|third|fourth|last|1st|2nd|3rd|4th) )\b(?:the )?week of\b|\b(?:la )?semana del?\b(?=\s*(?:lunes |martes |miercoles |jueves |viernes |sabado |domingo )?(?:\d|[a-z]+ de ))/);
+   const md = take(new RegExp(`\\b(${monthWord})\\s+(?:the )?(?:(\\d{1,2})(?:st|nd|rd|th)?|(${DAY_WORD}))\\b(?!:)${YEAR}`));
+   const dm = md ? null : take(new RegExp(`\\b(?:(\\d{1,2})(?:st|nd|rd|th)?|(${DAY_WORD}))\\s+(?:of|de)\\s+(${monthWord})\\b${YEAR}`)) || take(new RegExp(`\\b(?:(\\d{1,2})(?:st|nd|rd|th)?|(${DAY_WORD}))\\s+(${sureMonth})\\b${YEAR}`));
+   const isoDay = md || dm ? null : take(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/);
+   const slash = md || dm || isoDay ? null : take(/\b(\d{1,2})\/(\d{1,2})(?:\/(20\d{2}|\d{2}))?\b/);
+   // spelled, "the first", "the second" and "the third" are places in an offer, not days
+   const nth = md || dm || isoDay || slash ? null : take(/\b(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b|\bel (\d{1,2})\b/) || take(new RegExp(`\\b(?:the|el) (?!first|second|third|primero|dos\\b|tres\\b)(${DAY_WORD})\\b`));
+   let named = null;
    if (md) {
-      const [month, day] = /^\d/.test(md[1]) ? [monthIndex(md[2]), Number(md[1])] : [monthIndex(md[1]), Number(md[2])];
-      const date = resolve(month, day);
-      if (date) { addDates([date]); } else { /* no such date */ }
+      named = resolve(monthIndex(md[1]), dayNumber(md[2] || md[3]), md[4]);
+   } else if (dm) {
+      named = resolve(monthIndex(dm[3]), dayNumber(dm[1] || dm[2]), dm[4]);
+   } else if (isoDay) {
+      named = resolve(Number(isoDay[2]) - 1, Number(isoDay[3]), isoDay[1]);
    } else if (slash) {
-      const date = resolve(Number(slash[1]) - 1, Number(slash[2]));
-      if (date) { addDates([date]); } else { /* no such date */ }
+      named = resolve(Number(slash[1]) - 1, Number(slash[2]), slash[3]);
    } else if (nth) {
-      const day = Number(nth[1] || nth[2]);
-      const date = horizon.find((d) => Number(d.slice(8)) === day);
-      if (date) { addDates([date]); } else { /* not within the horizon */ }
+      const day = dayNumber(nth[1] || nth[2] || nth[3]);
+      named = horizon.find((d) => Number(d.slice(8)) === day && (singleDays.length !== 1 || dayOf(d) === singleDays[0])) || horizon.find((d) => Number(d.slice(8)) === day) || null;
    } else {
       // no date
    }
+   const saidDate = !!(md || dm || isoDay || slash || nth);
+   if (named) {
+      addDates(side && side[1] ? [addDays(named, side[2] ? 1 : -1)] : side ? horizon.filter((d) => (side[2] ? d > named : d < named)) : weekNamed ? weekOf(named) : [named]);
+      // the weekday said with the date is that date ("Tuesday the 22nd"), never one more day; one that is not its weekday is a slip
+      if (singleDays.length === 1 && !weekNamed) {
+         misread = dayOf(named) !== singleDays[0];
+         const words = WEEKDAY_WORDS.find(([day]) => day === singleDays[0])[1];
+         take(new RegExp(`\\b(?:${words.join('|')})\\b`));
+      } else {
+         // the date alone, or its week
+      }
+   } else {
+      misread = saidDate || !!weekNamed;
+   }
 
-   if (take(/\b(?:later|something later|mas tarde|otro dia|another day|other times?|otra hora|otras horas)\b/)) {
+   // a week or a month; a weekday said with it is that weekday in it ("Friday of next week")
+   let within = null;
+   const count = '(\\d{1,2}|' + Object.keys(COUNT_WORDS).join('|') + ')';
+   const ahead = take(new RegExp(`\\b(?:in|en|dentro de) ${count} (days?|weeks?|dias?|semanas?)\\b`)) || take(new RegExp(`\\b${count} (days?|weeks?) from (?:now|today)\\b`));
+   // "a week from Friday", "three weeks from Monday", "two weeks from tomorrow": one day
+   const counted = ahead ? null : take(new RegExp(`\\b${count} weeks? from (tomorrow|${WEEKDAY_WORDS.flatMap(([, words]) => words).join('|')})\\b`));
+   // part of a month, or all of it: "end of the month", "late January", "a principios de enero", "in January"
+   const part = ahead || counted ? null : take(new RegExp(`\\b(?:(early|beginning of|a principios de|principios de)|(mid|middle of|a mediados de|mediados de)|(late|(?:the )?end of|a fin(?:ales)? de|fin(?:ales)? de)|(?:sometime )?(?:in|en))\\s+(?:(the month|mes)|(next month|(?:el )?(?:proximo mes|mes que viene))|(${monthWord}))\\b(?! \\d)`));
+   if (counted) {
+      const day = (WEEKDAY_WORDS.find(([, words]) => words.includes(counted[2])) || [])[0];
+      addDates([addDays(day ? horizon.find((d) => dayOf(d) === day) : addDays(today, 1), 7 * (COUNT_WORDS[counted[1]] || Number(counted[1])))]);
+   } else if (part) {
+      const thisMonth = Number(today.slice(5, 7)) - 1;
+      const month = part[4] ? thisMonth : part[5] ? (thisMonth + 1) % 12 : monthIndex(part[6]);
+      const first = `${Number(today.slice(0, 4)) + (month < thisMonth ? 1 : 0)}-${String(month + 1).padStart(2, '0')}-01`;
+      const all = Array.from({ length: 31 }, (_, i) => addDays(first, i)).filter((d) => d.slice(0, 7) === first.slice(0, 7) && d >= today);
+      const from = part[2] ? 11 : part[3] ? all.length && Number(all.at(-1).slice(8)) - (/late/.test(part[3]) ? 9 : 6) : 1;
+      const to = part[1] ? 10 : part[2] ? 20 : 31;
+      within = all.filter((d) => Number(d.slice(8)) >= from && Number(d.slice(8)) <= to);
+      misread = misread || !within.length;
+   } else {
+      // no counted weekday, no part of a month
+   }
+   if (ahead) {
+      const n = COUNT_WORDS[ahead[1]] || Number(ahead[1]);
+      const date = addDays(today, /^(?:day|dia)/.test(ahead[2]) ? n : n * 7);
+      // so many weeks ahead is that week, never one exact day
+      if (/^(?:day|dia)/.test(ahead[2])) { addDates([date]); } else { within = weekOf(date); }
+   } else if (take(/\b(?:the )?week after next(?: week)?\b|\b(?:la )?(?:semana (?:despues de|siguiente a)|subsiguiente a) la (?:proxima(?: semana)?|semana proxima|(?:semana )?que viene)\b|\bla semana subsiguiente\b/)) {
+      within = weekFrom(addDays(monday, 7));
+   } else if (take(/\b(?:next week|la semana que viene|la proxima semana|la semana proxima)\b/)) {
+      within = weekFrom(monday);
+   } else if (take(/\b(?:this week|esta semana)\b/)) {
+      within = horizon.slice(0, 7 - DAYS.indexOf(dayOf(today)));
+   } else if (take(/\b(?:next month|el mes que viene|el proximo mes|el mes proximo)\b/)) {
+      const next = addDays(`${today.slice(0, 8)}01`, 31).slice(0, 8);
+      within = Array.from({ length: 31 }, (_, i) => addDays(`${next}01`, i)).filter((d) => d.startsWith(next));
+   } else {
+      // no week or month named
+   }
+   const pool = within || horizon;
+   const datesBefore = (out.dates || []).length;
+   if (take(/\b(?:weekends|los fines de semana)\b/)) {
+      addDates(pool.filter((d) => ['sat', 'sun'].includes(dayOf(d))));
+   } else if (take(/\b(?:this weekend|the weekend|weekend|este fin de semana|el fin de semana|fin de semana)\b/)) {
+      addDates(pool.filter((d) => ['sat', 'sun'].includes(dayOf(d))).slice(0, 2));
+   } else if (take(/\b(?:(?:any |a )?weekdays?|during the week|entre semana)\b/)) {
+      addDates(pool.filter((d) => !['sat', 'sun'].includes(dayOf(d))));
+   } else {
+      // no weekend or weekdays
+   }
+   for (const [day, words] of WEEKDAY_WORDS) {
+      for (const word of words) {
+         const plural = take(new RegExp(`\\b(?:${word}s|(?:los|todos los) ${word}s?)\\b`));
+         const next = plural ? null : take(new RegExp(`\\b(?:next|el proximo|este proximo) ${word}\\b`));
+         const single = plural || next ? null : take(new RegExp(`\\b${word}\\b`));
+         const matching = pool.filter((d) => dayOf(d) === day && !(next && d === today));
+         if (plural || (single && within)) {
+            addDates(matching);
+         } else if (next || single) {
+            addDates(matching.slice(0, 1));
+         } else {
+            // not this weekday
+         }
+      }
+   }
+   if (within && (out.dates || []).length === datesBefore) { addDates(within); } else { /* no week, or its weekdays */ }
+
+   if (take(whole ? /\b(?:later|something later|algo mas tarde|mas tarde)\b/ : /\b(?:later|something later|mas tarde|otro dia|another day|other times?|otra hora|otras horas)\b/)) {
       out.later = true;
    } else {
       // not later
@@ -417,6 +540,13 @@ export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60 }
    } else {
       // no "any time"
    }
+   if (whole && (misread || t.split(' ').some((word) => word && !WHEN_FILLER.has(word)))) {
+      return null;
+   } else {
+      // every word read, or a piece is enough
+   }
+   // "anything next week" is next week, not any time at all
+   if (out.any && (out.dates || out.from || out.to || out.at)) { delete out.any; } else { /* any time, or a preference alone */ }
    for (const key of ['from', 'to', 'at']) {
       if (out[key] === null) { delete out[key]; } else { /* read */ }
    }

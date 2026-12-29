@@ -1,7 +1,7 @@
 # System flows
 
 <!-- generated:start -->
-102 flows (3 entry points), 15 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
+103 flows (3 entry points), 15 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
 
 ```mermaid
 flowchart LR
@@ -118,7 +118,7 @@ flowchart LR
 | [sched-calendar-prompt](sched-calendar-prompt.md) | steps | Offer the calendars that cover the customer's zip code, by name, and first available. |
 | [sched-when-validate](sched-when-validate.md) | steps | Read when the customer would like to come; a time with no day keeps the day already asked for; words with no day or time are asked again. |
 | [sched-offer](sched-offer.md) | steps | Before each time question: read the busy times (unless the customer's time is accepted) and offer up to three open times. |
-| [sched-slot-validate](sched-slot-validate.md) | steps | Take an offered time; LATER moves the offer past the last time offered. |
+| [sched-slot-validate](sched-slot-validate.md) | steps | Take an offered time; LATER moves the offer past the last time offered; another day is read from the reply. |
 | [sched-find](sched-find.md) | steps | Before the booking question: prove who the customer is (a one-time code unless their own number identifies them), then list their upcoming … |
 | [sched-booking-validate](sched-booking-validate.md) | steps | Take one of the customer's bookings; a move offers times for the same service, on the same calendar. |
 | [sched-prepare](sched-prepare.md) | steps | The exact request for the confirmed booking, move or cancellation, and its read-back. |
@@ -130,6 +130,7 @@ flowchart LR
 | [gate-form-answer](gate-form-answer.md) | steps | Judge an unconfirmed answer with the reply ranker before the form accepts or refuses it. |
 | [speaker-choices](speaker-choices.md) | steps | The reply choices of a question that names the caller from an account, in cargo.speakerChoices: not that person, calling for them, or (once… |
 | [speaker-name](speaker-name.md) | steps | Take a picked speaker choice: call the caller by the name given, or put the name question in cargo.speakerQuestion for the caller's next qu… |
+| [sched-read-when](sched-read-when.md) | steps | Read when the customer would like to come: every word read, or the day, week or month the ranker picks. |
 <!-- generated:end -->
 
 ## How to read these docs

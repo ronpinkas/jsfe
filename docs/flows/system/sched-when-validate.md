@@ -8,7 +8,7 @@
 - **Parameters:** 
   - `form`: form
   - `value`: value
-- **Calls:** no other flow
+- **Calls:** [sched-read-when](sched-read-when.md) (call)
 - **Tools:** none
 - **Called by:** nothing (unreachable)
 
@@ -17,11 +17,16 @@
 ```mermaid
 flowchart TD
    START(("start"))
-   n0["set pref"]
+   n0["set noop"]
    START --> n0
+   n1[["call sched-read-when"]]
+   class n1 flowstep
+   n0 --> n1
+   n2["set noop"]
+   n1 --> n2
    DONE(["end (back to caller)"])
    class DONE endstep
-   n0 --> DONE
+   n2 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80
