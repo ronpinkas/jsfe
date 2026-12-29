@@ -49,6 +49,18 @@ r=await h.say('something later');check(/^I have Friday, December 11, between 12 
 await h.say('1');await h.say('Sam Lee');r=await h.say('yes');check(/^You are all set: AC repair Friday, December 11, between 12 PM and 4 PM\./.test(r),`B: booked [${r}]`);
 check(last(h).calendar==='north'&&last(h).window===true&&last(h).zip==='91325',`B: the crew, the window and the zip code [${JSON.stringify(last(h))}]`);quiet(h);
 
+// ---- the ranker reads the date behind "tomorrow" and the place in the offer; the customer's form shows neither ----
+h=harness('B').begin('book-ac-repair',{identified:false});await h.say('my AC is broken');await h.say('91325');
+{const choices=Object.values(h.session.cargo.forms)[0].data.slot_choices;
+ assert.deepEqual(choices.slice(0,3).map(c=>c.label),['Offered time 1 of 3: today between 12 PM and 4 PM (Wednesday, December 9, between 12 PM and 4 PM)','Offered time 2 of 3: tomorrow between 8 AM and 12 PM (Thursday, December 10, between 8 AM and 12 PM)','Offered time 3 of 3: tomorrow between 12 PM and 4 PM (Thursday, December 10, between 12 PM and 4 PM)']);checks++;
+ assert.deepEqual(choices.slice(0,3).map(c=>c.form_client.label),['today between 12 PM and 4 PM','tomorrow between 8 AM and 12 PM','tomorrow between 12 PM and 4 PM']);checks++;
+ const {projectForm}=await import('../dist/forms/form-client.js');
+ for(const [forSubmission,want] of [[false,'tomorrow between 8 AM and 12 PM'],[true,choices[1].label]]){
+  const view=projectForm(h.session,h.engine.flowsMenu,{forSubmission}),field=view.fields.find(f=>f.name==='sched_slot');
+  check(field.choices[1].label===want,`the card's option [${field.choices[1].label}]`);}
+ r=await h.say(choices[1].label);check(r==='What is your name?',`a time picked on the card is that time [${r}]`);
+ check(Object.values(h.session.cargo.forms)[0].values.sched_slot===choices[1].key,'the second window');}
+
 // ---- C. estimate: the customer says when, the time is accepted, the office assigns later ----
 h=harness('C').begin('book-estimate');
 r=await h.say('I would like an estimate for a new kitchen');check(r==='What is the zip code where you need us?',`C: the zip code [${r}]`);

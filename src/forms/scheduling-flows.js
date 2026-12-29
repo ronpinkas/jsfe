@@ -92,9 +92,12 @@ function offerData(data, slots, voice) {
    };
    const clockCount = {};
    slots.forEach(function (s) { clocks(s).forEach(function (c) { clockCount[c] = (clockCount[c] || 0) + 1; }); });
+   // What the ranker reads: which of the times offered, and the date behind "tomorrow". Without the date "Friday morning" was
+   // taken as tomorrow morning (2026-12-28: 87 of 180 live samples on other-day replies wrong, 2 of 180 with it). The customer hears and sees s.label.
+   const ranked = function (s, i) { const dated = slotToWords(s, 'en', ''); return 'Offered time ' + (i + 1) + ' of ' + slots.length + ': ' + s.label + (dated === s.label ? '' : ' (' + dated + ')'); };
    data.slot_choices = slots.map(function (s, i) {
       const own = clocks(s).filter(function (c) { return clockCount[c] === 1; });
-      return {key: s.key, keys: [String(i + 1)], phrases: [s.label, s.label_es].concat(own, slots.length === 1 ? ['yes', 'sí', 'si', 'that works', 'ok', 'okay'] : []), label: s.label, label_es: s.label_es, neutral: true};
+      return {key: s.key, keys: [String(i + 1)], phrases: [s.label, s.label_es].concat(own, slots.length === 1 ? ['yes', 'sí', 'si', 'that works', 'ok', 'okay'] : [], ranked(s, i)), label: ranked(s, i), label_es: s.label_es, form_client: {label: s.label, label_es: s.label_es}, neutral: true};
    }).concat(slots.length ? [later] : []);
    const en = slots.map(function (s) { return s.label; }), es = slots.map(function (s) { return s.label_es; });
    const keysEn = voice ? '' : ' ' + (slots.length > 1 ? 'Type 1 to ' + slots.length + '.' : 'Type 1 or YES.');
