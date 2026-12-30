@@ -75,4 +75,26 @@ const busy=[{calendar:'north',start:'2027-01-05T17:00:00Z',end:'2027-01-05T19:00
 const {r}=await follow(false,'Tuesday at 10',null,{busy});
 assert.match(r,/Tuesday, January 5, between 8 AM and 10 AM or Tuesday, January 5, between 12 PM and 2 PM/);
 assert.doesNotMatch(r,/between 10 AM and 12 PM/);
+
+// No week was named and it is Tuesday night: "Tuesday" cannot be today, so it is next Tuesday. Words that say today stay today.
+assert.deepEqual(read('Tuesday at 10',['2026-12-30']),{dates:['2026-12-29'],at:'10:00',next:'2027-01-05'});
+for(const text of ['today','this Tuesday','December 29','Wednesday']) assert.equal(read(text,['2026-12-30']).next,undefined,text);
+for(const move of [false,true]) for(const [text,answer,want] of [
+   ['Tuesday at 10',null,/Tuesday, January 5, between 10 AM and 12 PM\./],
+   [request,'choice:day:2026-12-29',/Tuesday, January 5, between 10 AM and 12 PM\./],
+   [correction,'choice:day:2026-12-29',/Tuesday, January 5, between 8 AM and 10 AM or Tuesday, January 5, between 10 AM and 12 PM\./],
+   ['today',null,/do not have an opening then/],
+]){
+   const h=await begin(move,'en',[],'tomorrow');
+   assert.match(h.offer,/tomorrow/);
+   h.engine.aiCallback=async(s,u,sc,q)=>{
+      if(q?.stage===2)return JSON.stringify({parameters:{sched_when:q.input}});
+      if(q?.options?.includes('choice:another_day'))return JSON.stringify({option:'choice:another_day'});
+      return JSON.stringify({option:answer||'answers'});
+   };
+   const said=await h.say(text);
+   assert.match(said,want,text+' returned '+said);
+   assert.deepEqual(h.warnings,[]);
+   if(answer) assert.match(await h.say('Friday morning'),/Friday, January 8/);
+}
 console.log('Booking and rescheduling across the year boundary passed');

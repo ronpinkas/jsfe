@@ -24673,6 +24673,24 @@
         "value": "svc.avail !== 'accept' && !Array.isArray(busy) ? [] : openSlots({hours:cfg.hours,calendars:cals,service:svc,busy:Array.isArray(busy)?busy:[],preference:d.not_before?Object.assign({},d.pref||{},{notBefore:d.not_before}):d.pref,zip:String(vals.sched_zip||''),count:3,nearby:true})"
       },
       {
+        "id": "sched_offer_next",
+        "type": "CASE",
+        "branches": {
+          "condition: slots.length === 0 && !!d.pref && !!d.pref.next && (svc.avail === 'accept' || Array.isArray(busy))": {
+            "id": "sched_offer_next_slots",
+            "type": "SET",
+            "variable": "slots",
+            "value": "(d.pref=Object.assign({},d.pref,{dates:[d.pref.next]}),delete d.pref.next,svc.avail !== 'accept' && !Array.isArray(busy) ? [] : openSlots({hours:cfg.hours,calendars:cals,service:svc,busy:Array.isArray(busy)?busy:[],preference:d.not_before?Object.assign({},d.pref||{},{notBefore:d.not_before}):d.pref,zip:String(vals.sched_zip||''),count:3,nearby:true}))"
+          },
+          "default": {
+            "id": "sched_offer_next_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "sched_offer_question",
         "type": "SET",
         "variable": "noop",
@@ -26129,7 +26147,7 @@
         "id": "sched_day_take",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.whenRead=pref||(function rankedDay(options, reply, value, zone, context) {\n   const picked = options.filter(function (o) { return reply && o.key === String(reply.key || ''); })[0];\n   const said = readWhen(String(value || ''), {timezone:zone,contextDates:context}) || {};\n   let out = picked && picked.preference;\n   if (picked && picked.key === 'date') out = readWhen(String((reply.arguments || {}).date || ''), {timezone:zone,whole:true});\n   if (!out || !Object.keys(out).length) {\n      if (!context.length) return picked ? {} : null;\n      // A partial read may suggest dates to clarify, never decide one on the caller's behalf.\n      const near = readWhen(String(value || ''), {timezone:zone}) || {};\n      const dates = (said.dates || []).concat(near.dates || []);\n      out = {dates:[],clarify:said.clarify || dates.filter(function (date, i) { return dates.indexOf(date) === i; }).sort()};\n   }\n   ['from','to','at'].forEach(function (k) { if (said[k]) out[k] = said[k]; });\n   return out;\n})(options,reply,value,zone,context),true)"
+        "value": "(cargo.whenRead=pref||(function rankedDay(options, reply, value, zone, context) {\n   const picked = options.filter(function (o) { return reply && o.key === String(reply.key || ''); })[0];\n   const said = readWhen(String(value || ''), {timezone:zone,contextDates:context}) || {};\n   let out = picked && picked.preference;\n   if (picked && picked.key === 'date') out = readWhen(String((reply.arguments || {}).date || ''), {timezone:zone,whole:true});\n   if (!out || !Object.keys(out).length) {\n      if (!context.length) return picked ? {} : null;\n      // A partial read may suggest dates to clarify, never decide one on the caller's behalf.\n      const near = readWhen(String(value || ''), {timezone:zone}) || {};\n      const dates = (said.dates || []).concat(near.dates || []);\n      out = {dates:[],clarify:said.clarify || dates.filter(function (date, i) { return dates.indexOf(date) === i; }).sort()};\n   }\n   ['from','to','at'].forEach(function (k) { if (said[k]) out[k] = said[k]; });\n   if (said.next && out.dates && out.dates.length === 1 && said.dates && out.dates[0] === said.dates[0]) out.next = said.next;\n   return out;\n})(options,reply,value,zone,context),true)"
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"

@@ -249,6 +249,7 @@ function rankedDay(options, reply, value, zone, context) {
       out = {dates:[],clarify:said.clarify || dates.filter(function (date, i) { return dates.indexOf(date) === i; }).sort()};
    }
    ['from','to','at'].forEach(function (k) { if (said[k]) out[k] = said[k]; });
+   if (said.next && out.dates && out.dates.length === 1 && said.dates && out.dates[0] === said.dates[0]) out.next = said.next;
    return out;
 }
 const readDay=C('sched-read-when','Read when the customer would like to come: every word read, or the day, week or month the ranker picks.',[
@@ -286,6 +287,7 @@ const when=C('sched-when-validate','Read when the customer would like to come; a
    S('sched_when_check','noop',"(function(d,pref){if(!pref){cargo.inputCheck="+NO_DAY+";return true;}if(!Object.keys(pref).length){cargo.inputCheck="+WHICH_DAY+";return true;}"+E(takeWhen,'d','pref')+";cargo.inputCheck={ok:true,value:String(value)};return true;})(cargo.forms[form].data,cargo.whenRead)")
 ],{parameters:[P('form'),P('value')],contract:{result:{path:'cargo.inputCheck',type:'object'}}});
 
+const OPEN_SLOTS="svc.avail !== 'accept' && !Array.isArray(busy) ? [] : openSlots({hours:cfg.hours,calendars:cals,service:svc,busy:Array.isArray(busy)?busy:[],preference:d.not_before?Object.assign({},d.pref||{},{notBefore:d.not_before}):d.pref,zip:String(vals.sched_zip||''),count:3,nearby:true})";
 const offer=C('sched-offer','Before each time question: read the busy times (unless the customer\'s time is accepted) and offer up to three open times.',[
    S('sched_offer_cfg','cfg','(cargo.forms[form].data.settings||{})'),
    S('sched_offer_data','d','cargo.forms[form].data'),
@@ -295,7 +297,9 @@ const offer=C('sched-offer','Before each time question: read the busy times (unl
    S('sched_offer_keys','keys','cals.map(function(c){return c.key;})'),
    S('sched_offer_days','days','Number(svc.ahead) || 30'),
    W('sched_offer_busy',"svc.avail !== 'accept' && cals.length > 0",CALENDAR('sched_offer_busy_tool','busy',{calendars:'{{keys}}',days:'{{days}}'},'busy','null')),
-   S('sched_offer_slots','slots',"svc.avail !== 'accept' && !Array.isArray(busy) ? [] : openSlots({hours:cfg.hours,calendars:cals,service:svc,busy:Array.isArray(busy)?busy:[],preference:d.not_before?Object.assign({},d.pref||{},{notBefore:d.not_before}):d.pref,zip:String(vals.sched_zip||''),count:3,nearby:true})"),
+   S('sched_offer_slots','slots',OPEN_SLOTS),
+   // "Tuesday" on a Tuesday with no time left today is next Tuesday
+   W('sched_offer_next',"slots.length === 0 && !!d.pref && !!d.pref.next && (svc.avail === 'accept' || Array.isArray(busy))",S('sched_offer_next_slots','slots',"(d.pref=Object.assign({},d.pref,{dates:[d.pref.next]}),delete d.pref.next,"+OPEN_SLOTS+")")),
    S('sched_offer_question','noop',E(offerData,'d','slots','cargo.voice === true',"(function(last){return d.pref&&d.pref.dates&&d.pref.dates[0]>last?last:'';})(new Date(Date.parse(todayIn((cfg.hours||{}).timezone||'UTC')+'T12:00:00Z')+(Number(svc.ahead)||30)*86400000).toISOString().slice(0,10))")),
    W('sched_offer_unreachable',"svc.avail !== 'accept' && cals.length > 0 && !Array.isArray(busy)",S('sched_offer_unreachable_q','noop',"(d.slot_question='I am sorry, I cannot see our calendar right now. Please try again a little later.',d.slot_question_es='Lo siento, no puedo ver nuestro calendario en este momento. Por favor intente un poco más tarde.',true)"))
 ],{parameters:[P('form'),P('input')],variables:V({cfg:null,d:null,svc:null,vals:null,cals:[],keys:[],days:30,busy:null,slots:[]}),contract:{tools:['iag:calendar'],result:{path:'cargo.forms[form].data',type:'object'}}});

@@ -585,6 +585,8 @@ export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, 
          } else if (next || single) {
             const contextual = single && !current && !exact.length ? discussed.filter(d => dayOf(d) === day) : [];
             if (contextual.length > 1) out.clarify = contextual;
+            // A bare weekday that is today: the same day next week, for the offer to use when today has no time left.
+            if (contextDates && single && !current && !exact.length && day === dayOf(today) && !(contextual.length && contextual[0] !== today)) out.next = addDays(today, 7);
             weekdays.push(contextual.length ? contextual : matching.slice(0, 1));
          } else {
             // not this weekday
@@ -628,6 +630,7 @@ export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, 
       if (out[key] === null) { delete out[key]; } else { /* read */ }
    }
    if (out.clarify) out.dates = [];
+   if (out.next && !(out.dates && out.dates.length === 1 && out.dates[0] === today)) delete out.next;
    return Object.keys(out).length ? out : null;
 }
 

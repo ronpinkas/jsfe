@@ -32,10 +32,17 @@ flowchart TD
    c1 -- "else" --> n3
    c4{"case"}
    n3 --> c4
+   b5["set slots"]
+   c4 -- "slots.length === 0 && !!d.pref && !!d.pref.next && (svc.avail === 'ac…" --> b5
+   n6["set noop"]
+   b5 --> n6
+   c4 -- "else" --> n6
+   c7{"case"}
+   n6 --> c7
    DONE(["end (back to caller)"])
    class DONE endstep
-   c4 -- "svc.avail !== 'accept' && cals.length #gt; 0 && !Array.isArray(busy)" --> DONE
-   c4 -- "else" --> DONE
+   c7 -- "svc.avail !== 'accept' && cals.length #gt; 0 && !Array.isArray(busy)" --> DONE
+   c7 -- "else" --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80
