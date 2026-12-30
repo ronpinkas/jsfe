@@ -178,10 +178,24 @@ export function operationWorkers(tools) {
 export function validateReplyGates(flows) {
    const gated=i=>i&&i.profile&&!i.checked_by&&!i.confirmation&&!i.form&&!i.bind&&(i.response||i.profile.kind==='text'||i.profile.accept_other===true||i.profile.spoken_digits==='house_number');
    for (const flow of flows) {
-      if(flow.form?.rank_answers===false) continue;   // it opted out
       // a declaration (form.inputs), or a built flow (its inputs variable and metadata.process)
       const list=flow.form?.inputs||(flow.metadata?.formProtocol===2?flow.variables?.inputs?.value:null),process=flow.form?.process||flow.metadata?.process;
-      const asked=(Array.isArray(list)?list:[]).flatMap(i=>i.any_of||[i]).map(i=>({...(i.field?FIELD_PRESETS[i.field]:{}),...i})).filter(gated);
+      const fields=(Array.isArray(list)?list:[]).flatMap(i=>i.any_of?.map(part=>i.rank_descriptions===true?{...part,rank_descriptions:true}:part)||[i]).map(i=>({...(i.field?FIELD_PRESETS[i.field]:{}),...i}));
+      for(const step of stepList(flow.steps)) {
+         const p=step.parameters;
+         if(step.type==='FLOW' && step.value==='ask-choice' && p?.rank_descriptions===true && Array.isArray(p.choices))
+            fields.push({name:step.id,rank_descriptions:true,profile:{choices:p.choices}});
+      }
+      for(const input of fields) if(input.rank_descriptions===true){
+         const meanings=new Map();
+         for(const c of input.profile?.choices||[]){
+            if(typeof c.description!=='string'||!c.description.trim())fail(flow.id,`input ${input.name} choice ${c.key} needs a description`);
+            if(meanings.has(c.key)&&meanings.get(c.key)!==c.description)fail(flow.id,`input ${input.name} has conflicting descriptions for ${c.key}`);
+            meanings.set(c.key,c.description);
+         }
+      }
+      if(flow.form?.rank_answers===false) continue;   // it opted out of answer gates
+      const asked=fields.filter(gated);
       for (const input of asked) if(!(input.response?.description||input.argument_description)) fail(flow.id,`input ${input.name} needs argument_description: what its question expects, for the reply ranker`);
       if(asked.length&&!process) fail(flow.id,`needs process: what the form does, in a few words, for the reply ranker (${asked.map(i=>i.name).join(', ')})`);
    }
@@ -243,6 +257,12 @@ export function validateFlowContracts(flows, tools=[], {externalFlows=[],require
          for(const set of provides.sets||[]){if(!set.key||keys.has(set.key))fail(flow.id,'invalid or duplicate fact set');for(const key of set.facts||[])if(!keys.has(key))fail(flow.id,`unknown fact ${key}`);keys.add(set.key);}
          if(provides.facts.some(f=>!f.public)&&(!provides.gate?.flow||![].concat(provides.gate.verified||[]).filter(Boolean).length))fail(flow.id,'private provider needs an explicit gate and verification condition');
          for(const reference of [provides.gate?.flow,provides.source?.flow])if(reference&&!ids.has(reference))fail(flow.id,`unknown provider worker ${reference}`);
+         const menu=provides.menu;
+         if(menu?.rank_question_from!==undefined && (!provides.source?.result || typeof menu.rank_question_from!=='string' || !/^[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*$/.test(menu.rank_question_from)))fail(flow.id,'rank_question_from needs a field in the provider source');
+         if(menu?.rank_descriptions===true){
+            for(const c of [...provides.facts,...(provides.sets||[]),...(menu.choices||[]),...(menu.done?[menu.done]:[])])
+               if(typeof c.description!=='string'||!c.description.trim())fail(flow.id,`provider menu choice ${c.key||'done'} needs a description`);
+         }
          // a FLOW to a name that does not exist is skipped silently at run time, so a menu choice's target is checked here
          for(const choice of provides.menu?.choices || []){
             if(choice?.flow&&!ids.has(choice.flow))fail(flow.id,`unknown menu worker ${choice.flow}`);

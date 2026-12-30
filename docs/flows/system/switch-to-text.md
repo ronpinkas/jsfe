@@ -3,7 +3,7 @@
 <!-- generated:start -->
 **SwitchToText** · `switch-to-text` · version 1.2.4 · **entry point** (intent detection can start it) · steps
 
-> Explicitly asks to continue this conversation by text or SMS ('text me instead', 'seguimos por mensaje de texto'). Not: a person (LiveAgentRequested); having something sent, such as something already said or a copy of the whole conversation (SendCopy).
+> Wants to move the ongoing conversation from a call to a two-way SMS chat and continue talking there. If the message is about receiving content by text, such as a reply, information, details or a copy, use SendCopy. Asking for a person is LiveAgentRequested.
 
 - **Parameters:** none
 - **Calls:** [give-up](give-up.md) (reboot)

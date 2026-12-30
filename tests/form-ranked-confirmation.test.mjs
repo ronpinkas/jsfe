@@ -8,16 +8,16 @@ import {FLOWS,defineForm,definePerformer,formFlow,linkFormSchemas} from '../dist
 import {STANDARD_FUNCTIONS} from '../dist/helpers/index.js';
 const quiet={info(){},debug(){},warn(){},error(){}};
 let checks=0;const test=async(name,fn)=>{await fn();checks++;console.log('PASS '+name);};
-function fixture({option='answers',key='no',soft=false}={}){
+function fixture({option='answers',key='no',soft=false,reasonInput}={}){
  const form=(soft?defineForm:(spec)=>formFlow({...spec,confirm_soft:false}))({id:'pay',name:'Pay',primary:true,description:'Make a payment',contract:{summary:'Make a payment'},
-  inputs:[{name:'amount',label:'amount',profile:{kind:'text'},question:'How much?'}],
+  inputs:[reasonInput || {name:'amount',label:'amount',profile:{kind:'text'},question:'How much?'}],
   confirm:{question:'Charge it now? Say YES or NO.'},
   after:[{id:'effect',type:'SET',variable:'noop',value:'(cargo.paid=true,true)'}]});
  const other={id:'other',name:'Other',primary:true,description:'A different service',steps:[{id:'other-ran',type:'SET',variable:'noop',value:'(cargo.other=true,true)'}]};
  const giveUp={id:'give-up',name:'GiveUp',description:'A person takes over',parameters:[{name:'context',type:'string'},{name:'context_es',type:'string'}],steps:[{id:'gave-up',type:'SET',variable:'noop',value:'(cargo.gaveUp=true,true)'}]};
  const calls=[],contexts=[],cfg={option,key};
  const ai=async(system,user,schema,r)=>{calls.push(r.task);contexts.push(String(system)+String(user));
-  if(r.task==='rank_reply'){cfg.offered=r.options;const pick='choice:'+cfg.key;return JSON.stringify({option:cfg.option==='answers'&&r.options.includes(pick)?pick:cfg.option});}
+  if(r.task==='rank_reply'){cfg.offered=r.options;cfg.choices=r.choices;const pick='choice:'+cfg.key;return JSON.stringify({option:cfg.option==='answers'&&r.options.includes(pick)?pick:cfg.option});}
   if(r.task==='detect_flow')return JSON.stringify({flowName:'Other'});
   return JSON.stringify({parameters:cfg.key===null?{}:{key:cfg.key}});};
  const engine=new WorkflowEngine(quiet,ai,linkFormSchemas([...FLOWS,form,other,giveUp]),[],STANDARD_FUNCTIONS,{},false,'en');engine.disableCommands();engine.intentDetection='two-stage';
@@ -25,6 +25,17 @@ function fixture({option='answers',key='no',soft=false}={}){
  return {calls,contexts,cfg,get session(){return session;},async say(content,start){session=JSON.parse(JSON.stringify(await engine.updateActivity({role:'user',content,...(start?{start:{flow:'pay',arguments:{}}}:{})},session)));return session.response||'';}};
 }
 async function atConfirm(t){await t.say('start',true);const {option,key}=t.cfg;Object.assign(t.cfg,{option:'answers',key:null});const r=await t.say('fifty');Object.assign(t.cfg,{option,key});assert.match(r,/Charge it now/);t.calls.length=0;t.contexts.length=0;}
+await test('a correction at the final confirmation uses its own input’s ranking rule',async()=>{
+ for(const enabled of [false,true]){
+  const reasonInput={name:'reason',label:'reason',rank_descriptions:enabled,profile:{kind:'choice',choices:[{key:'cost',phrases:['cost'],label:'Price',description:'the subscription costs too much'}]},question:'Why cancel?'};
+  const t=fixture({reasonInput});
+  await t.say('start',true);
+  assert.match(await t.say('cost'),/Charge it now/);
+  await t.say('I cannot afford it anymore');
+  assert.equal(t.cfg.choices.find(c=>c.key==='cost')?.label,enabled?'the subscription costs too much':'Price');
+  assert.equal(t.session.cargo.paid,undefined);
+ }
+});
 await test('an unread decline is the NO, ranked with the confirmation question',async()=>{
  const t=fixture();await atConfirm(t);await t.say('that card was lost and I have another one');
  assert.equal(t.session.cargo.paid,undefined);assert.deepEqual(Object.values(t.session.cargo.formConfirm),['no']);assert.equal(t.session.lastTurnDispatch,undefined);

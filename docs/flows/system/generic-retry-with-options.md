@@ -69,7 +69,7 @@ flowchart TD
    b15[["call validate-otp-code"]]
    class b15 flowstep
    c14 -- "!!normalized_otp_code" --> b15
-   n16["set retry_known, retry_asked"]
+   n16["set retry_known, retry_asked, retry_ranked"]
    b15 --> n16
    c14 -- "else" --> n16
    c17{"case"}
@@ -77,13 +77,13 @@ flowchart TD
    b18(["dispatch: intent detection"])
    class b18 endstep
    c17 -- "!retry_known" --> b18
-   n19["set retry_picked"]
+   n19["set retry_picked, retry_feedback"]
    c17 -- "else" --> n19
    c20{"case"}
    n19 --> c20
    b21(["replace → generic-retry-with-options"])
    class b21 endstep
-   c20 -- "!retry_known && !retry_picked && retry_misses #lt; 1" --> b21
+   c20 -- "!retry_known && (!retry_picked #124;#124; retry_picked === 'text') && retry_m…" --> b21
    c22{"case"}
    c20 -- "else" --> c22
    b23(["end (back to caller)"])
@@ -94,7 +94,7 @@ flowchart TD
    c22 -- "(retry_picked === 'yes' #124;#124; user_choice.trim() === '1' #124;#124; isAnswer(use…" --> b24
    b25(["reboot → #123;#123;retry_flow#125;#125;"])
    class b25 endstep
-   c22 -- "user_choice.trim() === '1' #124;#124; isAnswer(user_choice,'yes',retry_yes_wo…" --> b25
+   c22 -- "retry_picked === 'yes' #124;#124; user_choice.trim() === '1' #124;#124; isAnswer(user…" --> b25
    b26(["reboot → switch-to-text"])
    class b26 endstep
    c22 -- "user_choice.trim() === '9' #124;#124; isAnswer(user_choice,'text')" --> b26

@@ -3,7 +3,7 @@
  * registered, by text or email. Tenant-agnostic; built into the system set by AIDevelopment forms/system-forms.mjs.
  *
  * Intent detection picks the item, the medium and any destination in one stage-2 request: `item` is enum_from
- * 'sendables' (jsfe 1.60.0), so its values are this session's sendables(cargo) keys with their labels.
+ * 'sendable_requests', the current sendables plus a separate outcome for a document outside the catalog.
  * - The whole conversation (once the assistant has replied) is conversationCopy(cargo.chatTurns, language): the turns
  *   before this request, in the caller's language.
  * - A content item (a reply, a text document, the conversation) is sent as is: text through text-destination's number
@@ -24,6 +24,7 @@
  * No authentication gate here (owner rule: an authenticated caller's chat and documents are theirs to send anywhere;
  * before authentication no reply holds account data). A sender flow gates its own document.
  */
+import {ANSWER_WORDS} from '../helpers/answer.js';
 import {defineWorker} from './contracts.js';
 
 const vars = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { type: Array.isArray(v) ? 'array' : v === null || typeof v === 'object' ? 'object' : typeof v, value: v }]));
@@ -41,6 +42,8 @@ const ANYTHING_ELSE_ES = "{{typeof no_closing !== 'undefined' && (no_closing ===
 const TEXT_WORDS = ['1', 'text', 'texto', 'sms', 'message', 'text message', 'mensaje', 'mensaje de texto'];
 // A text message is one message: Twilio rejects a body over 1,600 characters (error 21617), so longer content goes by email.
 const TEXT_MAX = 1600;
+// Direct callers may already know a document is missing. Opening extraction chooses it in the item decision.
+const MISSING_DOCUMENT = "!sc_item && (sc_key === 'reply-unavailable' || (typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')))";
 // The first email address in a text, without trailing punctuation ('' when none).
 const EMAIL_IN_JS = "(function (t) { return (String(t || '').match(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/) || [''])[0].replace(/[.,;:]+$/, ''); })";
 const EMAIL_WORDS = ['2', 'email', 'e-mail', 'mail', 'correo', 'correo electrónico', 'correo electronico', 'email address'];
@@ -55,11 +58,11 @@ const sendCopy = defineWorker({
    prompt_es: 'Enviar una copia',
    description: "Asks to be sent something by text or email, whatever it is ('email me that', 'text me the case number', 'send me the receipt', 'can I have that emailed to me', 'send me a copy of this chat', 'mándame eso por mensaje', 'me lo puede mandar por correo'), or asks to continue this conversation on the web or another device ('can I continue this on my computer?', 'send me a link to continue on the web', '¿puedo seguir esto en mi computadora?'). Not: continuing the conversation by text (SwitchToText).",
    parameters: [
-      { name: 'item', type: 'string', enum_from: 'sendables', description: "What the user asks to have sent: the reply or document they name or point to. 'That', 'it', 'this', 'eso' or 'lo que me dijo' is the latest reply; the whole chat, conversation or transcript ('toda la conversación') is the whole conversation; continuing on the web, a computer or another device is the link to continue on the web. A named document that is none of these values is no value." },
+      { name: 'item', type: 'string', enum_from: 'sendable_requests', description: 'Identify the requested content from this catalog. For a reference to the last answer, use the latest reply listed here. For a topic, match the answer by content, regardless of recency. A document requires a request for that kind of document.' },
       { name: 'medium', type: 'string', enum: ['text', 'email'], description: "How the user asks to have it sent: text for a text message or SMS ('mensaje', 'texto'), email for an email ('correo')." },
       { name: 'destination', type: 'string', description: 'The phone number or email address the user gave to send it to, as given.' },
-      { name: 'unavailable', type: 'boolean', description: "true when what the user asks for, also when they only name it ('receipt of purchase', 'mi contrato'), is none of item's values: a document this conversation did not produce. false when they point to something said ('that', 'it') or it is one of item's values." },
-      { name: 'asked', type: 'string', description: "When unavailable is true: the document the user asks for, in their words ('the receipt of my purchase', 'mi contrato'); empty otherwise." },
+      { name: 'unavailable', type: 'boolean', internal: true, description: 'Calling flow has already identified a document outside the catalog.' },
+      { name: 'asked', type: 'string', description: 'The specific document the user asks for, in their own words, whether available or missing. Leave empty for a reply, transcript or web link.' },
       { name: 'no_closing', type: 'boolean', internal: true, description: 'Internal: true when the calling flow continues the conversation itself, so no closing question is asked.' },
       { name: 'other_destination', type: 'boolean', description: "true when the user asks to send it to a different, new or other phone number or email than their own, without saying what it is ('another number', 'a different email', 'otro número', 'a mi otro correo'); false when they give the number or email, or name none." },
    ],
@@ -87,11 +90,11 @@ const sendCopy = defineWorker({
       set('sc_req_destination', 'sc_req_destination', "typeof destination === 'string' ? destination : ''"),
       // a document this conversation does not hold goes to the tenant's document request flow when one declares documentRequests
       // (owner 2026-12-16: a receipt of a purchase is requested as a CRM ticket); without one, what can be sent is named
-      when('sc_request', "!sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true') && !!cargo.documentRequestFlow", call('sc_request_call', '{{cargo.documentRequestFlow}}', { document: '{{sc_asked}}', medium: '{{sc_req_medium}}', destination: '{{sc_req_destination}}' })),
-      when('sc_request_end', "!sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true') && !!cargo.documentRequestFlow", end('sc_request_done')),
-      when('sc_offered', "!sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')", set('sc_offered_set', 'sc_offered', "(function (l) { return l.length > 1 ? l.slice(0, -1).join(', ') + (language === 'es' ? ' o ' : ' or ') + l[l.length - 1] : l.join(''); })(sc_items.filter(function (i) { return i.kind === 'document' || i.kind === 'conversation'; }).map(function (i) { var t = (language === 'es' && i.label_es) || i.label; return /^[A-Z0-9]{2,}\\b/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1); }))")),
-      when('sc_unavailable', "!sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')", say('sc_unavailable_say', "I can't send that from here.{{sc_offered ? ' I can send you ' + sc_offered + '.' : ''}}" + ANYTHING_ELSE, 'No puedo enviarle eso desde aquí.{{sc_offered ? \' Puedo enviarle \' + sc_offered + \'.\' : \'\'}}' + ANYTHING_ELSE_ES)),
-      when('sc_unavailable_end', "!sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')", end('sc_unavailable_done', { outcome: 'unresolved', reason: 'not_sendable' })),
+      when('sc_request', MISSING_DOCUMENT + ' && !!cargo.documentRequestFlow', call('sc_request_call', '{{cargo.documentRequestFlow}}', { document: '{{sc_asked}}', medium: '{{sc_req_medium}}', destination: '{{sc_req_destination}}' })),
+      when('sc_request_end', MISSING_DOCUMENT + ' && !!cargo.documentRequestFlow', end('sc_request_done')),
+      when('sc_offered', MISSING_DOCUMENT, set('sc_offered_set', 'sc_offered', "(function (l) { return l.length > 1 ? l.slice(0, -1).join(', ') + (language === 'es' ? ' o ' : ' or ') + l[l.length - 1] : l.join(''); })(sc_items.filter(function (i) { return i.kind === 'document' || i.kind === 'conversation'; }).map(function (i) { var t = (language === 'es' && i.label_es) || i.label; return /^[A-Z0-9]{2,}\\b/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1); }))")),
+      when('sc_unavailable', MISSING_DOCUMENT, say('sc_unavailable_say', "I can't send that from here.{{sc_offered ? ' I can send you ' + sc_offered + '.' : ''}}" + ANYTHING_ELSE, 'No puedo enviarle eso desde aquí.{{sc_offered ? \' Puedo enviarle \' + sc_offered + \'.\' : \'\'}}' + ANYTHING_ELSE_ES)),
+      when('sc_unavailable_end', MISSING_DOCUMENT, end('sc_unavailable_done', { outcome: 'unresolved', reason: 'not_sendable' })),
       when('sc_documents', '!sc_item && !sc_last', say('sc_documents_say', 'I can send you: {{sc_doc_list}}. Tell me which one, and whether by text or email.', 'Puedo enviarle: {{sc_doc_list}}. Dígame cuál, y si por mensaje de texto o por correo.')),
       when('sc_documents_end', '!sc_item && !sc_last', end('sc_documents_done')),
       // the question is built here: a FLOW call's parameters interpolate values, never expressions
@@ -103,8 +106,12 @@ const sendCopy = defineWorker({
       when('sc_offer', '!sc_item', call('sc_offer_ask', 'ask-choice', {
          question: '{{sc_offer_q}}',
          question_es: '{{sc_offer_q_es}}',
-         choices: [{ key: 'yes', phrases: ['1'], parameters: [{ name: 'medium', type: 'string', description: 'The words the reply uses for how to send it (text message or email), exactly as said, when it says' }] }, { key: 'no', phrases: ['2'] }],
+         choices: [
+            { key: 'yes', description: 'Wants the offered answer sent. Choosing email or a text message accepts the copy, even if the other method is refused.', phrases: ['1'], parameters: [{ name: 'medium', type: 'string', description: 'Copy only the words choosing text message or email, exactly as said. Omit when no method is chosen. Exclude the destination and any method declined.' }] },
+            { key: 'no', description: 'Does not want or need the offered answer sent, or wants a different document. Refusing one method while requesting another still accepts this copy.', phrases: ['2', ...ANSWER_WORDS.no], exact: true },
+         ],
          digits: { min: 1, max: 1 },
+         rank_descriptions: true,
          rank: 'insist',
       })),
       when('sc_offer_read', '!sc_item', set('sc_offer_pick', 'sc_item', "cargo.choice === 'yes' ? sc_last : null")),
@@ -145,8 +152,12 @@ const sendCopy = defineWorker({
          question: '{{sc_medium_q}}',
          question_es: '{{sc_medium_q_es}}',
          // exact (owner 2026-12-17: tight lexical, else the ranker): "I don't have email, text me" is the ranker's, not a word match
-         choices: [{ key: 'text', phrases: TEXT_WORDS, exact: true }, { key: 'email', phrases: EMAIL_WORDS, exact: true }],
+         choices: [
+            { key: 'text', description: 'Wants a text message (SMS) to a phone. Ignore a channel the caller rejects.', phrases: TEXT_WORDS, exact: true },
+            { key: 'email', description: 'Wants an email. Ignore a channel the caller rejects.', phrases: EMAIL_WORDS, exact: true },
+         ],
          digits: { min: 1, max: 1 },
+         rank_descriptions: true,
          rank: 'insist',
          answer_precheck: 'send-copy-destination-answer',
       })),
@@ -226,8 +237,12 @@ const sendCopy = defineWorker({
       when('sc_confirm', 'sc_ask', call('sc_confirm_ask', 'ask-choice', {
          question: '{{sc_confirm_q}}',
          question_es: '{{sc_confirm_q_es}}',
-         choices: [{ key: 'yes', phrases: ['1'] }, { key: 'no', phrases: ['2'] }],
+         choices: [
+            { key: 'yes', description: 'Approves sending to the exact destination just read back.', phrases: ['1'] },
+            { key: 'no', description: 'Declines sending or rejects the destination just read back.', phrases: ['2'] },
+         ],
          digits: { min: 1, max: 1 },
+         rank_descriptions: true,
          rank: 'insist',
          firm: true,
          answer_precheck: 'send-copy-destination-answer',

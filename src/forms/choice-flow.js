@@ -104,6 +104,12 @@ export const FLOWS = [
         "description": "Keep exact speech independently of numeric or amount semantics"
       },
       {
+        "name": "rank_descriptions",
+        "type": "boolean",
+        "description": "Use each reviewed choice's description for ranking only.",
+        "required": false
+      },
+      {
         "name": "rank",
         "type": "string",
         "description": "'insist' or 'open': an answer no reader matched, of any kind as long as it is not empty, is read by the reply ranker over the declared choices. insist: only those choices (EXIT and a withdrawal still leave), never a new request; the second miss returns cargo.choice '' (no DISPATCH). open: a person is offered too and a new request leaves. Absent: unchanged (a short answer is asked again, a long one DISPATCHed).",
@@ -536,6 +542,7 @@ export const FLOWS = [
               "question": "{{question}}",
               "question_es": "{{ac_q_es}}",
               "choices": "{{choices}}",
+              "rank_descriptions": "{{rank_descriptions}}",
               "insist": "{{ac_insist}}",
               "firm": "{{ac_firm}}"
             }
@@ -756,6 +763,7 @@ export const FLOWS = [
               "question": "{{question}}",
               "question_es": "{{ac_q_es}}",
               "choices": "{{choices}}",
+              "rank_descriptions": "{{rank_descriptions}}",
               "insist": "{{ac_insist}}",
               "firm": "{{ac_firm}}"
             }
@@ -833,7 +841,7 @@ export const FLOWS = [
             "id": "ac_return_other",
             "type": "SET",
             "variable": "assignment_side_effect",
-            "value": "cargo.choice = 'other', cargo.choiceText = String(ac_answer || '')"
+            "value": "cargo.choice = typeof form_context !== 'undefined' && form_context && form_context.form && Array.isArray(choices) && choices.some(c => c.key === 'other') ? '' : 'other', cargo.choiceText = String(ac_answer || '')"
           },
           "condition: ac_key === '' && ac_rank === 'insist'": {
             "id": "ac_insist_none",
@@ -877,6 +885,12 @@ export const FLOWS = [
         "name": "choices",
         "type": "array",
         "description": "[{key, label?, phrases, parameters?}] as ask-choice takes them; a choice's parameters ([{name, type?, description}]) are extracted when the ranker picks it"
+      },
+      {
+        "name": "rank_descriptions",
+        "type": "boolean",
+        "description": "Use each reviewed choice's description for ranking only.",
+        "required": false
       },
       {
         "name": "insist",
@@ -939,7 +953,7 @@ export const FLOWS = [
         "id": "rc_choices",
         "type": "SET",
         "variable": "rc_ranked",
-        "value": `(Array.isArray(choices) ? choices : []).filter(function(c,i,all){return c && c.key !== undefined && !((firm === true || firm === 'true') && String(c.key) === 'yes') && all.findIndex(function(o){return o && String(o.key) === String(c.key);}) === i;}).map(function(c){return Object.assign({key:String(c.key),label:(${RANK_LABEL_JS})(c)},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters.map(function(p){return {name:String(p.name),type:String(p.type || 'string'),description:String(p.description)};})} : {});}).concat(rc_stay ? [] : [{key:'__agent',label:'speak with a person (a live agent)'}])`
+        "value": `(Array.isArray(choices) ? choices : []).filter(function(c,i,all){return c && c.key !== undefined && !((firm === true || firm === 'true') && String(c.key) === 'yes') && all.findIndex(function(o){return o && String(o.key) === String(c.key);}) === i;}).map(function(c){return Object.assign({key:String(c.key),label:typeof rank_descriptions !== 'undefined' && (rank_descriptions === true || rank_descriptions === 'true') && c.description || (${RANK_LABEL_JS})(c)},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters.map(function(p){return {name:String(p.name),type:String(p.type || 'string'),description:String(p.description)};})} : {});}).concat(rc_stay ? [] : [{key:'__agent',label:'speak with a person (a live agent)'}])`
       },
       {
         "id": "rc_clear",

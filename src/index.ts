@@ -3919,7 +3919,10 @@ function readResponseChoices(value: unknown): ReplyChoice[] {
     keys.add(key);
     if (choice?.parameters !== undefined && (!Array.isArray(choice.parameters) || !choice.parameters.length || choice.parameters.some((p: any) => !String(p?.name ?? '').trim() || !String(p?.description ?? '').trim()))) throw new Error(`Contextual response choice '${key}': parameters need a name and a description`);
     if (choice?.parameters_of !== undefined && (typeof choice.parameters_of !== 'string' || !choice.parameters_of.trim() || choice.parameters !== undefined)) throw new Error(`Contextual response choice '${key}': parameters_of names one flow, without parameters`);
-    return { key, label: String(choice?.label ?? '').trim() || key, ...(choice?.route === 'new_request' ? { route: 'new_request' as const } : {}), ...(choice?.after_answers === true ? { after_answers: true } : {}), ...(choice?.parameters ? { parameters: choice.parameters.map((p: any) => ({ name: String(p.name), type: String(p.type || 'string'), description: String(p.description) })) } : {}), ...(choice?.parameters_of ? { parameters_of: String(choice.parameters_of) } : {}) };
+    return { key, label: String(choice?.label ?? '').trim() || key, ...(choice?.route === 'new_request' ? { route: 'new_request' as const } : {}), ...(choice?.after_answers === true ? { after_answers: true } : {}), ...(choice?.parameters ? { parameters: choice.parameters.map((p: any) => ({
+      name: String(p.name), type: String(p.type || 'string'), description: String(p.description),
+      ...(p.enumNone && p.enumDescriptions ? { enum: Object.keys(p.enumDescriptions), enumDescriptions: p.enumDescriptions, enumNone: p.enumNone } : {})
+    })) } : {}), ...(choice?.parameters_of ? { parameters_of: String(choice.parameters_of) } : {}) };
   });
 }
 

@@ -96,7 +96,7 @@
     "version": "1.2.4",
     "prompt": "Switch to text",
     "prompt_es": "Cambiar a texto",
-    "description": "Explicitly asks to continue this conversation by text or SMS ('text me instead', 'seguimos por mensaje de texto'). Not: a person (LiveAgentRequested); having something sent, such as something already said or a copy of the whole conversation (SendCopy).",
+    "description": "Wants to move the ongoing conversation from a call to a two-way SMS chat and continue talking there. If the message is about receiving content by text, such as a reply, information, details or a copy, use SendCopy. Asking for a person is LiveAgentRequested.",
     "primary": true,
     "variables": {
       "sms_result": {
@@ -1853,7 +1853,7 @@
         "id": "identity_contact_classify",
         "type": "SET",
         "variable": "contact_kind",
-        "value": "contact_id && contact_id.kind === 'account' ? 'account' : contact_phone ? 'phone' : contact_mail ? 'email' : contact_options.account_pattern && !contact_digits && matchesChoice(contact_text,contact_names_account) ? 'names_account' : !contact_digits && cargo.serviceAnswer && ['email','phone'].includes(cargo.serviceAnswer.values && cargo.serviceAnswer.values.contact_named) ? 'names_contact' : readInternationalPhone(contact_text) ? 'international' : isAgentRequest(contact_text) ? 'agent' : isExitRequest(contact_text) ? 'exit' : (function emailAttempt(text) {\n   return /@|\\barroba\\b|\\b(?:g\\s?mail|gmai|hotmail|hot mail|yahoo|outlook|icloud|aol)\\b/i.test(String(text ?? ''));\n})(contact_text) ? (cargo.voice ? 'unmapped' : 'invalid_email') : contact_allowed && /^(?:no|nope|nah)\\b/i.test(contact_text.trim()) && !/[0-9@]/.test(contact_text) ? 'decline' : contact_allowed && cargo.serviceAnswer && cargo.serviceAnswer.values.caller_decision === 'yes' ? 'caller' : contact_digits ? (isReaderFiller(contact_text,contact_number_words) ? (contact_options.account_pattern && (contact_options.account_shape || []).length && /\\b(?:account|cuenta)\\b/i.test(contact_text) ? 'invalid_account' : 'invalid_number') : 'unmapped') : /[a-záéíóúñü]/i.test(contact_text) ? 'unmapped' : 'invalid'"
+        "value": "contact_id && contact_id.kind === 'account' ? 'account' : contact_phone ? 'phone' : contact_mail ? 'email' : contact_options.account_pattern && !contact_digits && matchesChoice(contact_text,contact_names_account) ? 'names_account' : !contact_digits && cargo.serviceAnswer && ['email','phone'].includes(cargo.serviceAnswer.values && cargo.serviceAnswer.values.contact_named) ? 'names_contact' : readInternationalPhone(contact_text) ? 'international' : isAgentRequest(contact_text) ? 'agent' : isExitRequest(contact_text) ? 'exit' : (function emailAttempt(text) {\n   return /@|\\barroba\\b|\\b(?:g\\s?mail|gmai|hotmail|hot mail|yahoo|outlook|icloud|aol)\\b/i.test(String(text ?? ''));\n})(contact_text) ? (cargo.voice ? 'unmapped' : 'invalid_email') : contact_allowed && cargo.serviceAnswer && cargo.serviceAnswer.values.caller_decision === 'no' ? 'decline' : contact_allowed && cargo.serviceAnswer && cargo.serviceAnswer.values.caller_decision === 'yes' ? 'caller' : contact_digits ? (isReaderFiller(contact_text,contact_number_words) ? (contact_options.account_pattern && (contact_options.account_shape || []).length && /\\b(?:account|cuenta)\\b/i.test(contact_text) ? 'invalid_account' : 'invalid_number') : 'unmapped') : /[a-záéíóúñü]/i.test(contact_text) ? 'unmapped' : 'invalid'"
       },
       {
         "id": "identity_contact_named",
@@ -1889,7 +1889,7 @@
         "id": "identity_contact_rank_offers",
         "type": "SET",
         "variable": "contact_rank_offers",
-        "value": "[{key:'gives_contact',label:'gives a phone number, email or account number for the account',parameters:contactArguments(cargo.voice).concat(contact_options.account_pattern ? [{name:'account_number',type:'string',description:'The account number the caller gave, as said; empty if none.'}] : [])},{key:'no_identifier',label:contact_options.no_account === true ? 'has an account but does not know the phone number, email or account number on it' : 'does not know or does not have the phone number, email or account number on the account'},{key:'other_contact',label:'has or wants to give a different phone number or email'},{key:'__agent',label:'speak with a person (a live agent)'},{key:'exit',label:'does not want to continue and stops here'}].concat(callerTextNumber(cargo) ? [{key:'text',label:'continue by text message'}] : []).concat(contact_options.no_account === true ? [{key:'no_account',label:'says there is no account: they never had one, or are not an account customer'}] : [])"
+        "value": "(function contactOffers(options,cargo,caller) {\n   const kinds=options.account_pattern?'phone number, email address or account number':'phone number or email address';\n   const choices=[\n      {key:'gives_contact',label:'provides an actual '+kinds+', including a replacement value',parameters:contactArguments(cargo.voice).concat(options.account_pattern ? [{name:'account_number',type:'string',description:'The account number the caller gave, as said; empty if none.'}] : [])},\n      {key:'no_identifier',label:(options.no_account===true?'has an account but ':'')+'does not know or cannot supply the requested contact details'+(options.account_pattern?' or account number':'')+(options.to_reach===true && !options.no_account?', including when they lack an account':'')},\n      {key:'other_contact',label:'offers a different phone number or email without giving the value yet'},\n      {key:'__agent',label:'speak with a person (a live agent)'},\n      {key:'exit',label:'does not want to continue and stops here'}\n   ];\n   if(caller)choices.push({key:'decline_caller',label:'declines using the calling number itself. Saying they have no account is a separate issue'});\n   if(callerTextNumber(cargo))choices.push({key:'text',label:'continue the conversation by text message'});\n   if(options.no_account===true)choices.push({key:'no_account',label:'says there is no account: they never had one, or are not an account customer'});\n   return choices;\n})(contact_options,cargo,contact_allowed && !contact_partial)"
       },
       {
         "id": "identity_contact_rank_clear",
@@ -2047,6 +2047,24 @@
         "value": "contact_kind === 'unmapped' && contact_rank_reply && contact_rank_reply.key ? String(contact_rank_reply.key) : ''"
       },
       {
+        "id": "identity_contact_decline_prefix",
+        "type": "CASE",
+        "branches": {
+          "condition: contact_kind === 'unmapped' && contact_allowed && /^(?:no|nope|nah)\\b/i.test(contact_text.trim()) && !/[0-9@]/.test(contact_text)": {
+            "id": "identity_contact_hide_caller",
+            "type": "SET",
+            "variable": "contact_options",
+            "value": "Object.assign({},contact_options,{caller_on_file:'no'})"
+          },
+          "default": {
+            "id": "identity_contact_decline_prefix_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
         "id": "identity_contact_rank_options",
         "type": "SET",
         "variable": "contact_rank_options",
@@ -2120,6 +2138,16 @@
               "contact_options": "{{contact_options}}",
               "error_message": "{{contact_error}}",
               "error_message_es": "{{contact_error_es}}"
+            },
+            "initializeDefaults": true
+          },
+          "condition: contact_rank_kind === 'decline_caller'": {
+            "id": "identity_contact_rank_declined",
+            "type": "FLOW",
+            "value": "contact-caller-declined",
+            "callType": "replace",
+            "parameters": {
+              "contact_options": "{{contact_options}}"
             },
             "initializeDefaults": true
           },
@@ -3332,9 +3360,21 @@
           },
           "condition: pickWholeChoice(otp_words,[{key:'later',phrases:otp_phrases.later}]) === 'later'": {
             "id": "otp_later",
-            "type": "SAY",
-            "value": "No problem. Say TEXT and I'll continue with you by message so you can do this when you are free, or {{cargo.verb}} the code whenever you are ready.",
-            "value_es": "No hay problema. Diga TEXTO y sigo con usted por mensaje para que lo haga cuando esté libre, o {{cargo.verb_es}} el código cuando pueda."
+            "type": "CASE",
+            "branches": {
+              "condition: !!callerTextNumber(cargo)": {
+                "id": "otp_later_text",
+                "type": "SAY",
+                "value": "No problem. To end this call and continue by message, say TEXT, or {{cargo.verb}} the code whenever you are ready.",
+                "value_es": "No hay problema. Para terminar esta llamada y seguir por mensaje, diga TEXTO, o {{cargo.verb_es}} el código cuando pueda."
+              },
+              "default": {
+                "id": "otp_later_wait",
+                "type": "SAY",
+                "value": "No problem. You can {{cargo.verb}} the code when you are free.",
+                "value_es": "No hay problema. Cuando esté listo, {{cargo.verb_es}} el código."
+              }
+            }
           },
           "condition: answer_key === 'code_notice'": {
             "id": "otp_tenant_notice_said",
@@ -3391,7 +3431,7 @@
         "id": "otp_offers",
         "type": "SET",
         "variable": "otp_offers",
-        "value": "otp_reply_choices.filter(function(c){return ((c.key !== 'email' && c.key !== 'no_contact') || !!cargo.otp_cell_number) && (c.phone_lost === undefined || c.phone_lost === (cargo.otpPhoneLost === true && cargo.otpAltSent === true)) && (c.key !== 'another_account' || !!cargo.callerPreselected || !!(cargo.contactOptions && cargo.contactOptions.account_pattern) || !!(cargo.authOptions && cargo.authOptions.code_validator)) && (c.key !== 'no_other_account' || !!(cargo.callerPreselected && cargo.authOptions && cargo.authOptions.other_whole_answer));}).concat(cargo.speakerChoices || []).concat(((typeof $callers !== 'undefined' && $callers && $callers['authenticate-user']) || []).map(function(c){return {key:'usecase:'+c.id,label:'states the reason for the call: '+c.label};})).concat(((typeof $gateExits !== 'undefined' && $gateExits && $gateExits['authenticate-user']) || []).map(function(a){return {key:'exit:'+a.key,label:a.label,route:'new_request'};}))"
+        "value": "otp_reply_choices.filter(function(c){return ((c.key !== 'email' && c.key !== 'no_contact') || !!cargo.otp_cell_number) && (c.phone_lost === undefined || c.phone_lost === (cargo.otpPhoneLost === true && cargo.otpAltSent === true)) && (c.key !== 'another_account' || !!cargo.callerPreselected || !!(cargo.contactOptions && cargo.contactOptions.account_pattern) || !!(cargo.authOptions && cargo.authOptions.code_validator)) && (c.key !== 'no_other_account' || !!(cargo.callerPreselected && cargo.authOptions && cargo.authOptions.other_whole_answer));}).concat((callerTextNumber(cargo) ? [{key:'text',label:'switch this conversation from voice to SMS so they can keep chatting by message. Excludes requests to send something by text'}] : [])).concat(cargo.speakerChoices || []).concat(((typeof $callers !== 'undefined' && $callers && $callers['authenticate-user']) || []).map(function(c){return {key:'usecase:'+c.id,label:'states the reason for the call: '+c.label};})).concat(((typeof $gateExits !== 'undefined' && $gateExits && $gateExits['authenticate-user']) || []).map(function(a){return {key:'exit:'+a.key,label:a.label,route:'new_request'};}))"
       },
       {
         "id": "otp_off_topic",
@@ -3602,11 +3642,23 @@
             "value": "I understand. We still need to secure access to your account.",
             "value_es": "Entiendo. Aún necesitamos asegurar el acceso a su cuenta."
           },
-          "condition: !no_code_given && otp_reply && otp_reply.key === 'later'": {
+          "condition: !no_code_given && otp_reply && ['later','text'].includes(otp_reply.key)": {
             "id": "otp_ranked_later",
-            "type": "SAY",
-            "value": "No problem. Say TEXT and I'll continue with you by message so you can do this when you are free, or {{cargo.verb}} the code whenever you are ready.",
-            "value_es": "No hay problema. Diga TEXTO y sigo con usted por mensaje para que lo haga cuando esté libre, o {{cargo.verb_es}} el código cuando pueda."
+            "type": "CASE",
+            "branches": {
+              "condition: !!callerTextNumber(cargo)": {
+                "id": "otp_ranked_later_text",
+                "type": "SAY",
+                "value": "No problem. To end this call and continue by message, say TEXT, or {{cargo.verb}} the code whenever you are ready.",
+                "value_es": "No hay problema. Para terminar esta llamada y seguir por mensaje, diga TEXTO, o {{cargo.verb_es}} el código cuando pueda."
+              },
+              "default": {
+                "id": "otp_ranked_later_wait",
+                "type": "SAY",
+                "value": "No problem. You can {{cargo.verb}} the code when you are free.",
+                "value_es": "No hay problema. Cuando esté listo, {{cargo.verb_es}} el código."
+              }
+            }
           },
           "condition: !no_code_given && otp_reply && otp_reply.key === '__agent'": {
             "id": "otp_ranked_agent",
@@ -4114,6 +4166,10 @@
         "type": "string",
         "value": ""
       },
+      "retry_feedback": {
+        "type": "object",
+        "value": null
+      },
       "retry_asked": {
         "type": "string",
         "value": ""
@@ -4480,6 +4536,12 @@
         "value": "language === 'es' ? retry_question_es : retry_question"
       },
       {
+        "id": "retry_offers",
+        "type": "SET",
+        "variable": "retry_ranked",
+        "value": "retry_ranked.concat((callerTextNumber(cargo) ? [{key:'text',label:'switch this conversation from voice to SMS so they can keep chatting by message. Excludes requests to send something by text'}] : []))"
+      },
+      {
         "id": "retry_rank",
         "type": "CASE",
         "branches": {
@@ -4508,17 +4570,23 @@
         "value": "retry_reply && retry_reply.key || ''"
       },
       {
+        "id": "retry_feedback",
+        "type": "SET",
+        "variable": "retry_feedback",
+        "value": "retry_picked === 'text' ? {en:'Switching to text ends this call.',es:'Cambiar a texto termina esta llamada.'} : {en:\"Sorry, I didn't catch that.\",es:'Disculpe, no le entendí.'}"
+      },
+      {
         "id": "retry_again",
         "type": "CASE",
         "branches": {
-          "condition: !retry_known && !retry_picked && retry_misses < 1": {
+          "condition: !retry_known && (!retry_picked || retry_picked === 'text') && retry_misses < 1": {
             "id": "retry_ask_again",
             "type": "FLOW",
             "value": "generic-retry-with-options",
             "callType": "replace",
             "parameters": {
-              "error_message": "Sorry, I didn't catch that.",
-              "error_message_es": "Disculpe, no le entendí.",
+              "error_message": "{{retry_feedback.en}}",
+              "error_message_es": "{{retry_feedback.es}}",
               "retry_flow": "{{retry_flow}}",
               "cancel_flow": "{{cancel_flow}}",
               "capture_patterns": "{{capture_patterns}}",
@@ -4565,7 +4633,7 @@
             "toParent": true,
             "initializeDefaults": true
           },
-          "condition: user_choice.trim() === '1' || isAnswer(user_choice,'yes',retry_yes_words)": {
+          "condition: retry_picked === 'yes' || user_choice.trim() === '1' || isAnswer(user_choice,'yes',retry_yes_words)": {
             "id": "retry_yes_reboot",
             "type": "FLOW",
             "value": "{{retry_flow}}",
@@ -5390,6 +5458,12 @@
         "description": "Keep exact speech independently of numeric or amount semantics"
       },
       {
+        "name": "rank_descriptions",
+        "type": "boolean",
+        "description": "Use each reviewed choice's description for ranking only.",
+        "required": false
+      },
+      {
         "name": "rank",
         "type": "string",
         "description": "'insist' or 'open': an answer no reader matched, of any kind as long as it is not empty, is read by the reply ranker over the declared choices. insist: only those choices (EXIT and a withdrawal still leave), never a new request; the second miss returns cargo.choice '' (no DISPATCH). open: a person is offered too and a new request leaves. Absent: unchanged (a short answer is asked again, a long one DISPATCHed).",
@@ -5837,6 +5911,7 @@
               "question": "{{question}}",
               "question_es": "{{ac_q_es}}",
               "choices": "{{choices}}",
+              "rank_descriptions": "{{rank_descriptions}}",
               "insist": "{{ac_insist}}",
               "firm": "{{ac_firm}}"
             }
@@ -6057,6 +6132,7 @@
               "question": "{{question}}",
               "question_es": "{{ac_q_es}}",
               "choices": "{{choices}}",
+              "rank_descriptions": "{{rank_descriptions}}",
               "insist": "{{ac_insist}}",
               "firm": "{{ac_firm}}"
             }
@@ -6134,7 +6210,7 @@
             "id": "ac_return_other",
             "type": "SET",
             "variable": "assignment_side_effect",
-            "value": "cargo.choice = 'other', cargo.choiceText = String(ac_answer || '')"
+            "value": "cargo.choice = typeof form_context !== 'undefined' && form_context && form_context.form && Array.isArray(choices) && choices.some(c => c.key === 'other') ? '' : 'other', cargo.choiceText = String(ac_answer || '')"
           },
           "condition: ac_key === '' && ac_rank === 'insist'": {
             "id": "ac_insist_none",
@@ -8501,7 +8577,7 @@
         "id": "ci_own_choices",
         "type": "SET",
         "variable": "ci_choices",
-        "value": "ci_spec.choices_from && Array.isArray(ci_d[ci_spec.choices_from]) ? ci_d[ci_spec.choices_from] : (ci_spec.profile.kind === 'choice' && Array.isArray(ci_spec.profile.choices) ? ci_spec.profile.choices : (Array.isArray(ci_spec.any_of) ? ci_spec.any_of.reduce(function(all,m){return all.concat(m && m.profile && m.profile.kind === 'choice' && Array.isArray(m.profile.choices) ? m.profile.choices.filter(function(c,i,own){return !all.some(function(a){return String(a.key)===String(c.key);}) && own.findIndex(function(o){return String(o.key)===String(c.key);})===i;}) : []);},[]) : []))"
+        "value": "ci_spec.choices_from && Array.isArray(ci_d[ci_spec.choices_from]) ? ci_d[ci_spec.choices_from] : (ci_spec.profile.kind === 'choice' && Array.isArray(ci_spec.profile.choices) ? ci_spec.profile.choices : (Array.isArray(ci_spec.any_of) ? ci_spec.any_of.reduce(function(all,m){if(ci_spec.rank_descriptions===true && !formInputApplies(m,cargo.forms[form].values,cargo,cargo.forms[form]))return all;return all.concat(m && m.profile && m.profile.kind === 'choice' && Array.isArray(m.profile.choices) ? m.profile.choices.filter(function(c,i,own){return !all.some(function(a){return String(a.key)===String(c.key);}) && own.findIndex(function(o){return String(o.key)===String(c.key);})===i;}) : []);},[]) : []))"
       },
       {
         "id": "ci_keypad",
@@ -8742,7 +8818,7 @@
         "id": "ci_match",
         "type": "SET",
         "variable": "ci_m",
-        "value": "readFormAnswer(cargo.choiceText, ci_chain, { form, ...(Array.isArray(ci_spec.any_of) ? {names:ci_names} : {name:current}), grouped:ci_group_form && cargo.forms[ci_group_form].data.replyGroups }, cargo.choice, provides && Array.isArray(questions) ? questions : [])"
+        "value": "readFormAnswer(cargo.choiceText, ci_chain, { form, ...(Array.isArray(ci_spec.any_of) ? {names:ci_names} : {name:current}), whole_reply:ci_spec.whole_reply===true, grouped:ci_group_form && cargo.forms[ci_group_form].data.replyGroups }, cargo.choice, provides && Array.isArray(questions) ? questions : [])"
       },
       {
         "id": "ci_acceptance_trace",
@@ -9094,7 +9170,7 @@
         "id": "ca_defer_check",
         "type": "SET",
         "variable": "ca_defer",
-        "value": "ca_partition.ambiguous.length > 1 && ca_partition.ambiguous.every(function (h) { return h.origin === 'activation'; })"
+        "value": "ca_partition.ambiguous.length > 1 && ca_partition.ambiguous.every(function (h) { return h.origin === 'activation' || (h.origin === 'rank_argument' && !formReadingReady(cargo,h)); })"
       },
       {
         "id": "ca_defer_store",
@@ -9601,7 +9677,7 @@
         "id": "di_build",
         "type": "SET",
         "variable": "di_choices",
-        "value": "readings.map(function (r, i) { var own = String(r.label + ' ' + r.label_es).toLowerCase().split(/\\s+/).filter(function (w) { return w.length > 3 && !readings.some(function (o, j) { return j !== i && String(o.label + ' ' + o.label_es).toLowerCase().split(/\\s+/).indexOf(w) > -1; }); }); var params = r.option === true || r.pii ? {} : { parameters: [{ name: r.name, type: 'string', description: 'The ' + r.label + ' (' + r.label_es + ') the reply states for itself, exactly as said, when it states one' }] }; return Object.assign(di_differ ? { key: 'r' + i, label: r.label + (di_shown[i] ? ' ' + di_shown[i] : ''), phrases: [di_keys[i], r.label, r.label_es], exact: true } : { key: 'r' + i, phrases: [di_keys[i], r.label, r.label_es].concat(own), exact: true }, params); })"
+        "value": "readings.map(function (r, i) { var own = String(r.label + ' ' + r.label_es).toLowerCase().split(/\\s+/).filter(function (w) { return w.length > 3 && !readings.some(function (o, j) { return j !== i && String(o.label + ' ' + o.label_es).toLowerCase().split(/\\s+/).indexOf(w) > -1; }); }); var params = r.option === true || r.pii ? {} : { parameters: [{ name: r.name, type: 'string', description: 'The ' + r.label + ' (' + r.label_es + ') the reply states for itself, exactly as said, when it states one' }] }; var meaning = di_differ ? r.label + (di_shown[i] ? ' ' + di_shown[i] : '') : 'The caller means the ' + r.label + (r.label_es && r.label_es !== r.label ? ' (' + r.label_es + ')' : ''); return Object.assign(di_differ ? { key: 'r' + i, label: meaning, phrases: [di_keys[i], r.label, r.label_es], exact: true } : { key: 'r' + i, phrases: [di_keys[i], r.label, r.label_es].concat(own), exact: true }, {description: meaning}, params); })"
       },
       {
         "id": "di_said",
@@ -9676,7 +9752,8 @@
             "min": 1,
             "max": 1
           },
-          "rank": "insist"
+          "rank": "insist",
+          "rank_descriptions": true
         }
       },
       {
@@ -12919,6 +12996,10 @@
         "type": "string",
         "value": ""
       },
+      "pm_context": {
+        "type": "object",
+        "value": null
+      },
       "pm_choices": {
         "type": "array",
         "value": []
@@ -13014,7 +13095,7 @@
         "id": "pm_build",
         "type": "SET",
         "variable": "pm_choices",
-        "value": "provides.facts.concat(provides.sets || []).filter(function (f) { return Array.isArray(f.phrases ?? f.words) && (f.phrases ?? f.words).length; }).map(function (f) { return Object.assign({ key: 'fact:' + f.key, phrases: f.phrases ?? f.words }, f.description ? { label: f.description } : {}); }).concat((provides.menu.choices || []).map(function (c) { return Object.assign({ key: 'act:' + c.key, phrases: c.phrases ?? c.words, exact: c.exact === true }, c.label ? { label: c.label } : {}, c.read_arguments === true ? { parameters_of: c.flow } : {}); })).concat(provides.menu.done ? [Object.assign({ key: 'done', phrases: provides.menu.done.phrases ?? provides.menu.done.words, exact: true }, provides.menu.done.label ? { label: provides.menu.done.label } : {})] : [])"
+        "value": "provides.facts.concat(provides.sets || []).filter(function (f) { return Array.isArray(f.phrases ?? f.words) && (f.phrases ?? f.words).length; }).map(function (f) { return Object.assign({ key: 'fact:' + f.key, phrases: f.phrases ?? f.words }, f.description ? { label: provides.menu.rank_descriptions === true && f.label || f.description } : {}, provides.menu.rank_descriptions === true ? { rank_description: f.description } : {}); }).concat((provides.menu.choices || []).map(function (c) { return Object.assign({ key: 'act:' + c.key, phrases: c.phrases ?? c.words, exact: c.exact === true }, c.label ? { label: c.label } : {}, provides.menu.rank_descriptions === true ? { rank_description: c.description } : {}, c.read_arguments === true ? { parameters_of: c.flow } : {}); })).concat(provides.menu.done ? [Object.assign({ key: 'done', phrases: provides.menu.done.phrases ?? provides.menu.done.words, exact: true }, provides.menu.done.label ? { label: provides.menu.done.label } : {}, provides.menu.rank_descriptions === true ? { rank_description: provides.menu.done.description } : {})] : [])"
       },
       {
         "id": "pm_ask",
@@ -13053,6 +13134,12 @@
         "value": "(provides.menu.unanswered ? cargo.providerAsked = { subject: String(provides.subject || ''), input: String(cargo.choiceText || ''), ranked: pm_contained && pm_key !== 'other' } : null, true)"
       },
       {
+        "id": "pm_rank_context",
+        "type": "SET",
+        "variable": "pm_context",
+        "value": "(function(){var from=provides.menu.rank_question_from;var read=(function (p) { var o = { cargo: cargo }; String(p || '').split('.').forEach(function (k) { o = o === undefined || o === null ? undefined : o[k]; }); return o; });return {en:from && read(provides.source.result+'.'+from) || pm_q,es:from && read(provides.source.result+'.'+from+'_es') || pm_q_es};})()"
+      },
+      {
         "id": "pm_rank",
         "type": "CASE",
         "branches": {
@@ -13062,8 +13149,8 @@
             "value": "read-provider-reply",
             "callType": "call",
             "parameters": {
-              "question": "{{pm_q}}",
-              "question_es": "{{pm_q_es}}",
+              "question": "{{pm_context.en}}",
+              "question_es": "{{pm_context.es}}",
               "choices": "{{pm_choices}}"
             }
           },
@@ -19181,13 +19268,13 @@
         "id": "choice_others",
         "type": "SET",
         "variable": "others",
-        "value": "(function(){var seen=(choices || []).map(function(c){return String(c.key);}).concat(['yes','no']);return (chain || []).filter(function(i){return !(i.form===form && i.name===input) && (i.when_open!==true || i.activation) && !i.confirmation && i.profile && i.profile.kind==='choice' && Array.isArray(i.profile.choices);}).reduce(function(all,i){return all.concat(i.profile.choices.filter(function(c){var k=String(c.key);if(c.current_only===true||seen.indexOf(k)>=0)return false;seen.push(k);return true;}).map(function(c){return Object.assign({key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c),owner:{form:i.form,name:i.name}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters} : {});}));},[]);})()"
+        "value": "(function offerChoices(config, choices, form, forms) {\n   // Corrections inherited by a nested question use the prices and availability of their own form.\n   const meaning = c => (!form || c.owner.form === form ? config : forms[c.owner.form]?.data?.replyGroups)?.meanings?.[c.key];\n   return choices.filter(c=>meaning(c)!==null).map(c=>({...c,label:meaning(c) || c.label}));\n})(formInputSpec(cargo,form,input)?.rank_descriptions===true && cargo.forms[form].data?.replyGroups,(function(){var seen=(choices || []).map(function(c){return String(c.key);}).concat(['yes','no']);return (chain || []).filter(function(i){return !(i.form===form && i.name===input) && (i.when_open!==true || i.activation) && !i.confirmation && i.profile && i.profile.kind==='choice' && Array.isArray(i.profile.choices);}).reduce(function(all,i){return all.concat(i.profile.choices.filter(function(c){var k=String(c.key);if(c.current_only===true||seen.indexOf(k)>=0)return false;seen.push(k);return true;}).map(function(c){return Object.assign({key:String(c.key),label:c.description && (i.form===form ? formInputSpec(cargo,form,input) : formInputSpec(cargo,i.form,i.group || i.name))?.rank_descriptions===true ? c.description : (function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c),owner:{form:i.form,name:i.name}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters} : {});}));},[]);})(),form,cargo.forms)"
       },
       {
         "id": "choice_ranked",
         "type": "SET",
         "variable": "ranked",
-        "value": "((choices || []).filter(function(c,i,all){return all.findIndex(function(o){return String(o.key)===String(c.key);})===i;}).map(function(c){return Object.assign({key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c)},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {},c.route === 'new_request' ? {route:'new_request'} : {});}).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {});}))).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
+        "value": "((choices || []).filter(function(c,i,all){return all.findIndex(function(o){return String(o.key)===String(c.key);})===i;}).map(function(c){return Object.assign({key:String(c.key),label:c.description && (formInputSpec(cargo,form,input))?.rank_descriptions===true ? c.description : (function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c)},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters.map(function(p){return p.enumNone ? p : {name:p.name,type:p.type || 'string',description:p.description};})} : {},c.route === 'new_request' ? {route:'new_request'} : {});}).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return p.enumNone ? p : {name:p.name,type:p.type || 'string',description:p.description};})} : {});}))).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
       },
       {
         "id": "choice_none_label",
@@ -19354,7 +19441,7 @@
         "id": "choice_args",
         "type": "SET",
         "variable": "args",
-        "value": "(function(){\n var own=(choices || []).concat(others || []).filter(function(c){return String(c.key)===String(reply && reply.key || '');})[0];\n var declared=reply && reply.key!==undefined ? (own && Array.isArray(own.parameters) ? own.parameters : []) : params;\n var values=reply && reply.key!==undefined ? (reply.arguments || {}) : (reply || {});\n var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0] || {};\n var group=Array.isArray(spec.any_of) ? spec.any_of.map(function(i){return i.name;}) : null;\n var hits=[],ambiguous=[],unread=[];\n declared.forEach(function(p){\n  var said=String(values[p.name]===undefined || values[p.name]===null ? '' : values[p.name]).trim();\n  if(!said)return;\n  var target=p.reads ? {form:form,name:p.reads} : group ? {form:form,names:group} : {form:form,name:input};\n  var read=enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, said), chain, form, target.names || [target.name], input);\n  if(p.said_only)read=Object.assign({},read,{hits:read.hits.filter(function(h){return !h.absent;}),ambiguous:read.ambiguous.filter(function(h){return !h.absent;})});\n  read.hits.forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});\n  ambiguous=ambiguous.concat(read.ambiguous);unread=unread.concat(read.unread || []);\n });\n var conflict=hits.some(function(h){return hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)!==String(h.value);});});\n // A value the model gave that the caller's words do not show yields to those words read two ways ('100 119 dólares'): the caller is asked\n // which (owner 2026-12-17, with taking such a value at all).\n var unsure=hits.some(function(h){return h.unsaid===true && ambiguous.concat(unread).some(function(a){return a.form===h.form && a.name===h.name;});});\n // return conflict ? {hits:[],ambiguous:[],conflict:true} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false}; // until 2026-12-17\n return conflict ? {hits:[],ambiguous:[],conflict:true} : unsure ? {hits:[],ambiguous:ambiguous,conflict:false} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false};\n})()"
+        "value": "(function(){\n var own=(choices || []).concat(others || []).filter(function(c){return String(c.key)===String(reply && reply.key || '');})[0];\n var declared=reply && reply.key!==undefined ? (own && Array.isArray(own.parameters) ? own.parameters : []) : params;\n var values=reply && reply.key!==undefined ? (reply.arguments || {}) : (reply || {});\n var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0] || {};\n var group=Array.isArray(spec.any_of) ? spec.any_of.map(function(i){return i.name;}) : null;\n var hits=[],ambiguous=[],unread=[];\n declared.forEach(function(p){\n  if(p.enumNone && !p.reads)return; // Closed arguments qualify the pick unless explicitly bound to another field.\n  var said=String(values[p.name]===undefined || values[p.name]===null ? '' : values[p.name]).trim();\n  if(!said)return;\n  var target=p.reads ? {form:form,name:p.reads} : group ? {form:form,names:group} : {form:form,name:input};\n  var read=enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, said), chain, form, target.names || [target.name], input);\n  if(p.said_only)read=Object.assign({},read,{hits:read.hits.filter(function(h){return !h.absent;}),ambiguous:read.ambiguous.filter(function(h){return !h.absent;})});\n  read.hits.forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});\n  ambiguous=ambiguous.concat(read.ambiguous);unread=unread.concat(read.unread || []);\n });\n var conflict=hits.some(function(h){return hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)!==String(h.value);});});\n // A value the model gave that the caller's words do not show yields to those words read two ways ('100 119 dólares'): the caller is asked\n // which (owner 2026-12-17, with taking such a value at all).\n var unsure=hits.some(function(h){return h.unsaid===true && ambiguous.concat(unread).some(function(a){return a.form===h.form && a.name===h.name;});});\n // return conflict ? {hits:[],ambiguous:[],conflict:true} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false}; // until 2026-12-17\n return conflict ? {hits:[],ambiguous:[],conflict:true} : unsure ? {hits:[],ambiguous:ambiguous,conflict:false} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false};\n})()"
       },
       {
         "id": "choice_args_clear",
@@ -19806,7 +19893,7 @@
         "id": "confirm_decline",
         "type": "SET",
         "variable": "decline",
-        "value": "collector && collector!==form && cargo.forms[collector].specs.find(s=>s.name===input)?.profile?.choices?.find(c=>c.key===cargo.forms[collector].data.replyToParent?.[input]) || null"
+        "value": "(function(){if(!collector)return null;const spec=formInputSpec(cargo,collector,input),data=cargo.forms[collector].data,key=(collector===form?data.replyGroups?.decline:data.replyToParent)?.[input];return key && (spec.any_of || [spec]).flatMap(s=>s.profile?.choices || []).find(c=>c.key===key) || null;})()"
       },
       {
         "id": "confirm_asked",
@@ -19836,7 +19923,7 @@
         "id": "confirm_others",
         "type": "SET",
         "variable": "others",
-        "value": "(function offerChoices(config, choices) {\n   if (!config?.meanings) return choices;\n   const meanings=config.meanings;\n   return choices.filter(c=>meanings[c.key]!==null).map(c=>({...c,label:meanings[c.key] || c.label}));\n})(cargo.forms[form].data?.replyGroups,(function(){var seen=([]).map(function(c){return String(c.key);}).concat(['yes','no']);return (chain || []).filter(function(i){return (prompt ? i.form===prompt.form && i.name===prompt.name : i.form===form) && (i.when_open!==true || i.activation) && !i.confirmation && i.profile && i.profile.kind==='choice' && Array.isArray(i.profile.choices);}).reduce(function(all,i){return all.concat(i.profile.choices.filter(function(c){var k=String(c.key);if(c.current_only===true||seen.indexOf(k)>=0)return false;seen.push(k);return true;}).map(function(c){return Object.assign({key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c),owner:{form:i.form,name:i.name}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters} : {});}));},[]);})())"
+        "value": "(function offerChoices(config, choices, form, forms) {\n   // Corrections inherited by a nested question use the prices and availability of their own form.\n   const meaning = c => (!form || c.owner.form === form ? config : forms[c.owner.form]?.data?.replyGroups)?.meanings?.[c.key];\n   return choices.filter(c=>meaning(c)!==null).map(c=>({...c,label:meaning(c) || c.label}));\n})(cargo.forms[form].data?.replyGroups,(function(){var seen=([]).map(function(c){return String(c.key);}).concat(['yes','no']);return (chain || []).filter(function(i){return (prompt ? i.form===prompt.form && i.name===prompt.name : i.form===form) && (i.when_open!==true || i.activation) && !i.confirmation && i.profile && i.profile.kind==='choice' && Array.isArray(i.profile.choices);}).reduce(function(all,i){return all.concat(i.profile.choices.filter(function(c){var k=String(c.key);if(c.current_only===true||seen.indexOf(k)>=0)return false;seen.push(k);return true;}).map(function(c){return Object.assign({key:String(c.key),label:c.description && (formInputSpec(cargo,i.form,i.name))?.rank_descriptions===true ? c.description : (function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c),owner:{form:i.form,name:i.name}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters} : {});}));},[]);})())"
       },
       {
         "id": "confirm_fields",
@@ -19860,7 +19947,7 @@
         "id": "confirm_ranked_choices",
         "type": "SET",
         "variable": "ranked",
-        "value": "([{key:'yes',label:'yes: agrees to what the question asks to confirm'}].concat([{key:'no',label:'no: declines or refuses what the question asks to confirm'}]).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {});})).concat(fields.map(function(c){return {key:c.key,label:c.label,parameters:field_arguments};})).concat(edits.map(function(c){return {key:c.key,label:c.label};}))).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
+        "value": "([{key:'yes',label:'yes: agrees to what the question asks to confirm'}].concat([{key:'no',label:'no: declines or refuses what the question asks to confirm'}]).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return p.enumNone ? p : {name:p.name,type:p.type || 'string',description:p.description};})} : {});})).concat(fields.map(function(c){return {key:c.key,label:c.label,parameters:field_arguments};})).concat(edits.map(function(c){return {key:c.key,label:c.label};}))).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
       },
       {
         "id": "confirm_rank_params",
@@ -19921,7 +20008,7 @@
             "id": "confirm_group_batch",
             "type": "SET",
             "variable": "batch",
-            "value": "(function groupedReadings(cargo, form, chain, others, shape, reply, partial, collector, input) {\n   const hits=[], ask=[];\n   const state=cargo.forms[form], groups=reply.groups, args=reply.arguments || {};\n   // A plain decline belongs to the menu that asked. A correction or a question still takes precedence over a NO.\n   if(shape.decline && (groups.route==='abort' || (groups.agreement==='no' && groups.question==='keep' && shape.groups.every(g=>groups[g.field]==='keep')))){\n      const menu=formInputChain(cargo.forms,collector,cargo);\n      const read=readFormAnswer(shape.decline,menu,{form:collector,name:input},shape.decline,[]);\n      return {hits:enrichFormMatches(read,menu,collector,[input],input).hits,clarify:[],outcome:'changed'};\n   }\n   const add=(hit)=>{\n      if(!hits.some(h=>h.form===hit.form && h.name===hit.name && h.value===hit.value)) hits.push(hit);\n   };\n   // A numeric choice cannot also supply an argument unless the number was said twice.\n   const used=shape.groups.map(g=>groups[g.field]).filter(k=>/^\\d+$/.test(k));\n   // A numeric choice before an argument (\"70, 50 dollars\") is already spoken for.\n   // Otherwise the digit reader can join them as 7050. Keep decimal separators intact.\n   const argumentText=used.length ? cargo.choiceText.replace(/(?<![\\d.,])\\d+(?=,?\\s+\\d)/g,n=>used.includes(n)?' ':n) : cargo.choiceText;\n   for (const field of shape.groups) {\n      const key=groups[field.field];\n      // A partial choice cannot authorize a correction. If a second correction\n      // would discard it, clarify before offering the revised transaction.\n      if(key==='keep' && (partial || []).includes(field.field) && shape.groups.some(g=>groups[g.field]!=='keep')) ask.push(field.field);\n      if(key==='keep') continue;\n      if(key==='unclear'){ ask.push(field.field); continue; }\n      const pick=others.find(c=>c.key===key);\n      if(!pick) throw new Error('Grouped reply missing a declared choice');\n      const owner=pick.owner;\n      const own=enrichFormMatches(readFormAnswer(key,chain,owner,key,[]),chain,form,[owner.name],owner.name);\n      const extra=[];\n      for (const p of pick.parameters || []) {\n         const value=String(args[p.name] ?? '').trim();\n         if(!value) continue;\n         if(used.some(k=>Number(k)===Number(value)) && findNumbers(cargo.choiceText).filter(n=>Number(n.value)===Number(value)).length<2) continue;\n         const read=readArgument(value,argumentText,chain,{form,name:p.reads || p.name},'');\n         for (const h of enrichFormMatches(read,chain,form).hits) {\n            if((p.said_only && h.absent) || h.form!==form || h.name!==(p.reads || p.name)) continue;\n            extra.push({...h,origin:'rank_argument',argument:p.name});\n         }\n      }\n      // As for a single ranked correction, a stated argument wins over an\n      // inferred choice from the same exclusive input.\n      const spec=state.specs.find(s=>s.exclusive && s.any_of?.some(i=>i.name===owner.name));\n      if(!extra.some(a=>spec && spec.any_of.some(i=>i.name===a.name))) {\n         for(const h of own.hits) add(h);\n      }\n      for(const h of extra) add(h);\n      if(!own.hits.length && !extra.length) ask.push(field.field);\n   }\n   // Acknowledge an out-of-order value when also collecting another field.\n   // A correction on its own is read back immediately.\n   for(const h of hits) {\n      const asked=hits.length===1 && collector===form && input && state.specs.find(s=>s.name===input);\n      // A single edit to a different field leaves this question open. Acknowledge it like the ordinary reader.\n      if(asked && asked.name!==h.name && !asked.any_of?.some(i=>i.name===h.name))\n         Object.assign(h,{current:false,asked:input,out_of_order:true});\n      else if(hits.length===1 || h.origin!=='rank_argument') h.silent=true;\n   }\n   const question=groups.question;\n   const answer=(state.data.replyGroups.questions || {})[question];\n   const clarify=ask.map(name=>state.specs.find(s=>s.name===name || (s.any_of||[]).some(i=>i.name===name)).name);\n   return {hits,clarify,answer:answer || null,provides:answer?.fact ? state.providers : null,handoff:question==='ask',\n      outcome:hits.length || clarify.length || question!=='keep' ? 'changed' : groups.agreement==='no' ? 'no' : groups.agreement==='yes' ? 'soft_yes' : 'none'};\n})(cargo,form,chain,others,groupShape,reply,partial,collector,input)"
+            "value": "(function groupedReadings(cargo, form, chain, others, shape, reply, partial, collector, input) {\n   const hits=[], ask=[];\n   const state=cargo.forms[form], groups=reply.groups, args=reply.arguments || {};\n   // A plain decline belongs to the menu that asked. A correction or a question still takes precedence over a NO.\n   if(shape.decline && (groups.route==='abort' || (groups.agreement==='no' && groups.question==='keep' && shape.groups.every(g=>groups[g.field]==='keep')))){\n      const menu=formInputChain(cargo.forms,collector,cargo);\n      const members=formInputSpec(cargo,collector,input).any_of;\n      const name=members?.find(m=>m.profile?.choices?.some(c=>c.key===shape.decline))?.name || input;\n      const read=readFormAnswer(shape.decline,menu,{form:collector,name},shape.decline,[]);\n      return {hits:enrichFormMatches(read,menu,collector,[name],input).hits,clarify:[],outcome:'changed'};\n   }\n   const add=(hit)=>{\n      if(!hits.some(h=>h.form===hit.form && h.name===hit.name && h.value===hit.value)) hits.push(hit);\n   };\n   // A numeric choice cannot also supply an argument unless the number was said twice.\n   const used=shape.groups.map(g=>groups[g.field]).filter(k=>/^\\d+$/.test(k));\n   // A numeric choice before an argument (\"70, 50 dollars\") is already spoken for.\n   // Otherwise the digit reader can join them as 7050. Keep decimal separators intact.\n   const argumentText=used.length ? cargo.choiceText.replace(/(?<![\\d.,])\\d+(?=,?\\s+\\d)/g,n=>used.includes(n)?' ':n) : cargo.choiceText;\n   for (const field of shape.groups) {\n      const key=groups[field.field];\n      // A partial choice cannot authorize a correction. If a second correction\n      // would discard it, clarify before offering the revised transaction.\n      if(key==='keep' && (partial || []).includes(field.field) && shape.groups.some(g=>groups[g.field]!=='keep')) ask.push(field.field);\n      if(key==='keep') continue;\n      if(key==='unclear'){ ask.push(field.field); continue; }\n      const pick=others.find(c=>c.key===key);\n      if(!pick) throw new Error('Grouped reply missing a declared choice');\n      const owner=pick.owner;\n      const own=enrichFormMatches(readFormAnswer(key,chain,owner,key,[]),chain,form,[owner.name],owner.name);\n      const extra=[];\n      for (const p of pick.parameters || []) {\n         const value=String(args[p.name] ?? '').trim();\n         if(!value) continue;\n         if(used.some(k=>Number(k)===Number(value)) && findNumbers(cargo.choiceText).filter(n=>Number(n.value)===Number(value)).length<2) continue;\n         const read=readArgument(value,argumentText,chain,{form,name:p.reads || p.name},'');\n         for (const h of enrichFormMatches(read,chain,form).hits) {\n            if((p.said_only && h.absent) || h.form!==form || h.name!==(p.reads || p.name)) continue;\n            extra.push({...h,origin:'rank_argument',argument:p.name});\n         }\n      }\n      // As for a single ranked correction, a stated argument wins over an\n      // inferred choice from the same exclusive input.\n      const spec=state.specs.find(s=>s.exclusive && s.any_of?.some(i=>i.name===owner.name));\n      if(!extra.some(a=>spec && spec.any_of.some(i=>i.name===a.name))) {\n         for(const h of own.hits) add(h);\n      }\n      for(const h of extra) add(h);\n      if(!own.hits.length && !extra.length) ask.push(field.field);\n   }\n   // Acknowledge an out-of-order value when also collecting another field.\n   // A correction on its own is read back immediately.\n   for(const h of hits) {\n      const asked=hits.length===1 && collector===form && input && state.specs.find(s=>s.name===input);\n      // A single edit to a different field leaves this question open. Acknowledge it like the ordinary reader.\n      if(asked && asked.name!==h.name && !asked.any_of?.some(i=>i.name===h.name))\n         Object.assign(h,{current:false,asked:input,out_of_order:true});\n      else if(hits.length===1 || h.origin!=='rank_argument') h.silent=true;\n   }\n   const question=groups.question;\n   const answer=(state.data.replyGroups.questions || {})[question];\n   const clarify=ask.map(name=>state.specs.find(s=>s.name===name || (s.any_of||[]).some(i=>i.name===name)).name);\n   return {hits,clarify,answer:answer || null,provides:answer?.fact ? state.providers : null,handoff:question==='ask',\n      outcome:hits.length || clarify.length || question!=='keep' ? 'changed' : groups.agreement==='no' ? 'no' : groups.agreement==='yes' ? 'soft_yes' : 'none'};\n})(cargo,form,chain,others,groupShape,reply,partial,collector,input)"
           },
           "default": {
             "id": "confirm_group_read_skip",
@@ -20198,7 +20285,7 @@
         "id": "confirm_args",
         "type": "SET",
         "variable": "args",
-        "value": "(function(){\n   var declared=reply && reply.key!==undefined ? (picked && Array.isArray(picked.parameters) ? picked.parameters : []) : (Array.isArray(rank_parameters) ? rank_parameters : []);\n   var values=reply && reply.key!==undefined ? (reply.arguments || {}) : (reply || {});\n   var hits=[];\n   declared.forEach(function(p){\n    var said=String(values[p.name]===undefined || values[p.name]===null ? '' : values[p.name]).trim();\n    if(!said)return;\n    var target=p.reads ? {form:form,name:p.reads} : {form:form,name:'',invites:Array.isArray(invites) ? invites : []};\n    enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, ''), chain, form).hits.filter(function(h){return !(p.said_only && h.absent);}).forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});\n   });\n   return hits.some(function(h){return hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)!==String(h.value);});}) ? {hits:[]} : {hits:hits};\n  })()"
+        "value": "(function(){\n   var declared=reply && reply.key!==undefined ? (picked && Array.isArray(picked.parameters) ? picked.parameters : []) : (Array.isArray(rank_parameters) ? rank_parameters : []);\n   var values=reply && reply.key!==undefined ? (reply.arguments || {}) : (reply || {});\n   var hits=[];\n   declared.forEach(function(p){\n    if(p.enumNone && !p.reads)return;\n    var said=String(values[p.name]===undefined || values[p.name]===null ? '' : values[p.name]).trim();\n    if(!said)return;\n    var target=p.reads ? {form:form,name:p.reads} : {form:form,name:'',invites:Array.isArray(invites) ? invites : []};\n    enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, p.enumNone ? said : ''), chain, form).hits.filter(function(h){return !(p.said_only && h.absent);}).forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});\n   });\n   return hits.some(function(h){return hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)!==String(h.value);});}) ? {hits:[]} : {hits:hits};\n  })()"
       },
       {
         "id": "confirm_read_args",
@@ -20779,7 +20866,7 @@
         "id": "provider_reply_ranked",
         "type": "SET",
         "variable": "ranked",
-        "value": "((choices || []).map(function(c){return Object.assign({key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c)},c.parameters_of ? {parameters_of:c.parameters_of} : {});})).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
+        "value": "((choices || []).map(function(c){return Object.assign({key:String(c.key),label:c.rank_description || (function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c)},c.parameters_of ? {parameters_of:c.parameters_of} : {});})).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
       },
       {
         "id": "provider_reply_dispatch",
@@ -21182,8 +21269,8 @@
       {
         "name": "item",
         "type": "string",
-        "enum_from": "sendables",
-        "description": "What the user asks to have sent: the reply or document they name or point to. 'That', 'it', 'this', 'eso' or 'lo que me dijo' is the latest reply; the whole chat, conversation or transcript ('toda la conversación') is the whole conversation; continuing on the web, a computer or another device is the link to continue on the web. A named document that is none of these values is no value."
+        "enum_from": "sendable_requests",
+        "description": "Identify the requested content from this catalog. For a reference to the last answer, use the latest reply listed here. For a topic, match the answer by content, regardless of recency. A document requires a request for that kind of document."
       },
       {
         "name": "medium",
@@ -21202,12 +21289,13 @@
       {
         "name": "unavailable",
         "type": "boolean",
-        "description": "true when what the user asks for, also when they only name it ('receipt of purchase', 'mi contrato'), is none of item's values: a document this conversation did not produce. false when they point to something said ('that', 'it') or it is one of item's values."
+        "internal": true,
+        "description": "Calling flow has already identified a document outside the catalog."
       },
       {
         "name": "asked",
         "type": "string",
-        "description": "When unavailable is true: the document the user asks for, in their words ('the receipt of my purchase', 'mi contrato'); empty otherwise."
+        "description": "The specific document the user asks for, in their own words, whether available or missing. Leave empty for a reply, transcript or web link."
       },
       {
         "name": "no_closing",
@@ -21501,7 +21589,7 @@
         "id": "sc_request",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true') && !!cargo.documentRequestFlow": {
+          "condition: !sc_item && (sc_key === 'reply-unavailable' || (typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true'))) && !!cargo.documentRequestFlow": {
             "id": "sc_request_call",
             "type": "FLOW",
             "value": "{{cargo.documentRequestFlow}}",
@@ -21524,7 +21612,7 @@
         "id": "sc_request_end",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true') && !!cargo.documentRequestFlow": {
+          "condition: !sc_item && (sc_key === 'reply-unavailable' || (typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true'))) && !!cargo.documentRequestFlow": {
             "id": "sc_request_done",
             "type": "END"
           },
@@ -21540,7 +21628,7 @@
         "id": "sc_offered",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
+          "condition: !sc_item && (sc_key === 'reply-unavailable' || (typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')))": {
             "id": "sc_offered_set",
             "type": "SET",
             "variable": "sc_offered",
@@ -21558,7 +21646,7 @@
         "id": "sc_unavailable",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
+          "condition: !sc_item && (sc_key === 'reply-unavailable' || (typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')))": {
             "id": "sc_unavailable_say",
             "type": "SAY",
             "value": "I can't send that from here.{{sc_offered ? ' I can send you ' + sc_offered + '.' : ''}}{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
@@ -21576,7 +21664,7 @@
         "id": "sc_unavailable_end",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
+          "condition: !sc_item && (sc_key === 'reply-unavailable' || (typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')))": {
             "id": "sc_unavailable_done",
             "type": "END",
             "outcome": "unresolved",
@@ -21693,6 +21781,7 @@
               "choices": [
                 {
                   "key": "yes",
+                  "description": "Wants the offered answer sent. Choosing email or a text message accepts the copy, even if the other method is refused.",
                   "phrases": [
                     "1"
                   ],
@@ -21700,21 +21789,34 @@
                     {
                       "name": "medium",
                       "type": "string",
-                      "description": "The words the reply uses for how to send it (text message or email), exactly as said, when it says"
+                      "description": "Copy only the words choosing text message or email, exactly as said. Omit when no method is chosen. Exclude the destination and any method declined."
                     }
                   ]
                 },
                 {
                   "key": "no",
+                  "description": "Does not want or need the offered answer sent, or wants a different document. Refusing one method while requesting another still accepts this copy.",
                   "phrases": [
-                    "2"
-                  ]
+                    "2",
+                    "no",
+                    "nope",
+                    "nah",
+                    "no thanks",
+                    "no thank you",
+                    "not now",
+                    "not today",
+                    "no gracias",
+                    "ahora no",
+                    "hoy no"
+                  ],
+                  "exact": true
                 }
               ],
               "digits": {
                 "min": 1,
                 "max": 1
               },
+              "rank_descriptions": true,
               "rank": "insist"
             }
           },
@@ -22058,6 +22160,7 @@
               "choices": [
                 {
                   "key": "text",
+                  "description": "Wants a text message (SMS) to a phone. Ignore a channel the caller rejects.",
                   "phrases": [
                     "1",
                     "text",
@@ -22072,6 +22175,7 @@
                 },
                 {
                   "key": "email",
+                  "description": "Wants an email. Ignore a channel the caller rejects.",
                   "phrases": [
                     "2",
                     "email",
@@ -22089,6 +22193,7 @@
                 "min": 1,
                 "max": 1
               },
+              "rank_descriptions": true,
               "rank": "insist",
               "answer_precheck": "send-copy-destination-answer"
             }
@@ -22829,12 +22934,14 @@
               "choices": [
                 {
                   "key": "yes",
+                  "description": "Approves sending to the exact destination just read back.",
                   "phrases": [
                     "1"
                   ]
                 },
                 {
                   "key": "no",
+                  "description": "Declines sending or rejects the destination just read back.",
                   "phrases": [
                     "2"
                   ]
@@ -22844,6 +22951,7 @@
                 "min": 1,
                 "max": 1
               },
+              "rank_descriptions": true,
               "rank": "insist",
               "firm": true,
               "answer_precheck": "send-copy-destination-answer"
@@ -23237,6 +23345,12 @@
         "description": "[{key, label?, phrases, parameters?}] as ask-choice takes them; a choice's parameters ([{name, type?, description}]) are extracted when the ranker picks it"
       },
       {
+        "name": "rank_descriptions",
+        "type": "boolean",
+        "description": "Use each reviewed choice's description for ranking only.",
+        "required": false
+      },
+      {
         "name": "insist",
         "type": "boolean",
         "description": "Only the declared choices; a new request stays"
@@ -23312,7 +23426,7 @@
         "id": "rc_choices",
         "type": "SET",
         "variable": "rc_ranked",
-        "value": "(Array.isArray(choices) ? choices : []).filter(function(c,i,all){return c && c.key !== undefined && !((firm === true || firm === 'true') && String(c.key) === 'yes') && all.findIndex(function(o){return o && String(o.key) === String(c.key);}) === i;}).map(function(c){return Object.assign({key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c)},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters.map(function(p){return {name:String(p.name),type:String(p.type || 'string'),description:String(p.description)};})} : {});}).concat(rc_stay ? [] : [{key:'__agent',label:'speak with a person (a live agent)'}])"
+        "value": "(Array.isArray(choices) ? choices : []).filter(function(c,i,all){return c && c.key !== undefined && !((firm === true || firm === 'true') && String(c.key) === 'yes') && all.findIndex(function(o){return o && String(o.key) === String(c.key);}) === i;}).map(function(c){return Object.assign({key:String(c.key),label:typeof rank_descriptions !== 'undefined' && (rank_descriptions === true || rank_descriptions === 'true') && c.description || (function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c)},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters.map(function(p){return {name:String(p.name),type:String(p.type || 'string'),description:String(p.description)};})} : {});}).concat(rc_stay ? [] : [{key:'__agent',label:'speak with a person (a live agent)'}])"
       },
       {
         "id": "rc_clear",
@@ -23676,12 +23790,14 @@
           "choices": [
             {
               "key": "yes",
+              "description": "Agrees to be connected to the offered team now.",
               "phrases": [
                 "1"
               ]
             },
             {
               "key": "no",
+              "description": "Declines the transfer now or prefers to contact the team independently.",
               "phrases": [
                 "2"
               ]
@@ -23691,6 +23807,7 @@
             "min": 1,
             "max": 1
           },
+          "rank_descriptions": true,
           "rank": "insist"
         }
       },
@@ -24476,7 +24593,7 @@
         "id": "sched_when_check",
         "type": "SET",
         "variable": "noop",
-        "value": "(function(d,pref){if(!pref){cargo.inputCheck={ok:false,message:'Sorry, I did not catch a day or time.',message_es:'Disculpe, no entendí un día o una hora.'};return true;}if(!Object.keys(pref).length){cargo.inputCheck={ok:false,message:'Sure, which day would you like?',message_es:'Claro, ¿qué día le gustaría?'};return true;}(function takeWhen(d, pref) {\n   if (pref.clarify) {\n      pref.context = d.pref && (d.pref.context || d.pref.dates) || (d.slots || []).map(function (s) { return s.date; });\n      if (d.pref && d.pref.clarify) pref.repeat = !d.pref.repeat;\n   }\n   if (d.pref && d.pref.clarify && pref.dates && !pref.at && !pref.from && !pref.to) {\n      ['from','to','at'].forEach(function (k) { if (d.pref[k]) pref[k] = d.pref[k]; });\n   }\n   if (!pref.dates && !pref.later && !pref.any && d.pref && d.pref.dates && !d.pref.either) { pref.dates = d.pref.dates; }\n   // later than the times offered, unless it names other days (\"later next week\")\n   const last = d.slots && d.slots.length ? d.slots[d.slots.length - 1] : null;\n   d.not_before = pref.later && last && (!pref.dates || pref.dates.indexOf(last.date) >= 0) ? new Date(Date.parse(last.start) + 60000).toISOString() : null;\n   d.pref = pref.any || (pref.later && !pref.dates) ? null : pref;\n   return true;\n})(d,pref);cargo.inputCheck={ok:true,value:String(value)};return true;})(cargo.forms[form].data,cargo.whenRead)"
+        "value": "(function(d,pref){if(!pref){cargo.inputCheck={ok:false,message:'Sorry, I did not catch a day or time.',message_es:'Disculpe, no entendí un día o una hora.'};return true;}if(!Object.keys(pref).length){cargo.inputCheck={ok:false,message:'Sure, which day would you like?',message_es:'Claro, ¿qué día le gustaría?'};return true;}(function takeWhen(d, pref) {\n   if (pref.clarify) {\n      pref.context = d.pref && (d.pref.context || d.pref.dates) || (d.slots || []).map(function (s) { return s.date; });\n   }\n   if (d.pref && d.pref.clarify && pref.dates && !pref.at && !pref.from && !pref.to) {\n      ['from','to','at'].forEach(function (k) { if (d.pref[k]) pref[k] = d.pref[k]; });\n   }\n   if (!pref.dates && !pref.later && !pref.any && d.pref && d.pref.dates && !d.pref.either) { pref.dates = d.pref.dates; }\n   // later than the times offered, unless it names other days (\"later next week\")\n   const last = d.slots && d.slots.length ? d.slots[d.slots.length - 1] : null;\n   d.not_before = pref.later && last && (!pref.dates || pref.dates.indexOf(last.date) >= 0) ? new Date(Date.parse(last.start) + 60000).toISOString() : null;\n   d.pref = pref.any || (pref.later && !pref.dates) ? null : pref;\n   return true;\n})(d,pref);cargo.inputCheck={ok:true,value:String(value)};return true;})(cargo.forms[form].data,cargo.whenRead)"
       }
     ],
     "variables": {
@@ -24694,7 +24811,7 @@
         "id": "sched_offer_question",
         "type": "SET",
         "variable": "noop",
-        "value": "(function offerData(data, slots, voice, until) {\n   const listed = function (items, or) { return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1]; };\n   // Every option is taken by its words alone (exact). Said with anything more, the reply is the ranker's: \"Friday at 10 am\" is not\n   // today's 10 AM, and \"the 20th or later\" is not a later time today (2026-12-28).\n   const later = {key: 'later', phrases: ['later', 'something later', 'a later time', 'later times', 'más tarde', 'algo más tarde', 'otra hora más tarde', 'A later time than those offered, naming no day'], label: 'A later time than those offered, naming no day', label_es: 'Más tarde', form_client: {label: 'A later time', label_es: 'Más tarde'}, neutral: true, exact: true};\n   data.slots = slots;\n   const other = {key: 'another_day', phrases: ['another day', 'a different day', 'otro día'], label: 'Another day, week or date than the times offered, named or not', label_es: 'Otro día', form_client: {label: 'Another day', label_es: 'Otro día'}, neutral: true, exact: true};\n   // an exact time is also picked by its clock (\"10 AM\", \"a las 10\"), never by a bare number, which is a key\n   const clocks = function (s) {\n      if (s.window) return [];\n      const h = parseInt(s.from, 10), m = s.from.slice(3), h12 = h % 12 || 12, ap = h < 12 ? 'am' : 'pm', hm = m === '00' ? String(h12) : h12 + ':' + m;\n      return [hm + ' ' + ap, hm + ap, 'at ' + hm, 'a las ' + (m === '00' ? String(h) : h + ':' + m), 'a la ' + hm];\n   };\n   const clockCount = {};\n   slots.forEach(function (s) { clocks(s).forEach(function (c) { clockCount[c] = (clockCount[c] || 0) + 1; }); });\n   // What the ranker reads: which of the times offered, and the date behind \"tomorrow\". Without the date \"Friday morning\" was\n   // taken as tomorrow morning (2026-12-28), and with \"A later time\" alone a named day was taken as later. The customer hears and sees s.label.\n   const ranked = function (s, i) { const dated = slotToWords(s, 'en', ''); return 'Offered time ' + (i + 1) + ' of ' + slots.length + ': ' + s.label + (dated === s.label ? '' : ' (' + dated + ')'); };\n   data.slot_choices = slots.map(function (s, i) {\n      const own = clocks(s).filter(function (c) { return clockCount[c] === 1; });\n      return {key: s.key, keys: [String(i + 1)], phrases: [s.label, s.label_es].concat(own, slots.length === 1 ? ['yes', 'sí', 'si', 'that works', 'ok', 'okay'] : [], ranked(s, i)), label: ranked(s, i), label_es: s.label_es, form_client: {label: s.label, label_es: s.label_es}, neutral: true, exact: true};\n   }).concat(slots.length ? [later, other] : []);\n   const en = slots.map(function (s) { return s.label; }), es = slots.map(function (s) { return s.label_es; });\n   const keysEn = voice ? '' : ' ' + (slots.length > 1 ? 'Type 1 to ' + slots.length + '.' : 'Type 1 or YES.');\n   const keysEs = voice ? '' : ' ' + (slots.length > 1 ? 'Escriba del 1 al ' + slots.length + '.' : 'Escriba 1 o SÍ.');\n   if (data.pref && data.pref.clarify) {\n      const dates = data.pref.clarify;\n      const enDates = dates.map(function (date) { return dateToWords(date, 'en', false); });\n      const esDates = dates.map(function (date) { return dateToWords(date, 'es', false); });\n      if (dates.length === 2) {\n         data.slot_choices = dates.map(function (date, i) {\n            return {key:date,keys:[String(i+1)],phrases:[enDates[i],esDates[i]],label:enDates[i],label_es:esDates[i],exact:true,neutral:true};\n         });\n      }\n      data.slot_question = dates.length === 2 ? 'Which date works for you, ' + listed(enDates, 'or') + '?' : 'Sure, which day would you like?';\n      data.slot_question_es = dates.length === 2 ? '¿Qué fecha le funciona, el ' + listed(esDates, 'o el') + '?' : 'Claro, ¿qué día le gustaría?';\n      if (data.pref.repeat) {\n         data.slot_question = 'Please tell me the month and day you would like.';\n         data.slot_question_es = 'Por favor, dígame el mes y el día que desea.';\n      }\n   } else if (data.pref && data.pref.either) {\n      // two days, each with its own time (readWhen): one is checked at a time\n      data.slot_question = 'Sure, which day and time should I check first?';\n      data.slot_question_es = 'Claro, ¿qué día y hora reviso primero?';\n   } else if (!slots.length && until) {\n      // the days asked for are past the booking window\n      data.slot_question = 'We book only up to ' + dateToWords(until, 'en', false) + ' for now. What day before then would work for you?';\n      data.slot_question_es = 'Por ahora solo reservamos hasta el ' + dateToWords(until, 'es', false) + '. ¿Qué día antes de esa fecha le funcionaría?';\n   } else if (!slots.length) {\n      data.slot_question = data.pref ? 'I do not have an opening then. What other day or time would work for you?' : 'I do not see an opening in the coming days. What day or time would work for you?';\n      data.slot_question_es = data.pref ? 'No tengo un espacio disponible en ese momento. ¿Qué otro día u hora le funcionaría?' : 'No veo espacios disponibles en los próximos días. ¿Qué día u hora le funcionaría?';\n   } else if (slots.length === 1) {\n      data.slot_question = 'I have ' + en[0] + '. Does that work for you?' + keysEn;\n      data.slot_question_es = 'Tengo ' + es[0] + '. ¿Le funciona?' + keysEs;\n   } else {\n      data.slot_question = 'I have ' + listed(en, 'or') + '. Which works for you? You can also ask for another day or time.' + keysEn;\n      data.slot_question_es = 'Tengo ' + listed(es, 'o') + '. ¿Cuál le funciona? También puede pedir otro día u hora.' + keysEs;\n   }\n   return true;\n})(d,slots,cargo.voice === true,(function(last){return d.pref&&d.pref.dates&&d.pref.dates[0]>last?last:'';})(new Date(Date.parse(todayIn((cfg.hours||{}).timezone||'UTC')+'T12:00:00Z')+(Number(svc.ahead)||30)*86400000).toISOString().slice(0,10)))"
+        "value": "(function offerData(data, slots, voice, until) {\n   const listed = function (items, or) { return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1]; };\n   // Every option is taken by its words alone (exact). Said with anything more, the reply is the ranker's: \"Friday at 10 am\" is not\n   // today's 10 AM, and \"the 20th or later\" is not a later time today (2026-12-28).\n   const later = {key: 'later', phrases: ['later', 'something later', 'a later time', 'later times', 'más tarde', 'algo más tarde', 'otra hora más tarde', 'A later time than those offered, naming no day'], label: 'A later time than those offered, naming no day', label_es: 'Más tarde', form_client: {label: 'A later time', label_es: 'Más tarde'}, neutral: true, exact: true};\n   data.slots = slots;\n   const other = {key: 'another_day', phrases: ['another day', 'a different day', 'otro día'], label: 'Another day, week or date than the times offered, named or not', label_es: 'Otro día', form_client: {label: 'Another day', label_es: 'Otro día'}, neutral: true, exact: true};\n   // an exact time is also picked by its clock (\"10 AM\", \"a las 10\"), never by a bare number, which is a key\n   const clocks = function (s) {\n      if (s.window) return [];\n      const h = parseInt(s.from, 10), m = s.from.slice(3), h12 = h % 12 || 12, ap = h < 12 ? 'am' : 'pm', hm = m === '00' ? String(h12) : h12 + ':' + m;\n      return [hm + ' ' + ap, hm + ap, 'at ' + hm, 'a las ' + (m === '00' ? String(h) : h + ':' + m), 'a la ' + hm];\n   };\n   const clockCount = {};\n   slots.forEach(function (s) { clocks(s).forEach(function (c) { clockCount[c] = (clockCount[c] || 0) + 1; }); });\n   // What the ranker reads: which of the times offered, and the date behind \"tomorrow\". Without the date \"Friday morning\" was\n   // taken as tomorrow morning (2026-12-28), and with \"A later time\" alone a named day was taken as later. The customer hears and sees s.label.\n   const ranked = function (s, i) { const dated = slotToWords(s, 'en', ''); return 'Offered time ' + (i + 1) + ' of ' + slots.length + ': ' + s.label + (dated === s.label ? '' : ' (' + dated + ')'); };\n   data.slot_choices = slots.map(function (s, i) {\n      const own = clocks(s).filter(function (c) { return clockCount[c] === 1; });\n      return {key: s.key, keys: [String(i + 1)], phrases: [s.label, s.label_es].concat(own, slots.length === 1 ? ['yes', 'sí', 'si', 'that works', 'ok', 'okay'] : [], ranked(s, i)), label: ranked(s, i), label_es: s.label_es, form_client: {label: s.label, label_es: s.label_es}, neutral: true, exact: true};\n   }).concat(slots.length ? [later, other] : []);\n   const en = slots.map(function (s) { return s.label; }), es = slots.map(function (s) { return s.label_es; });\n   const keysEn = voice ? '' : ' ' + (slots.length > 1 ? 'Type 1 to ' + slots.length + '.' : 'Type 1 or YES.');\n   const keysEs = voice ? '' : ' ' + (slots.length > 1 ? 'Escriba del 1 al ' + slots.length + '.' : 'Escriba 1 o SÍ.');\n   if (data.pref && data.pref.clarify) {\n      // A missed reply can refresh this question without producing a new preference.\n      const previous = data.slot_question;\n      const dates = data.pref.clarify;\n      const enDates = dates.map(function (date) { return dateToWords(date, 'en', false); });\n      const esDates = dates.map(function (date) { return dateToWords(date, 'es', false); });\n      if (dates.length === 2) {\n         data.slot_choices = dates.map(function (date, i) {\n            return {key:date,keys:[String(i+1)],phrases:[enDates[i],esDates[i]],label:enDates[i],label_es:esDates[i],exact:true,neutral:true};\n         });\n      }\n      data.slot_question = dates.length === 2 ? 'Which date works for you, ' + listed(enDates, 'or') + '?' : 'Sure, which day would you like?';\n      data.slot_question_es = dates.length === 2 ? '¿Qué fecha le funciona, el ' + listed(esDates, 'o el') + '?' : 'Claro, ¿qué día le gustaría?';\n      if (data.slot_question === previous) {\n         data.slot_question = 'Please tell me the month and day you would like.';\n         data.slot_question_es = 'Por favor, dígame el mes y el día que desea.';\n      }\n   } else if (data.pref && data.pref.either) {\n      // two days, each with its own time (readWhen): one is checked at a time\n      data.slot_question = 'Sure, which day and time should I check first?';\n      data.slot_question_es = 'Claro, ¿qué día y hora reviso primero?';\n   } else if (!slots.length && until) {\n      // the days asked for are past the booking window\n      data.slot_question = 'We book only up to ' + dateToWords(until, 'en', false) + ' for now. What day before then would work for you?';\n      data.slot_question_es = 'Por ahora solo reservamos hasta el ' + dateToWords(until, 'es', false) + '. ¿Qué día antes de esa fecha le funcionaría?';\n   } else if (!slots.length) {\n      data.slot_question = data.pref ? 'I do not have an opening then. What other day or time would work for you?' : 'I do not see an opening in the coming days. What day or time would work for you?';\n      data.slot_question_es = data.pref ? 'No tengo un espacio disponible en ese momento. ¿Qué otro día u hora le funcionaría?' : 'No veo espacios disponibles en los próximos días. ¿Qué día u hora le funcionaría?';\n   } else if (slots.length === 1) {\n      data.slot_question = 'I have ' + en[0] + '. Does that work for you?' + keysEn;\n      data.slot_question_es = 'Tengo ' + es[0] + '. ¿Le funciona?' + keysEs;\n   } else {\n      data.slot_question = 'I have ' + listed(en, 'or') + '. Which works for you? You can also ask for another day or time.' + keysEn;\n      data.slot_question_es = 'Tengo ' + listed(es, 'o') + '. ¿Cuál le funciona? También puede pedir otro día u hora.' + keysEs;\n   }\n   return true;\n})(d,slots,cargo.voice === true,(function(last){return d.pref&&d.pref.dates&&d.pref.dates[0]>last?last:'';})(new Date(Date.parse(todayIn((cfg.hours||{}).timezone||'UTC')+'T12:00:00Z')+(Number(svc.ahead)||30)*86400000).toISOString().slice(0,10)))"
       },
       {
         "id": "sched_offer_unreachable",
@@ -24774,7 +24891,7 @@
         "id": "sched_slot_check",
         "type": "SET",
         "variable": "noop",
-        "value": "(function(d){var key=String(value),pref=cargo.whenRead,s=(d.slots||[]).filter(function(x){return x.key===key;})[0];if(d.pref&&d.pref.clarify&&d.pref.clarify.indexOf(key)>=0){pref={dates:[key]};key='another_day';}if(key==='another_day'||(key==='later'&&reading&&reading.said)){if(!pref||!Object.keys(pref).length)pref={dates:[],clarify:[]};(function takeWhen(d, pref) {\n   if (pref.clarify) {\n      pref.context = d.pref && (d.pref.context || d.pref.dates) || (d.slots || []).map(function (s) { return s.date; });\n      if (d.pref && d.pref.clarify) pref.repeat = !d.pref.repeat;\n   }\n   if (d.pref && d.pref.clarify && pref.dates && !pref.at && !pref.from && !pref.to) {\n      ['from','to','at'].forEach(function (k) { if (d.pref[k]) pref[k] = d.pref[k]; });\n   }\n   if (!pref.dates && !pref.later && !pref.any && d.pref && d.pref.dates && !d.pref.either) { pref.dates = d.pref.dates; }\n   // later than the times offered, unless it names other days (\"later next week\")\n   const last = d.slots && d.slots.length ? d.slots[d.slots.length - 1] : null;\n   d.not_before = pref.later && last && (!pref.dates || pref.dates.indexOf(last.date) >= 0) ? new Date(Date.parse(last.start) + 60000).toISOString() : null;\n   d.pref = pref.any || (pref.later && !pref.dates) ? null : pref;\n   return true;\n})(d,pref);cargo.inputCheck={ok:false,quiet:true};return true;}if(key==='later'){d.not_before=d.slots&&d.slots.length?new Date(Date.parse(d.slots[d.slots.length-1].start)+60000).toISOString():null;cargo.inputCheck={ok:false,quiet:true};return true;}if(!s){cargo.inputCheck={ok:false,quiet:true};return true;}d.slot=s;cargo.inputCheck={ok:true,value:key};return true;})(cargo.forms[form].data)"
+        "value": "(function(d){var key=String(value),pref=cargo.whenRead,s=(d.slots||[]).filter(function(x){return x.key===key;})[0];if(d.pref&&d.pref.clarify&&d.pref.clarify.indexOf(key)>=0){pref={dates:[key]};key='another_day';}if(key==='another_day'||(key==='later'&&reading&&reading.said)){if(!pref||!Object.keys(pref).length)pref={dates:[],clarify:[]};(function takeWhen(d, pref) {\n   if (pref.clarify) {\n      pref.context = d.pref && (d.pref.context || d.pref.dates) || (d.slots || []).map(function (s) { return s.date; });\n   }\n   if (d.pref && d.pref.clarify && pref.dates && !pref.at && !pref.from && !pref.to) {\n      ['from','to','at'].forEach(function (k) { if (d.pref[k]) pref[k] = d.pref[k]; });\n   }\n   if (!pref.dates && !pref.later && !pref.any && d.pref && d.pref.dates && !d.pref.either) { pref.dates = d.pref.dates; }\n   // later than the times offered, unless it names other days (\"later next week\")\n   const last = d.slots && d.slots.length ? d.slots[d.slots.length - 1] : null;\n   d.not_before = pref.later && last && (!pref.dates || pref.dates.indexOf(last.date) >= 0) ? new Date(Date.parse(last.start) + 60000).toISOString() : null;\n   d.pref = pref.any || (pref.later && !pref.dates) ? null : pref;\n   return true;\n})(d,pref);cargo.inputCheck={ok:false,quiet:true};return true;}if(key==='later'){d.not_before=d.slots&&d.slots.length?new Date(Date.parse(d.slots[d.slots.length-1].start)+60000).toISOString():null;cargo.inputCheck={ok:false,quiet:true};return true;}if(!s){cargo.inputCheck={ok:false,quiet:true};return true;}d.slot=s;cargo.inputCheck={ok:true,value:key};return true;})(cargo.forms[form].data)"
       }
     ],
     "variables": {
@@ -25660,7 +25777,7 @@
         "id": "gate_ranked",
         "type": "SET",
         "variable": "ranked",
-        "value": "(choices.map(function(c){return {key:String(c.key),label:(function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c)};})).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
+        "value": "(choices.map(function(c){return {key:String(c.key),label:c.description && (formInputSpec(cargo,form,input))?.rank_descriptions===true ? c.description : (function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c)};})).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
       },
       {
         "id": "gate_params",
@@ -25796,7 +25913,7 @@
             "id": "gate_args_values",
             "type": "SET",
             "variable": "args",
-            "value": "(function(){\n var own=(choices || []).concat(others || []).filter(function(c){return String(c.key)===String(reply && reply.key || '');})[0];\n var declared=reply && reply.key!==undefined ? (own && Array.isArray(own.parameters) ? own.parameters : []) : params;\n var values=reply && reply.key!==undefined ? (reply.arguments || {}) : (reply || {});\n var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0] || {};\n var group=Array.isArray(spec.any_of) ? spec.any_of.map(function(i){return i.name;}) : null;\n var hits=[],ambiguous=[],unread=[];\n declared.forEach(function(p){\n  var said=String(values[p.name]===undefined || values[p.name]===null ? '' : values[p.name]).trim();\n  if(!said)return;\n  var target=p.reads ? {form:form,name:p.reads} : group ? {form:form,names:group} : {form:form,name:input};\n  var read=enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, said), chain, form, target.names || [target.name], input);\n  if(p.said_only)read=Object.assign({},read,{hits:read.hits.filter(function(h){return !h.absent;}),ambiguous:read.ambiguous.filter(function(h){return !h.absent;})});\n  read.hits.forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});\n  ambiguous=ambiguous.concat(read.ambiguous);unread=unread.concat(read.unread || []);\n });\n var conflict=hits.some(function(h){return hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)!==String(h.value);});});\n // A value the model gave that the caller's words do not show yields to those words read two ways ('100 119 dólares'): the caller is asked\n // which (owner 2026-12-17, with taking such a value at all).\n var unsure=hits.some(function(h){return h.unsaid===true && ambiguous.concat(unread).some(function(a){return a.form===h.form && a.name===h.name;});});\n // return conflict ? {hits:[],ambiguous:[],conflict:true} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false}; // until 2026-12-17\n return conflict ? {hits:[],ambiguous:[],conflict:true} : unsure ? {hits:[],ambiguous:ambiguous,conflict:false} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false};\n})()"
+            "value": "(function(){\n var own=(choices || []).concat(others || []).filter(function(c){return String(c.key)===String(reply && reply.key || '');})[0];\n var declared=reply && reply.key!==undefined ? (own && Array.isArray(own.parameters) ? own.parameters : []) : params;\n var values=reply && reply.key!==undefined ? (reply.arguments || {}) : (reply || {});\n var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0] || {};\n var group=Array.isArray(spec.any_of) ? spec.any_of.map(function(i){return i.name;}) : null;\n var hits=[],ambiguous=[],unread=[];\n declared.forEach(function(p){\n  if(p.enumNone && !p.reads)return; // Closed arguments qualify the pick unless explicitly bound to another field.\n  var said=String(values[p.name]===undefined || values[p.name]===null ? '' : values[p.name]).trim();\n  if(!said)return;\n  var target=p.reads ? {form:form,name:p.reads} : group ? {form:form,names:group} : {form:form,name:input};\n  var read=enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, said), chain, form, target.names || [target.name], input);\n  if(p.said_only)read=Object.assign({},read,{hits:read.hits.filter(function(h){return !h.absent;}),ambiguous:read.ambiguous.filter(function(h){return !h.absent;})});\n  read.hits.forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});\n  ambiguous=ambiguous.concat(read.ambiguous);unread=unread.concat(read.unread || []);\n });\n var conflict=hits.some(function(h){return hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)!==String(h.value);});});\n // A value the model gave that the caller's words do not show yields to those words read two ways ('100 119 dólares'): the caller is asked\n // which (owner 2026-12-17, with taking such a value at all).\n var unsure=hits.some(function(h){return h.unsaid===true && ambiguous.concat(unread).some(function(a){return a.form===h.form && a.name===h.name;});});\n // return conflict ? {hits:[],ambiguous:[],conflict:true} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false}; // until 2026-12-17\n return conflict ? {hits:[],ambiguous:[],conflict:true} : unsure ? {hits:[],ambiguous:ambiguous,conflict:false} : {hits:hits,ambiguous:hits.length ? [] : ambiguous,conflict:false};\n})()"
           },
           "default": {
             "id": "gate_args_skip",
@@ -26147,7 +26264,7 @@
         "id": "sched_day_take",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.whenRead=pref||(function rankedDay(options, reply, value, zone, context) {\n   const picked = options.filter(function (o) { return reply && o.key === String(reply.key || ''); })[0];\n   const said = readWhen(String(value || ''), {timezone:zone,contextDates:context}) || {};\n   let out = picked && picked.preference;\n   if (picked && picked.key === 'date') out = readWhen(String((reply.arguments || {}).date || ''), {timezone:zone,whole:true});\n   if (!out || !Object.keys(out).length) {\n      if (!context.length) return picked ? {} : null;\n      // A partial read may suggest dates to clarify, never decide one on the caller's behalf.\n      const near = readWhen(String(value || ''), {timezone:zone}) || {};\n      const dates = (said.dates || []).concat(near.dates || []);\n      out = {dates:[],clarify:said.clarify || dates.filter(function (date, i) { return dates.indexOf(date) === i; }).sort()};\n   }\n   ['from','to','at'].forEach(function (k) { if (said[k]) out[k] = said[k]; });\n   if (said.next && out.dates && out.dates.length === 1 && said.dates && out.dates[0] === said.dates[0]) out.next = said.next;\n   return out;\n})(options,reply,value,zone,context),true)"
+        "value": "(cargo.whenRead=pref||(function rankedDay(options, reply, value, zone, context) {\n   const picked = options.filter(function (o) { return reply && o.key === String(reply.key || ''); })[0];\n   const said = readWhen(String(value || ''), {timezone:zone,contextDates:context}) || {};\n   let out = picked && picked.preference;\n   if (picked && picked.key === 'date') out = readWhen(String((reply.arguments || {}).date || ''), {timezone:zone,whole:true});\n   if (!out || !Object.keys(out).length) {\n      if (!context.length) return picked ? {} : null;\n      // A partial read may suggest dates to clarify, never decide one on the caller's behalf.\n      const near = readWhen(String(value || ''), {timezone:zone}) || {};\n      const dates = (said.dates || []).concat(near.dates || [], said.next || []);\n      out = {dates:[],clarify:said.clarify || dates.filter(function (date, i) { return dates.indexOf(date) === i; }).sort()};\n   }\n   ['from','to','at'].forEach(function (k) { if (said[k]) out[k] = said[k]; });\n   if (said.next && out.dates && out.dates.length === 1 && said.dates && out.dates[0] === said.dates[0]) out.next = said.next;\n   return out;\n})(options,reply,value,zone,context),true)"
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"

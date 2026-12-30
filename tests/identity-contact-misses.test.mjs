@@ -21,7 +21,7 @@ const outerReq={id:'outer-req',name:'OuterReq',version:'1',primary:true,descript
 const boomReq={id:'boom-req',name:'BoomReq',version:'1',primary:true,description:'A required step that fails',steps:[{id:'ask',type:'SAY-GET',variable:'a',value:'Say something',value_es:'Diga algo'},{id:'must',type:'SET',variable:'v',value:'false',requireTrue:true},{id:'after',type:'SAY',value:'NEVER'}]};
 const boom={id:'boom',name:'Boom',version:'1',primary:true,description:'A step that throws',steps:[{id:'ask',type:'SAY-GET',variable:'a',value:'Say something',value_es:'Diga algo'},{id:'bad',type:'SET',variable:'v',value:'openFormInstance(cargo, "collect-service-answer", [], { parent: "closed-task:1" })'},{id:'after',type:'SAY',value:'NEVER'}]};
 // the stand-in ranker answers from this table, never from understanding (what the real model picks is measured live)
-const RANKED={"I don't have an account":'choice:no_account',"Don't know it.":'choice:no_identifier','No lo sé.':'choice:no_identifier','I have different phone number, different email.':'choice:other_contact',"I'd rather stop here":'choice:exit','Talk to someone please':'choice:__agent','Check my order status':'new_request'};
+const RANKED={'No tengo cuenta':'choice:no_account','No sé cuál es mi número':'choice:no_identifier','Please do not use this number':'choice:decline_caller',"I don't have an account":'choice:no_account',"Don't know it.":'choice:no_identifier','No lo sé.':'choice:no_identifier','I have different phone number, different email.':'choice:other_contact',"I'd rather stop here":'choice:exit','Talk to someone please':'choice:__agent','Check my order status':'new_request'};
 const rankedSeen=[];
 // the stand-in extraction (task extract_parameters) for spoken emails the ranker writes on a call (owner 2026-12-11)
 const EXTRACTED={'Juana Perez 12 34 at gmail.':{email:'juanaperez1234@gmail.com',phone:''},'Lucia Gómez número 5 arroba punto com.':{email:'luciagomez5@.com',phone:''}};
@@ -37,6 +37,54 @@ await test('two answers that are no contact ask the question again; the third of
  for(const said of ['the small account please','my little account']){const r=await t.say(said);assert.match(r,/^Sorry, I do need the phone or email.*Please type the phone or email/,said);assert.ok(flows(t.s).includes('GetCellOrEmail'));}
  assert.match(await t.say('no idea which account'),/Would you like to try again\?/);assert.ok(flows(t.s).includes('GenericRetryWithOptions'));
 });
+await test('contact meanings and extracted fields follow the active question',async()=>{
+ for(const flow of ['lookup','serves','reach','given'])for(const voice of [false,true]){
+  const t=fixture({voice,callerId:'+18185550124',twilioNumber:'+18185550122'});
+  await t.start(flow);rankedSeen.length=0;
+  await t.say("Don't know it.");
+  assert.equal(rankedSeen.length,1);
+  const {choices}=rankedSeen[0],account=flow==='reach'||flow==='given';
+  const gives=choices.find(c=>c.key==='gives_contact');
+  assert.deepEqual(gives.parameters.map(p=>p.name),account?['phone','email','account_number']:['phone','email']);
+  assert.equal(/written as an email address/.test(gives.parameters[1].description),voice);
+  assert.equal(choices.some(c=>c.key==='text'),voice);
+  assert.equal(choices.some(c=>c.key==='no_account'),flow==='serves');
+  for(const c of choices) {
+   assert.ok(c.label && c.label!==c.key);
+   if(['gives_contact','no_identifier'].includes(c.key)){
+    assert.equal(/account number/.test(c.label),account);
+    if(flow==='reach') assert.doesNotMatch(c.label,/on (the|their) account|for the account/);
+   }
+  }
+ }
+});
+
+await test('a purchase contact need not belong to an account',async()=>{
+ const t=fixture();await t.start('get-cell-or-email',{on_file:'your purchase'});rankedSeen.length=0;
+ await t.say("Don't know it.");
+ const {question,choices}=rankedSeen.at(-1);
+ assert.match(question,/your purchase/);
+ assert.doesNotMatch(choices.find(c=>c.key==='gives_contact').label,/account/);
+ assert.ok(!choices.some(c=>c.key==='decline_caller'));
+});
+
+await test('caller ID needs direct consent. A longer reply still gets its own decision',async()=>{
+ for(const voice of [false,true]){
+  const start=async()=>{const t=fixture({voice,callerId:'+18185550124'},'es');await t.start('serves');rankedSeen.length=0;return t;};
+  for(const reply of ['No','No gracias']){
+   const t=await start();assert.doesNotMatch(await t.say(reply),/identificador|KIND/);assert.equal(rankedSeen.length,0);
+  }
+  let t=await start();assert.equal(await t.say('No tengo cuenta'),'KIND no_account');
+  assert.equal(t.s.cargo.contactValue,'');
+  const offered=rankedSeen.at(-1).options;
+  assert.ok(offered.includes('choice:decline_caller') && !offered.includes('choice:caller'));
+  for(const reply of ['Please do not use this number','No sé cuál es mi número','No, déjeme pensar']){
+   t=await start();assert.doesNotMatch(await t.say(reply),/identificador|KIND/);assert.equal(rankedSeen.length,1);
+  }
+  t=await start();assert.equal(await t.say('Sí'),'KIND caller');assert.equal(rankedSeen.length,0);
+ }
+});
+
 await test('no_account: a customer with no account ends the question where the asking flow serves one; elsewhere it is not offered (owner 2026-12-25)',async()=>{
  let t=fixture();await t.start('serves');rankedSeen.length=0;
  assert.equal(await t.say("I don't have an account"),'KIND no_account');assert.ok(rankedSeen.at(-1).options.includes('choice:no_account'));

@@ -114,70 +114,80 @@ flowchart TD
    b26(["replace → contact-misread"])
    class b26 endstep
    c14 -- "contact_kind === 'invalid'" --> b26
-   n27["set contact_rank_kind, contact_rank_options, contact_rank_first, contact_…"]
+   n27["set contact_rank_kind"]
    c14 -- "else" --> n27
    c28{"case"}
    n27 --> c28
-   b29(["replace → get-cell-or-email"])
-   class b29 endstep
-   c28 -- "contact_rank_kind === 'gives_contact' && !!contact_given" --> b29
-   b30(["replace → contact-misread"])
-   class b30 endstep
-   c28 -- "contact_rank_kind === 'gives_contact'" --> b30
-   b31(["reboot → live-agent-requested"])
-   class b31 endstep
-   c28 -- "contact_rank_kind === '__agent'" --> b31
-   b32(["reboot → #123;#123;contact_options.cancel_flow#125;#125;"])
+   b29["set contact_options"]
+   c28 -- "contact_kind === 'unmapped' && contact_allowed && /^(?:no#124;nope#124;nah)\b…" --> b29
+   n30["set contact_rank_options, contact_rank_first, contact_error, contact_erro…"]
+   b29 --> n30
+   c28 -- "else" --> n30
+   c31{"case"}
+   n30 --> c31
+   b32(["replace → get-cell-or-email"])
    class b32 endstep
-   c28 -- "contact_rank_kind === 'exit'" --> b32
-   b33(["reboot → switch-to-text"])
+   c31 -- "contact_rank_kind === 'gives_contact' && !!contact_given" --> b32
+   b33(["replace → contact-misread"])
    class b33 endstep
-   c28 -- "contact_rank_kind === 'text'" --> b33
-   b34(["replace → get-cell-or-email"])
+   c31 -- "contact_rank_kind === 'gives_contact'" --> b33
+   b34(["replace → contact-caller-declined"])
    class b34 endstep
-   c28 -- "contact_rank_first" --> b34
-   b35(["replace → contact-misread"])
+   c31 -- "contact_rank_kind === 'decline_caller'" --> b34
+   b35(["reboot → live-agent-requested"])
    class b35 endstep
-   c28 -- "contact_kind === 'unmapped'" --> b35
-   c36{"case"}
-   c28 -- "contact_rank_kind === 'no_account'" --> c36
-   c28 -- "else" --> c36
-   b37(["end (back to caller)"])
+   c31 -- "contact_rank_kind === '__agent'" --> b35
+   b36(["reboot → #123;#123;contact_options.cancel_flow#125;#125;"])
+   class b36 endstep
+   c31 -- "contact_rank_kind === 'exit'" --> b36
+   b37(["reboot → switch-to-text"])
    class b37 endstep
-   c36 -- "contact_rank_kind === 'no_account'" --> b37
-   n38["set acct_number, cell_number, email, contact_pending_index"]
-   c36 -- "else" --> n38
-   c39{"case"}
-   n38 --> c39
-   n40["set contact_check_key"]
-   c39 -- "contact_new_question && contact_pending_index #lt; 0 && !(gce_alternativ…" --> n40
-   c39 -- "else" --> n40
-   c41{"case"}
-   n40 --> c41
-   b42[["call #123;#123;contact_options.validate_flow#125;#125;"]]
-   class b42 flowstep
-   c41 -- "contact_check_key && !cargo.contactCheck" --> b42
-   n43["set contact_next, contact_alt_cell, contact_alt_mail"]
-   b42 --> n43
-   c41 -- "else" --> n43
-   c44{"case"}
-   n43 --> c44
+   c31 -- "contact_rank_kind === 'text'" --> b37
+   b38(["replace → get-cell-or-email"])
+   class b38 endstep
+   c31 -- "contact_rank_first" --> b38
+   b39(["replace → contact-misread"])
+   class b39 endstep
+   c31 -- "contact_kind === 'unmapped'" --> b39
+   c40{"case"}
+   c31 -- "contact_rank_kind === 'no_account'" --> c40
+   c31 -- "else" --> c40
+   b41(["end (back to caller)"])
+   class b41 endstep
+   c40 -- "contact_rank_kind === 'no_account'" --> b41
+   n42["set acct_number, cell_number, email, contact_pending_index"]
+   c40 -- "else" --> n42
+   c43{"case"}
+   n42 --> c43
+   n44["set contact_check_key"]
+   c43 -- "contact_new_question && contact_pending_index #lt; 0 && !(gce_alternativ…" --> n44
+   c43 -- "else" --> n44
    c45{"case"}
-   c44 -- "!!contact_next" --> c45
-   c44 -- "else" --> c45
-   b46(["replace → get-cell-or-email"])
-   class b46 endstep
-   c45 -- "!!contact_next" --> b46
-   n47["set contact_error, contact_error_es"]
+   n44 --> c45
+   b46[["call #123;#123;contact_options.validate_flow#125;#125;"]]
+   class b46 flowstep
+   c45 -- "contact_check_key && !cargo.contactCheck" --> b46
+   n47["set contact_next, contact_alt_cell, contact_alt_mail"]
+   b46 --> n47
    c45 -- "else" --> n47
    c48{"case"}
    n47 --> c48
-   b49(["replace → contact-not-on-file"])
-   class b49 endstep
-   c48 -- "cargo.contactCheck === #quot;none#quot;" --> b49
+   c49{"case"}
+   c48 -- "!!contact_next" --> c49
+   c48 -- "else" --> c49
+   b50(["replace → get-cell-or-email"])
+   class b50 endstep
+   c49 -- "!!contact_next" --> b50
+   n51["set contact_error, contact_error_es"]
+   c49 -- "else" --> n51
+   c52{"case"}
+   n51 --> c52
+   b53(["replace → contact-not-on-file"])
+   class b53 endstep
+   c52 -- "cargo.contactCheck === #quot;none#quot;" --> b53
    DONE(["end (back to caller)"])
    class DONE endstep
-   c48 -- "else" --> DONE
+   c52 -- "else" --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {WorkflowEngine} from '../dist/index.js';
 import {FLOWS,defineForm,linkFormSchemas} from '../dist/forms/index.js';
+import {contactArguments} from '../dist/helpers/contact.js';
 import {STANDARD_FUNCTIONS} from '../dist/helpers/index.js';
 import {resolveFormInputs} from '../dist/helpers/form-state.js';
 const quiet={info(){},debug(){},warn(){},error(...a){throw new Error(a.map(String).join(' '));}};
@@ -25,7 +26,16 @@ const run=async(reply,{verdict='answers',extracted={},voice=true,fail=false,extr
 let n=0;const t=async(name,f)=>{try{await f();n++;}catch(e){console.error('FAILED '+name);throw e;}};
 const SPOKEN='you can reach me at jane dot doe at gmail dot com';
 await t('an email in a sentence is extracted, never joined with it',async()=>{const r=await run(SPOKEN,{extracted:{phone:'',email:'jane.doe@gmail.com'}});
-   assert.deepEqual([...r.calls],['rank','extract']);assert.equal(r.value,'jane.doe@gmail.com');assert.deepEqual(r.seen,['jane.doe@gmail.com']);assert.match(r.text,/ZIP/);assert.match(r.calls.system,/the hardest thing to say/);});
+   assert.deepEqual([...r.calls],['rank','extract']);assert.equal(r.value,'jane.doe@gmail.com');assert.deepEqual(r.seen,['jane.doe@gmail.com']);assert.match(r.text,/ZIP/);assert.ok(r.calls.system.includes(contactArguments(true)[1].description));});
+await t('spoken digit and separator instructions are limited to voice email extraction',async()=>{
+   const spoken=contactArguments(true).find(p=>p.name==='email').description;
+   assert.match(spoken,/spoken digit.*numeral/);
+   assert.match(spoken,/separator.*punto.*guion/);
+   assert.match(spoken,/final correction/);
+   const text=await run('my address is ava.42@example.com',{voice:false,extracted:{email:'ava.42@example.com'}});
+   assert.equal(text.value,'ava.42@example.com');
+   assert.ok(!text.calls.system.includes(spoken));
+});
 await t('a phone in a sentence is extracted, spoken in words too',async()=>{assert.equal((await run('call my cell, eight one eight five five five zero one four seven',{extracted:{phone:'8185550147',email:''}})).value,'8185550147');
    assert.equal((await run('llame al 818 555 0147 por favor',{extracted:{phone:'818 555 0147'}})).value,'8185550147');});
 await t('a phone the caller did not say is not taken',async()=>{const r=await run('use my work phone',{extracted:{phone:'2135550100'}});assert.equal(r.value,undefined);assert.match(r.text,/No phone or email[\s\S]*reach you/);});

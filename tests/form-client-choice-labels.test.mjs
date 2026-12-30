@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {FLOWS, projectForm, projectChoices, offeredReplies, formFlow} from '../dist/forms/index.js';
 import {readInputProfile} from '../dist/helpers/match-inputs.js';
+import {formInputSpec} from '../dist/helpers/form-conversation.js';
 
 const choices = [
   {key:'due', label:'pay the amount due now, $72 (lo pendiente)', phrases:['due','pendiente'], description:'Current bill', form_client:{label:'Amount due', label_es:'Lo pendiente'}},
@@ -42,8 +43,13 @@ assert.equal(projectChoices(session),null,'a new label alone does not enable but
 const steps = FLOWS.flatMap(f => f.steps);
 for (const id of ['rc_choices','choice_ranked','provider_reply_ranked','gate_ranked']) {
   const step = steps.find(s => s.id===id);
-  const rank = new Function('choices','firm','rc_stay','others','return '+step.value);
-  assert.deepEqual(rank(choices,false,false,[]),rank(legacy,false,false,[]),id);
+  const rank = new Function('formInputSpec','cargo','form','input','choices','firm','rc_stay','others','return '+step.value);
+  for (const enabled of [false,true]) {
+    state.specs = [{...field,rank_descriptions:enabled}];
+    const read = options => rank(formInputSpec,session.cargo,state.id,field.name,options,false,false,[]);
+    assert.deepEqual(read(choices),read(legacy),id);
+    if (id==='choice_ranked'||id==='gate_ranked') assert.equal(read(choices)[0].label,enabled ? choices[0].description : choices[0].label,id);
+  }
 }
 for (const bad of [true,{}, {label:'Yes'}, {label:'Yes',label_es:' '}, {label:'Yes',label_es:'Sí',other:true}]) {
   assert.throws(()=>formFlow({id:'broken',inputs:[{...field,profile:{...profile,choices:[{key:'yes',form_client:bad}]}}]}),/form_client choice/);

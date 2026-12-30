@@ -4,7 +4,7 @@
 // SendCopy takes an email address or a phone number as an answer at text-or-email and at its read-back. No network calls.
 import assert from 'node:assert/strict';
 import {WorkflowEngine} from '../dist/index.js';
-import {FLOWS, linkFormSchemas, formFlow} from '../dist/forms/index.js';
+import {FLOWS, validateReplyGates, linkFormSchemas, formFlow} from '../dist/forms/index.js';
 import {STANDARD_FUNCTIONS} from '../dist/helpers/index.js';
 
 let checks = 0;
@@ -20,7 +20,7 @@ const workers = [
 function engineFor(rank, {cargo = {}, flows = [], language = 'en'} = {}) {
    const calls = [];
    const ai = async (s, u, schema, r) => {
-      if (r?.task === 'rank_reply') { calls.push({task: 'rank_reply', input: r.input, options: r.options}); const o = rank(r.input, r.options); assert.ok(r.options.includes(o), `stub picked an unoffered ${o}`); return JSON.stringify({option: o}); }
+      if (r?.task === 'rank_reply') { calls.push({task: 'rank_reply', input: r.input, options: r.options}); const o = rank(r.input, r.options, r.choices); assert.ok(r.options.includes(o), `stub picked an unoffered ${o}`); return JSON.stringify({option: o}); }
       if (r?.task === 'extract_parameters') return JSON.stringify({parameters: {}});
       calls.push({task: r?.task || 'detect_flow', input: r?.input}); return '{"flowName":"None","parameters":{}}';
    };
@@ -97,6 +97,69 @@ await check('read-back (insist, firm): YES is never offered to the ranker; a cor
    assert.deepEqual(sent, [], 'nothing sent before YES');
    await t2.say('yes');
    assert.deepEqual(sent.map((x) => [x.medium, x.to]), [['email', 'rob@example.com']]);
+});
+
+await check('send and transfer decisions use their own meanings and retain firm consent', async () => {
+   const line = {name: 'delivery', name_es: 'entregas', phone: '8005550123', available: true};
+   const parent = {id: 'offer-transfer', name: 'OfferTransfer', version: '1', description: 'offer',
+      steps: [{id: 'offer', type: 'FLOW', value: 'transfer-to-line', callType: 'call', parameters: {line: 'delivery'}}]};
+   for (const language of ['en', 'es']) {
+      for (const [start, keys] of [
+         [{flow: 'SendCopy', arguments: {}}, ['yes','no']],
+         [askMedium, ['text','email']],
+         [{flow: 'SendCopy', arguments: {item: 'reply-2', medium: 'email', destination: 'bob@example.com'}}, ['no']],
+         [{flow: 'OfferTransfer'}, ['yes','no']],
+      ]) {
+         sent.length = 0;
+         const transfer = start.flow === 'OfferTransfer';
+         const target = FLOWS.find(f => f.id === (transfer ? 'transfer-to-line' : 'send-copy'));
+         const menus = target.steps.map(s => s.branches ? Object.values(s.branches)[0] : s)
+            .filter(s => s.value === 'ask-choice').map(s => s.parameters);
+         const menu = menus.find(m => m.firm ? keys.length === 1 : keys.length === 2 && m.choices[0].key === keys[0]);
+         assert.equal(menu.rank_descriptions, true);
+         validateReplyGates([target]);
+         const seen = [];
+         const t = engineFor((input, options, choices) => { seen.push(choices); return 'answers'; },
+            {language, cargo: transfer ? {voice:true, transferLines:{delivery:line}} : WEB, flows:[parent]});
+         await t.say('start', start);
+         await t.say('one moment');
+         await t.say('just a moment');
+         assert.equal(seen.length, 2);
+         for (const choices of seen) {
+            assert.deepEqual(choices.map(c => c.key), keys);
+            for (const c of choices) {
+               const declared = menu.choices.find(d => d.key === c.key);
+               assert.ok(declared.description);
+               assert.equal(c.label, declared.description);
+               assert.deepEqual(c.parameters, declared.parameters);
+            }
+         }
+         assert.equal(t.session.cargo.transferTo, undefined);
+         assert.deepEqual(sent, []);
+      }
+   }
+});
+
+await check('direct menus use reviewed descriptions on both attempts only when enabled', async () => {
+   for (const enabled of [false, true]) {
+      const choice = {key: 'copy', label: 'Copy', phrases: ['copy'], description: 'requests a copy of the document'};
+      const ask = {id: 'ask', type: 'FLOW', value: 'ask-choice', callType: 'call', parameters: {
+         question: 'Would you like a copy?', rank: 'insist', rank_descriptions: enabled, choices: [choice]
+      }};
+      const probe = {id: 'probe', name: 'Probe', version: '1', description: 'probe', steps: [ask, {id: 'said', type: 'SAY', value: 'PICKED {{cargo.choice}}'}]};
+      const labels = [];
+      const t = engineFor((input, options, choices) => {
+         labels.push(choices.find(c => c.key === 'copy').label);
+         return labels.length === 1 ? 'answers' : 'choice:copy';
+      }, {flows: [probe]});
+      await t.say('go', {flow: 'probe'});
+      await t.say('what was that');
+      assert.match(await t.say('send me that document'), /PICKED copy/);
+      assert.deepEqual(labels, Array(2).fill(enabled ? choice.description : choice.label));
+      delete choice.description;
+      if (enabled) assert.throws(() => validateReplyGates([probe]), /copy needs a description/);
+      else validateReplyGates([probe]);
+   }
 });
 
 await check('ask-choice without rank is unchanged: a short miss is asked again with no model call', async () => {

@@ -76,8 +76,12 @@ const transferToLine = defineWorker({
       call('tl_ask', 'ask-choice', {
          question: '{{tl_q}}',
          question_es: '{{tl_q_es}}',
-         choices: [{ key: 'yes', phrases: ['1'] }, { key: 'no', phrases: ['2'] }],
+         choices: [
+            { key: 'yes', description: 'Agrees to be connected to the offered team now.', phrases: ['1'] },
+            { key: 'no', description: 'Declines the transfer now or prefers to contact the team independently.', phrases: ['2'] },
+         ],
          digits: { min: 1, max: 1 },
+         rank_descriptions: true,
          rank: 'insist',
       }),
       when('tl_yes_mark', "cargo.choice === 'yes'", effect('tl_yes_mark_set', 'cargo.transferTo = line')),

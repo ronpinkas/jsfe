@@ -87,7 +87,7 @@ flowchart TD
    c13 -- "pickWholeChoice(otp_words,[#123;key:'cannot_find',phrases:otp_phrases.can…" --> b23
    b24["say: #123;#123;otp_where#125;#125;"]
    c13 -- "pickWholeChoice(otp_words,[#123;key:'another_way',phrases:otp_phrases.ano…" --> b24
-   b25["say: No problem. Say TEXT and I'll continue with you by message …"]
+   b25["CASE"]
    c13 -- "pickWholeChoice(otp_words,[#123;key:'later',phrases:otp_phrases.later#125;]) …" --> b25
    b26["say: I was expecting a 6-digit code. Let's try again."]
    c13 -- "normalized_otp_code.length #gt; 0 && Number(cargo.otpFormatMisses #124;#124; 0)#lt;2" --> b26
@@ -157,8 +157,8 @@ flowchart TD
    c37 -- "!no_code_given && otp_reply && otp_reply.key === 'no_phone'" --> b47
    b48["say: I understand. We still need to secure access to your accoun…"]
    c37 -- "!no_code_given && otp_reply && otp_reply.key === 'no_other_account'" --> b48
-   b49["say: No problem. Say TEXT and I'll continue with you by message …"]
-   c37 -- "!no_code_given && otp_reply && otp_reply.key === 'later'" --> b49
+   b49["CASE"]
+   c37 -- "!no_code_given && otp_reply && ['later','text'].includes(otp_reply.ke…" --> b49
    b50(["reboot → live-agent-requested"])
    class b50 endstep
    c37 -- "!no_code_given && otp_reply && otp_reply.key === '__agent'" --> b50

@@ -23,7 +23,7 @@ flowchart LR
 
 | flow | kind | what it is |
 |---|---|---|
-| [switch-to-text](switch-to-text.md) | steps | Explicitly asks to continue this conversation by text or SMS ('text me instead', 'seguimos por mensaje de texto'). Not: a person (LiveAgent… |
+| [switch-to-text](switch-to-text.md) | steps | Wants to move the ongoing conversation from a call to a two-way SMS chat and continue talking there. If the message is about receiving cont… |
 | [live-agent-requested](live-agent-requested.md) | steps | Wants a person, or says just 'agent' / 'AGENT': a live agent, representative, customer service or supervisor ('transfer me', 'agente', 'rep… |
 | [send-copy](send-copy.md) | steps | Asks to be sent something by text or email, whatever it is ('email me that', 'text me the case number', 'send me the receipt', 'can I have … |
 

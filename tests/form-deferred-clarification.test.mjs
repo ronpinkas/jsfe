@@ -17,7 +17,7 @@ function fixture(own=null){
   inputs:[{name:'account',label:'account',profile:{kind:'choice',choices:[{key:'50',phrases:['50']},{key:'51',phrases:['51']}]},question:'Which account?',question_es:'¿Qué cuenta?'},selection],
   after:[{id:'pay-done',type:'SET',variable:'noop',value:'(cargo.paid=cargo.forms[form_instance].values,true)'}]});
  const ranked=[];
- const ai=async(system,user,schema,r)=>{if(r&&r.task==='extract_parameters')return JSON.stringify({parameters:extracted||{}});if(r&&r.task==='rank_reply'){ranked.push({input:r.input,options:r.options});const o=(typeof rankPick==='function'?rankPick(r.input,r.options):null)||'answers';return JSON.stringify({option:o});}return JSON.stringify({flowName:'None',parameters:{}});};
+ const ai=async(system,user,schema,r)=>{if(r&&r.task==='extract_parameters')return JSON.stringify({parameters:extracted||{}});if(r&&r.task==='rank_reply'){ranked.push({input:r.input,options:r.options,choices:r.choices});const o=(typeof rankPick==='function'?rankPick(r.input,r.options):null)||'answers';return JSON.stringify({option:o});}return JSON.stringify({flowName:'None',parameters:{}});};
  const engine=new WorkflowEngine(quiet,ai,linkFormSchemas([...FLOWS,form,...(own?own.slice(1):[])]),[],STANDARD_FUNCTIONS,{},false,'en');engine.disableCommands();
  let session=engine.initSession('synthetic',crypto.randomUUID(),'en');session.cargo.voice=false;
  return {ranked,get session(){return session;},set(k,v){session.cargo[k]=v;},
@@ -83,6 +83,9 @@ await test('one value read two ways: a whole key or label picks; any other reply
  const at=async()=>{const t=fixture();await t.say('pay',{});await t.say('51');assert.match(await t.say('75'),/^Is 75 your amount or your payment option\?/);return t;};
  const run=async(said,pick,args)=>{const t=await at();rankPick=pick?(i,o)=>o.find(x=>x==='choice:'+pick||x===pick):null;extracted=args||null;try{await t.say(said);}finally{rankPick=null;extracted=null;}return t;};
  let t=await run('Amount, 215 dollars.','r0',{amount:'215'});
+ assert.deepEqual(t.ranked[0].choices.filter(c=>/^r[01]$/.test(c.key)).map(c=>c.label),[
+  'The caller means the amount (monto)', 'The caller means the payment option (opción de pago)'
+ ]);
  assert.equal(t.ranked.length,1,'the ranker read it');assert.deepEqual(t.session.cargo.paid,{account:'51',amount:'215'},JSON.stringify(t.session.cargo.paid));
  t=await run('Amount, 215 dollars.','r0',{amount:'999'});
  assert.deepEqual(t.session.cargo.paid,{account:'51',amount:'999'},'the extracted amount is taken even when the words do not show it (owner 2026-12-17; the payment confirms it): '+JSON.stringify(t.session.cargo.paid));

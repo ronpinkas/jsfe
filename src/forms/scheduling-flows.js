@@ -106,6 +106,8 @@ function offerData(data, slots, voice, until) {
    const keysEn = voice ? '' : ' ' + (slots.length > 1 ? 'Type 1 to ' + slots.length + '.' : 'Type 1 or YES.');
    const keysEs = voice ? '' : ' ' + (slots.length > 1 ? 'Escriba del 1 al ' + slots.length + '.' : 'Escriba 1 o SÍ.');
    if (data.pref && data.pref.clarify) {
+      // A missed reply can refresh this question without producing a new preference.
+      const previous = data.slot_question;
       const dates = data.pref.clarify;
       const enDates = dates.map(function (date) { return dateToWords(date, 'en', false); });
       const esDates = dates.map(function (date) { return dateToWords(date, 'es', false); });
@@ -116,7 +118,7 @@ function offerData(data, slots, voice, until) {
       }
       data.slot_question = dates.length === 2 ? 'Which date works for you, ' + listed(enDates, 'or') + '?' : 'Sure, which day would you like?';
       data.slot_question_es = dates.length === 2 ? '¿Qué fecha le funciona, el ' + listed(esDates, 'o el') + '?' : 'Claro, ¿qué día le gustaría?';
-      if (data.pref.repeat) {
+      if (data.slot_question === previous) {
          data.slot_question = 'Please tell me the month and day you would like.';
          data.slot_question_es = 'Por favor, dígame el mes y el día que desea.';
       }
@@ -245,7 +247,7 @@ function rankedDay(options, reply, value, zone, context) {
       if (!context.length) return picked ? {} : null;
       // A partial read may suggest dates to clarify, never decide one on the caller's behalf.
       const near = readWhen(String(value || ''), {timezone:zone}) || {};
-      const dates = (said.dates || []).concat(near.dates || []);
+      const dates = (said.dates || []).concat(near.dates || [], said.next || []);
       out = {dates:[],clarify:said.clarify || dates.filter(function (date, i) { return dates.indexOf(date) === i; }).sort()};
    }
    ['from','to','at'].forEach(function (k) { if (said[k]) out[k] = said[k]; });
@@ -267,7 +269,6 @@ const READ_DAY=(id,value)=>({id,type:'FLOW',value:'sched-read-when',callType:'ca
 function takeWhen(d, pref) {
    if (pref.clarify) {
       pref.context = d.pref && (d.pref.context || d.pref.dates) || (d.slots || []).map(function (s) { return s.date; });
-      if (d.pref && d.pref.clarify) pref.repeat = !d.pref.repeat;
    }
    if (d.pref && d.pref.clarify && pref.dates && !pref.at && !pref.from && !pref.to) {
       ['from','to','at'].forEach(function (k) { if (d.pref[k]) pref[k] = d.pref[k]; });
@@ -344,11 +345,14 @@ const stop=C('sched-stop','Say why scheduling cannot go on here, and end.',[
 // ---- the fixed part of every scheduling form: one source for the host's Save and for the tests ----
 
 const WHEN_HINT='When the customer would rather come, in their own words: a day, a date, a week, a month, a part of the day or a time ("Thursday afternoon", "January 5th", "the week after next", "after 5", "el sábado por la mañana"), or a request for later times';
+const MOVE_WHEN_HINT='Only the NEW time requested for the replacement appointment, in the customer’s own words. Include relative preferences such as a later time, a different day, a week, a month or a time range. A date or time identifying the existing appointment supplies NO value. If only the existing appointment is specified, return null.';
+const timing=description=>({
+   sched_when:{name:'sched_when',label:'preferred time',label_es:'hora preferida',argument_description:description,description,profile:{kind:'text'},validator:'sched-when-validate',required_when:{'form.data.customer_leads':true},question:'When would be a good time for you?',question_es:'¿Cuándo sería un buen momento para usted?'},
+   sched_slot:{name:'sched_slot',label:'time',label_es:'hora',profile:{kind:'choice',choices:[]},choices_from:'slot_choices',refresh:'sched-offer',question_from:'slot_question',validator:'sched-slot-validate',max_attempts:8,rank_parameters:[{name:'sched_when',description,reads:'sched_when'}],question:'Which time works for you?',question_es:'¿Qué hora le funciona?'},
+});
 const INPUTS={
    sched_zip:{name:'sched_zip',field:'zip',when:{'form.data.need_zip':true},validator:'sched-zip-validate',question:'What is the zip code where you need us?',question_es:'¿Cuál es el código postal donde nos necesita?'},
    sched_calendar:{name:'sched_calendar',label:'who',label_es:'con quién',profile:{kind:'choice',choices:[]},choices_from:'calendar_choices',refresh:'sched-calendar-prompt',question_from:'calendar_question',question:'Who would you like?',question_es:'¿Con quién desea?',when:{'form.data.pick':true},reset_on:['sched_zip']},
-   sched_when:{name:'sched_when',label:'preferred time',label_es:'hora preferida',argument_description:WHEN_HINT,description:WHEN_HINT,profile:{kind:'text'},validator:'sched-when-validate',required_when:{'form.data.customer_leads':true},question:'When would be a good time for you?',question_es:'¿Cuándo sería un buen momento para usted?'},
-   sched_slot:{name:'sched_slot',label:'time',label_es:'hora',profile:{kind:'choice',choices:[]},choices_from:'slot_choices',refresh:'sched-offer',question_from:'slot_question',validator:'sched-slot-validate',max_attempts:8,rank_parameters:[{name:'sched_when',description:WHEN_HINT,reads:'sched_when'}],question:'Which time works for you?',question_es:'¿Qué hora le funciona?'},
    sched_booking:{name:'sched_booking',label:'appointment',label_es:'cita',profile:{kind:'choice',choices:[]},choices_from:'booking_choices',refresh:'sched-find',question_from:'booking_question',validator:'sched-booking-validate',question:'Which appointment is it?',question_es:'¿Qué cita es?'},
 };
 const ACTIONS={
@@ -368,8 +372,9 @@ export function attachScheduling(declaration, {service = '', op = 'book', settin
    if (!ACTIONS[op]) throw new Error(`attachScheduling: unknown op ${op}`);
    const flow=clone(declaration), form=flow.form=flow.form || {};
    const own=(form.inputs || []).filter(input=>!String(input && input.name || '').startsWith('sched_'));
-   const fixed=op==='book'?[INPUTS.sched_zip,INPUTS.sched_calendar,INPUTS.sched_when,{...INPUTS.sched_slot,reset_on:['sched_zip','sched_calendar','sched_when']}]
-      :op==='move'?[INPUTS.sched_booking,INPUTS.sched_when,{...INPUTS.sched_slot,depends_on:['sched_booking'],reset_on:['sched_when','sched_booking']}]
+   const {sched_when,sched_slot}=timing(op==='move'?MOVE_WHEN_HINT:WHEN_HINT);
+   const fixed=op==='book'?[INPUTS.sched_zip,INPUTS.sched_calendar,sched_when,{...sched_slot,reset_on:['sched_zip','sched_calendar','sched_when']}]
+      :op==='move'?[INPUTS.sched_booking,sched_when,{...sched_slot,depends_on:['sched_booking'],reset_on:['sched_when','sched_booking']}]
       :[INPUTS.sched_booking];
    form.inputs=[...clone(fixed),...own];
    form.before=[{id:OWN_STEP,type:'FLOW',value:'sched-start',callType:'call',parameters:{form:'{{form_instance}}',service,op,settings:clone(settings)}},...(form.before || []).filter(step=>step && step.id!==OWN_STEP)];

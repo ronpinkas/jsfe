@@ -22,7 +22,7 @@ flowchart TD
    n1[["call ask-choice pm_q"]]
    class n1 flowstep
    n0 --> n1
-   n2["set pm_key, pm_contained, assignment_side_effect"]
+   n2["set pm_key, pm_contained, assignment_side_effect, pm_context"]
    n1 --> n2
    c3{"case"}
    n2 --> c3

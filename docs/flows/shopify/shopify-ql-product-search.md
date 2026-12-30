@@ -7,10 +7,10 @@
 
 - **Parameters:** 
   - `search_query`: Product type, brand and features named by the caller, in the original language, written as a store titles the product: join letters spelled out by speech-to-text, then write an abbreviated product name in full (both 'p s 5' and 'PS5' become 'PlayStation 5'); keep every other word as said. Extract the product phrase from a question asking whether it is sold, its price or availability. Leave unset only when no product is named, such as a greeting or a reference to prior results; put changed constraints on prior products in refinement.
-  - `refinement`: Changed color, size, budget or features for products previously shown, such as in white or under 200 dollars. Leave search_query empty when the caller refers to prior products rather than naming a new product.
-  - `user_city`: City and state, state, ZIP, or store location explicitly named
-  - `product_number`: Position among the products last shown, 1 through 3 on voice or 1 through 5 in text
-  - `refresh`: True only for an explicit request to refresh online product availability
+  - `refinement`: Search constraints outside the product name. Include every budget or price limit with its amount, even on the first search. For products already shown include the requested changes such as color, size or features. Do not repeat text already in search_query.
+  - `user_city`: The requested store location, city and state, area or ZIP code as given, even if the user lives elsewhere. Use the caller’s own location only for a nearby search. Omit when no place is named.
+  - `product_number`: The position the customer selects from products already shown. Give the position as digits, starting at 1. Omit model numbers, quantities, prices, sizes and ZIP codes.
+  - `refresh`: True only for a request to check online inventory again. An ordinary stock question or a store lookup is not a refresh.
   - `asked` (results / stock / price / cheapest / details / stores): results: Find products or show the previously shown products. stock: Which of the shown products are in stock online; not physical store inventory. price: Prices of shown products or a selected product. cheapest: Cheapest among the products shown, not a claim about the entire catalog. details: Details of a listed product. stores: Whether a named store or stores near a city/state/ZIP have a product, or it can be picked up there, whether or not a product is chosen yet
 - **Calls:** [shopify-ql-product-facts-load](shopify-ql-product-facts-load.md) (call), [shopify-ql-product-stores](shopify-ql-product-stores.md) (call), [shopify-ql-shown-product-read](shopify-ql-shown-product-read.md) (call), [shopify-ql-products-fetch](shopify-ql-products-fetch.md) (call), [text-destination](../system/text-destination.md) (system) (call), [provide-data](../system/provide-data.md) (system) (call), [shopify-ql-product-dialog](shopify-ql-product-dialog.md) (replace)
 - **Tools:** none

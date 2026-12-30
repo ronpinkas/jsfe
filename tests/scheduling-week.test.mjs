@@ -4,6 +4,18 @@ import {readWhen,whenOptions} from '../dist/helpers/index.js';
 
 const now=Date.parse('2026-12-30T04:04:31Z'),timezone='America/Denver';
 Date.now=()=>now;
+// An existing booking date identifies the appointment, never the desired replacement.
+{
+ const {engine}=harness('B');
+ for(const id of ['reschedule-appointment','book-ac-repair']){
+  const flow=engine.flowsMenu.find(f=>f.id===id);
+  const preference=flow.parameters.find(p=>p.name==='sched_when');
+  const inputs=flow.variables.inputs.value;
+  const slot=inputs.find(i=>i.name==='sched_slot');
+  assert.equal(slot.rank_parameters.find(p=>p.name==='sched_when').description,preference.description);
+  assert.equal(preference.description.includes('existing appointment'),id==='reschedule-appointment');
+ }
+}
 const next=readWhen('next week',{now,timezone}).dates;
 const read=(text,dates=next)=>readWhen(text,{timezone,contextDates:dates,whole:true});
 assert.deepEqual(read('Tuesday'),{dates:['2027-01-05']});
@@ -67,6 +79,25 @@ for(const move of [false,true]){
       assert.match(await h.say(answer==='answers'?'January 5':'2'),/Tuesday, January 5, between 10 AM and 12 PM\./);
       assert.ok(!h.calls.some(c=>['book','move','cancel'].includes(c.op)));
    }
+   const repeated=await follow(move,request,'answers');
+   assert.match(await repeated.h.say('Tuesday'),/Tuesday, January 5, between 10 AM and 12 PM\./);
+   const unresolved=await follow(move,request,'choice:other');
+   const retry=await unresolved.h.say(request);
+   assert.match(retry,/Please tell me the month and day/);
+   assert.doesNotMatch(retry,/Monday|between/);
+   assert.match(await unresolved.h.say('January 5'),/Tuesday, January 5, between 10 AM and 12 PM\./);
+   for(const {h} of [repeated,unresolved])assert.ok(!h.calls.some(c=>['book','move','cancel'].includes(c.op)));
+   // A miss with no extracted preference bypasses takeWhen. Still change the prompt.
+   const missed=await follow(move,request,'answers');
+   const callback=missed.h.engine.aiCallback;
+   missed.h.engine.aiCallback=async(...args)=>args[3]?.stage===2?JSON.stringify({parameters:{}}):callback(...args);
+   const again=await missed.h.say(correction);
+   assert.match(again,/Please tell me the month and day/);
+   const ok=await missed.h.say('Ok.');
+   assert.match(ok,/December 29 or January 5/);
+   assert.doesNotMatch(again+ok,/Monday|between/);
+   assert.match(await missed.h.say('2'),/Tuesday, January 5, between 10 AM and 12 PM\./);
+   assert.ok(!missed.h.calls.some(c=>['book','move','cancel'].includes(c.op)));
    const generic=await follow(move,'another day','choice:other');
    assert.equal(generic.r,'Sure, which day would you like?');
    assert.match(await generic.h.say('Tuesday'),/Tuesday, January 5/);
@@ -80,6 +111,7 @@ assert.doesNotMatch(r,/between 10 AM and 12 PM/);
 assert.deepEqual(read('Tuesday at 10',['2026-12-30']),{dates:['2026-12-29'],at:'10:00',next:'2027-01-05'});
 for(const text of ['today','this Tuesday','December 29','Wednesday']) assert.equal(read(text,['2026-12-30']).next,undefined,text);
 for(const move of [false,true]) for(const [text,answer,want] of [
+   [request,'answers',/December 29 or January 5/],
    ['Tuesday at 10',null,/Tuesday, January 5, between 10 AM and 12 PM\./],
    [request,'choice:day:2026-12-29',/Tuesday, January 5, between 10 AM and 12 PM\./],
    [correction,'choice:day:2026-12-29',/Tuesday, January 5, between 8 AM and 10 AM or Tuesday, January 5, between 10 AM and 12 PM\./],
@@ -95,6 +127,10 @@ for(const move of [false,true]) for(const [text,answer,want] of [
    const said=await h.say(text);
    assert.match(said,want,text+' returned '+said);
    assert.deepEqual(h.warnings,[]);
-   if(answer) assert.match(await h.say('Friday morning'),/Friday, January 8/);
+   if(answer==='answers'){
+      assert.doesNotMatch(said,/tomorrow|between/);
+      assert.match(await h.say('2'),/Tuesday, January 5, between 10 AM and 12 PM\./);
+      assert.ok(!h.calls.some(c=>['book','move','cancel'].includes(c.op)));
+   }else if(answer) assert.match(await h.say('Friday morning'),/Friday, January 8/);
 }
 console.log('Booking and rescheduling across the year boundary passed');

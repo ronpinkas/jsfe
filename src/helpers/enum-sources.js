@@ -10,6 +10,19 @@ import {sendables} from './sendables.js';
 
 export const ENUM_SOURCES = Object.freeze({
    sendables: (cargo) => sendables(cargo),
+   // Only SendCopy asks for a request, which may include a document outside the catalog.
+   // Keep this outcome in the reserved reply- namespace and out of the actual sendables.
+   sendable_requests: (cargo) => {
+      const items = sendables(cargo);
+      if (!items.length) return [];
+      const latest = items.filter((i) => i.kind === 'reply').pop();
+      const choices = items.map(({key, kind, label}) => {
+         if (kind === 'reply') return {key, label: (key === latest.key ? 'Latest reply. That, this information, what you just said, eso, lo que me dijo. ' : 'Earlier reply. ') + label};
+         return {key, label: kind === 'document' ? 'Only for a request for this document: ' + label : label};
+      });
+      choices.push({key: 'reply-unavailable', label: 'A document requested by type but absent from this catalog. Excludes replies.'});
+      return choices;
+   },
 });
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
@@ -53,9 +66,10 @@ export function resolveEnumSources(flow, cargo) {
             } else {
                const {enum_from: source, ...rest} = p;
                const options = enumSourceOptions(source, cargo);
-               return options.length
-                  ? {...rest, enum: options.map((o) => o.key), enumLabels: Object.fromEntries(options.map((o) => [o.key, o.label]))}
-                  : {...rest, internal: true};
+               if (!options.length) return {...rest, internal: true};
+               const enumLabels = Object.fromEntries(options.map((o) => [o.key, o.label]));
+               return {...rest, enum: options.map((o) => o.key), enumLabels,
+                  ...(source === 'sendable_requests' ? {enumDescriptions: enumLabels, enumNone: 'No specific item identified, or unclear which item is meant.'} : {})};
             }
          }),
       };

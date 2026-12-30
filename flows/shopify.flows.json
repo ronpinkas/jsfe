@@ -17,22 +17,22 @@
       {
         "name": "refinement",
         "type": "string",
-        "description": "Changed color, size, budget or features for products previously shown, such as in white or under 200 dollars. Leave search_query empty when the caller refers to prior products rather than naming a new product."
+        "description": "Search constraints outside the product name. Include every budget or price limit with its amount, even on the first search. For products already shown include the requested changes such as color, size or features. Do not repeat text already in search_query."
       },
       {
         "name": "user_city",
         "type": "string",
-        "description": "City and state, state, ZIP, or store location explicitly named"
+        "description": "The requested store location, city and state, area or ZIP code as given, even if the user lives elsewhere. Use the caller’s own location only for a nearby search. Omit when no place is named."
       },
       {
         "name": "product_number",
         "type": "string",
-        "description": "Position among the products last shown, 1 through 3 on voice or 1 through 5 in text"
+        "description": "The position the customer selects from products already shown. Give the position as digits, starting at 1. Omit model numbers, quantities, prices, sizes and ZIP codes."
       },
       {
         "name": "refresh",
         "type": "boolean",
-        "description": "True only for an explicit request to refresh online product availability"
+        "description": "True only for a request to check online inventory again. An ordinary stock question or a store lookup is not a refresh."
       },
       {
         "name": "asked",
@@ -1240,7 +1240,8 @@
                   "form_client": {
                     "label": "Product 1",
                     "label_es": "Producto 1"
-                  }
+                  },
+                  "description": "Product 1 in the current list"
                 },
                 {
                   "key": "2",
@@ -1250,7 +1251,8 @@
                   "form_client": {
                     "label": "Product 2",
                     "label_es": "Producto 2"
-                  }
+                  },
+                  "description": "Product 2 in the current list"
                 },
                 {
                   "key": "3",
@@ -1260,7 +1262,8 @@
                   "form_client": {
                     "label": "Product 3",
                     "label_es": "Producto 3"
-                  }
+                  },
+                  "description": "Product 3 in the current list"
                 },
                 {
                   "key": "4",
@@ -1270,7 +1273,8 @@
                   "form_client": {
                     "label": "Product 4",
                     "label_es": "Producto 4"
-                  }
+                  },
+                  "description": "Product 4 in the current list"
                 },
                 {
                   "key": "5",
@@ -1280,7 +1284,8 @@
                   "form_client": {
                     "label": "Product 5",
                     "label_es": "Producto 5"
-                  }
+                  },
+                  "description": "Product 5 in the current list"
                 }
               ]
             },
@@ -1293,7 +1298,8 @@
                 "prefix": "fits:",
                 "flow": "shopify-ql-product-selection-fits"
               }
-            ]
+            ],
+            "rank_descriptions": true
           },
           {
             "name": "variant",
@@ -1322,7 +1328,8 @@
                   },
                   "question_from": "question",
                   "question": "Which shown product option?",
-                  "question_es": "¿Qué opción mostrada del producto?"
+                  "question_es": "¿Qué opción mostrada del producto?",
+                  "rank_descriptions": true
                 }
               ],
               "provides": null,
@@ -1775,7 +1782,8 @@
             },
             "question_from": "question",
             "question": "Which shown product option?",
-            "question_es": "¿Qué opción mostrada del producto?"
+            "question_es": "¿Qué opción mostrada del producto?",
+            "rank_descriptions": true
           }
         ]
       },
@@ -1907,7 +1915,7 @@
         "id": "product_variant_choices",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.forms[form_instance].data={options:options,question:'Which shown option of this product should I check? '+options.map(function(v){return v.key+'. '+v.label;}).join('; '),question_es:'¿Qué opción mostrada de este producto desea consultar? '+options.map(function(v){return v.key+'. '+v.label;}).join('; ')},cargo.forms[form_instance].specs[0].profile.choices=options.length?options.map(function(o){return Object.assign({},o,{form_client:{label:o.label||'Option '+o.key,label_es:o.label||'Opción '+o.key}});}).concat([{key:'other_product',form_client:false,label:'names or describes a product that is not in this list (one from an earlier search, another product, or a different size, price or feature), or says they have no number for it',label_es:'nombra o describe un producto que no está en esta lista (uno de una búsqueda anterior, otro producto, o un tamaño, precio o característica diferente), o dice que no tiene un número para él',route:'new_request'}]):[{key:'unavailable',form_client:false,words:['unavailable']}],true)"
+        "value": "(cargo.forms[form_instance].data={options:options,question:'Which shown option of this product should I check? '+options.map(function(v){return v.key+'. '+v.label;}).join('; '),question_es:'¿Qué opción mostrada de este producto desea consultar? '+options.map(function(v){return v.key+'. '+v.label;}).join('; ')},cargo.forms[form_instance].specs[0].profile.choices=options.length?options.map(function(o){return Object.assign({},o,{description:o.key+'. '+o.label,form_client:{label:o.label||'Option '+o.key,label_es:o.label||'Opción '+o.key}});}).concat([{key:'other_product',form_client:false,description:'Wants a product or variation outside the displayed list, or says the desired one has no listed number',route:'new_request'}]):[{key:'unavailable',description:'No listed product option is available',form_client:false,words:['unavailable']}],true)"
       },
       {
         "id": "product_variant_prefill",
@@ -2193,7 +2201,7 @@
         "id": "product_selection_limit",
         "type": "SET",
         "variable": "noop",
-        "value": "(function(){var s=cargo.forms[form].specs.find(function(s){return s.name==='selection';});var shown=cargo.shopifyShown;s.profile.choices=s.profile.choices.slice(0,shown.length).map(function(c,i){var p=shown[i],title=String(p.title||'').trim(),name=(i+1)+'. '+(title.length>80?title.slice(0,79)+'…':title);return Object.assign({},c,{form_client:title?{label:name,label_es:name}:c.form_client,label:language==='es'?p.label_es:p.label,label_es:p.label_es});}).concat([{key:'other_product',form_client:false,label:'names or describes a product that is not in this list (one from an earlier search, another product, or a different size, price or feature), or says they have no number for it',label_es:'nombra o describe un producto que no está en esta lista (uno de una búsqueda anterior, otro producto, o un tamaño, precio o característica diferente), o dice que no tiene un número para él',route:'new_request'}]);return true;})()"
+        "value": "(function(){var s=cargo.forms[form].specs.find(function(s){return s.name==='selection';});var shown=cargo.shopifyShown;s.profile.choices=s.profile.choices.slice(0,shown.length).map(function(c,i){var p=shown[i],title=String(p.title||'').trim(),name=(i+1)+'. '+(title.length>80?title.slice(0,79)+'…':title);return Object.assign({},c,{form_client:title?{label:name,label_es:name}:c.form_client,description:(language==='es'&&p.label_es)||p.label||c.description});}).concat([{key:'other_product',form_client:false,description:'Wants a product or variation outside the displayed list, or says the desired one has no listed number',route:'new_request'}]);return true;})()"
       }
     ]
   },
@@ -2291,7 +2299,7 @@
               {
                 "name": "search_query",
                 "type": "string",
-                "description": "Product type, brand and features named by the caller, in the original language, written as a store titles the product: join letters spelled out by speech-to-text, then write an abbreviated product name in full (both 'p s 5' and 'PS5' become 'PlayStation 5'); keep every other word as said. Extract the product phrase from a question asking whether it is sold, its price or availability. Leave unset only when no product is named, such as a greeting or a reference to prior results; put changed constraints on prior products in refinement."
+                "description": "Product type, brand, features and budget named by the caller, in the original language, written as a store titles the product: join letters spelled out by speech-to-text, then write an abbreviated product name in full (both 'p s 5' and 'PS5' become 'PlayStation 5'); keep every other word as said. Extract the product phrase from a question asking whether it is sold, its price or availability. Leave empty if no product is named."
               }
             ],
             "responseVariable": "response",
@@ -2309,7 +2317,7 @@
         "id": "product_query_valid",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.inputCheck={ok:!!(reading && (reading.origin==='activation' || reading.origin==='form_submission') ? typeof value==='string' && value.trim() : response && typeof response.search_query==='string' && response.search_query.trim()),value:String(value || '').trim()},true)"
+        "value": "(cargo.inputCheck=(function(v){v=typeof v==='string'?v.trim():'';return {ok:!!v,value:v};})(reading && (reading.origin==='activation' || reading.origin==='form_submission') ? value : response && response.search_query),true)"
       }
     ]
   },
@@ -2376,7 +2384,7 @@
               {
                 "name": "refinement",
                 "type": "string",
-                "description": "Changed color, size, budget or features for products previously shown, such as in white or under 200 dollars. Leave search_query empty when the caller refers to prior products rather than naming a new product."
+                "description": "Search constraints outside the product name. Include every budget or price limit with its amount, even on the first search. For products already shown include the requested changes such as color, size or features. Do not repeat text already in search_query."
               }
             ]
           }
@@ -2429,22 +2437,22 @@
               {
                 "name": "refinement",
                 "type": "string",
-                "description": "Changed color, size, budget or features for products previously shown, such as in white or under 200 dollars. Leave search_query empty when the caller refers to prior products rather than naming a new product."
+                "description": "Search constraints outside the product name. Include every budget or price limit with its amount, even on the first search. For products already shown include the requested changes such as color, size or features. Do not repeat text already in search_query."
               },
               {
                 "name": "user_city",
                 "type": "string",
-                "description": "City and state, state, ZIP, or store location explicitly named"
+                "description": "The requested store location, city and state, area or ZIP code as given, even if the user lives elsewhere. Use the caller’s own location only for a nearby search. Omit when no place is named."
               },
               {
                 "name": "product_number",
                 "type": "string",
-                "description": "Position among the products last shown, 1 through 3 on voice or 1 through 5 in text"
+                "description": "The position the customer selects from products already shown. Give the position as digits, starting at 1. Omit model numbers, quantities, prices, sizes and ZIP codes."
               },
               {
                 "name": "refresh",
                 "type": "boolean",
-                "description": "True only for an explicit request to refresh online product availability"
+                "description": "True only for a request to check online inventory again. An ordinary stock question or a store lookup is not a refresh."
               },
               {
                 "name": "asked",
@@ -2575,7 +2583,7 @@
               {
                 "name": "user_city",
                 "type": "string",
-                "description": "City and state, state, ZIP, or store location explicitly named"
+                "description": "The requested store location, city and state, area or ZIP code as given, even if the user lives elsewhere. Use the caller’s own location only for a nearby search. Omit when no place is named."
               }
             ],
             "responseVariable": "response",
@@ -2593,7 +2601,7 @@
         "id": "product_city_valid",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.inputCheck=(function(zip){return /^\\d{5}(?:\\d{4})?$/.test(zip)?{ok:true,value:zip}:{ok:!!(reading && (reading.origin==='activation' || reading.origin==='form_submission') ? typeof value==='string' && value.trim() : response && typeof response.user_city==='string' && response.user_city.trim()),value:String(value || '').trim()};})(spoken_zip),true)"
+        "value": "(cargo.inputCheck=(spoken_zip?{ok:true,value:spoken_zip}:(function(v){v=typeof v==='string'?v.trim():'';return {ok:!!v,value:v};})(reading && (reading.origin==='activation' || reading.origin==='form_submission') ? value : response && response.user_city)),true)"
       },
       {
         "id": "product_city_store_check",
@@ -8294,6 +8302,7 @@
               "min": 1,
               "max": 1
             },
+            "rank_descriptions": true,
             "exclusive": true,
             "any_of": [
               {
@@ -8306,6 +8315,7 @@
                   "choices": [
                     {
                       "key": "contact",
+                      "description": "Try another email address or phone number to find the order",
                       "label": "look up another email or phone",
                       "label_es": "buscar con otro correo electrónico o teléfono",
                       "phrases": [
@@ -8325,6 +8335,7 @@
                     },
                     {
                       "key": "done",
+                      "description": "Finish without another lookup or decline further help",
                       "label": "neither: wants nothing else",
                       "label_es": "ninguna: no necesita nada más",
                       "phrases": [
@@ -8362,6 +8373,7 @@
                   "choices": [
                     {
                       "key": "tracking",
+                      "description": "Use a carrier tracking number to find the shipment, distinct from an order number",
                       "label": "use a tracking number",
                       "label_es": "usar un número de rastreo",
                       "phrases": [
@@ -8406,6 +8418,7 @@
                   "choices": [
                     {
                       "key": "store",
+                      "description": "The purchase was made in a physical store, regardless of where it was collected",
                       "label": "it was bought in a store, not online",
                       "label_es": "se compró en una tienda, no en línea",
                       "phrases": [
@@ -9733,6 +9746,7 @@
         "enum": [
           "answer"
         ],
+        "internal": true,
         "description": "answer: the store policy or FAQ answer to the customer’s question, including returns, exchanges, refund terms and shipping"
       }
     ],
@@ -9807,7 +9821,7 @@
         "id": "policy_normalize",
         "type": "SET",
         "variable": "policy_query",
-        "value": "typeof policy_query === 'string' && new RegExp(\"^(?:[\\\\s\\\\S]*[\\\\p{L}\\\\p{N}][^\\\\p{L}\\\\p{N}]+[\\\\p{L}\\\\p{N}][\\\\s\\\\S]*|\\\\s*(?:returns?|refunds?|shipping|exchanges?|polic(?:y|ies)|devoluciones?|reembolsos?|envíos?|envios?|cambios?|políticas?|politicas?)[.!?]?\\\\s*)$\",'iu').test(policy_query) ? policy_query.trim() : ''"
+        "value": "typeof policy_query === 'string' && /[\\p{L}\\p{N}][^\\p{L}\\p{N}]+[\\p{L}\\p{N}]|\\p{L}{3}/u.test(policy_query) ? policy_query.trim() : ''"
       },
       {
         "id": "policy_query_current",
@@ -9914,7 +9928,7 @@
             "label_es": "pregunta sobre políticas",
             "profile": {
               "kind": "pattern",
-              "regex": "^(?:[\\s\\S]*[\\p{L}\\p{N}][^\\p{L}\\p{N}]+[\\p{L}\\p{N}][\\s\\S]*|\\s*(?:returns?|refunds?|shipping|exchanges?|polic(?:y|ies)|devoluciones?|reembolsos?|envíos?|envios?|cambios?|políticas?|politicas?)[.!?]?\\s*)$",
+              "regex": "^[\\s\\S]*(?:[\\p{L}\\p{N}][^\\p{L}\\p{N}]+[\\p{L}\\p{N}]|\\p{L}{3})[\\s\\S]*$",
               "raw_answer": true,
               "flags": "iu"
             },
@@ -10154,7 +10168,12 @@
           }
         ],
         "responseVariable": "response",
-        "responseContext": "The customer was asked what they want to know about store policies, such as general return, refund, exchange or shipping terms. It answers with any response to this request, including uncertainty or inability to answer; extract policy_query only for an actual policy question or topic, otherwise leave it absent. A new question about a specific existing order, missing payment/refund, account or product belongs to its matching workflow. An unrelated request is a new request.",
+        "responseContext": "The customer is providing the store policy question or topic to look up.",
+        "responseRules": {
+          "heard": "{{language === 'es' ? \"¿Qué desea saber sobre las políticas de la tienda? Por ejemplo, devoluciones, envíos, reembolsos o cambios.\" : \"What would you like to know about our store policies? For example, returns, shipping, refunds, or exchanges.\"}}",
+          "answers": "names a store service or policy topic, even in a single word, asks any general question about what the store offers or allows, or says they cannot give the topic",
+          "new_request": "asks for an action or status on an individual order, refund or account, wants to shop for a product, or asks for an unrelated service"
+        },
         "recovery": {
           "version": 1,
           "mode": "resume",
@@ -10167,7 +10186,7 @@
         "id": "policy_question_accept",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.inputCheck={ok:!!(response && typeof response.policy_query === 'string' && new RegExp(\"^(?:[\\\\s\\\\S]*[\\\\p{L}\\\\p{N}][^\\\\p{L}\\\\p{N}]+[\\\\p{L}\\\\p{N}][\\\\s\\\\S]*|\\\\s*(?:returns?|refunds?|shipping|exchanges?|polic(?:y|ies)|devoluciones?|reembolsos?|envíos?|envios?|cambios?|políticas?|politicas?)[.!?]?\\\\s*)$\",'iu').test(response.policy_query)),value:String(value).trim()},true)"
+        "value": "(cargo.inputCheck={ok:!!(response && typeof response.policy_query === 'string' && /[\\p{L}\\p{N}][^\\p{L}\\p{N}]+[\\p{L}\\p{N}]|\\p{L}{3}/u.test(response.policy_query)),value:String(value).trim()},true)"
       }
     ]
   },

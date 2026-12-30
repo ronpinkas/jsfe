@@ -147,22 +147,36 @@ export const FIELD_PRESETS = {
  */
 /** rank_parameters and a choice's parameters: [{ name, description, type?, reads?, said_only? }] (reads: the input the value answers;
  * said_only: an amount counts only when the caller's own words hold that number). */
-export function validateRankParameters(id, name, what, list) {
+export function validateRankParameters(id, name, what, list, choice=false) {
    if (list === undefined) return;
-   else if (!Array.isArray(list) || !list.length || list.some((p) => !p || typeof p !== 'object' || !/^[A-Za-z_$][\w$]*$/.test(String(p.name || '')) || typeof p.description !== 'string' || !p.description.trim() || (p.type !== undefined && !['string', 'number', 'integer', 'boolean'].includes(p.type)) || (p.reads !== undefined && (typeof p.reads !== 'string' || !p.reads)) || Object.keys(p).some((k) => !['name', 'description', 'type', 'reads', 'said_only'].includes(k)) || (p.said_only !== undefined && typeof p.said_only !== 'boolean'))) throw new Error(`FORM ${id}: ${name} ${what} must list { name, description, type?, reads? }`);
-   else { /* a valid list */ }
+   if (!Array.isArray(list) || !list.length || list.some((p) => !p || typeof p !== 'object' || !/^[A-Za-z_$][\w$]*$/.test(String(p.name || '')) || typeof p.description !== 'string' || !p.description.trim() || (p.type !== undefined && !['string', 'number', 'integer', 'boolean'].includes(p.type)) || (p.reads !== undefined && (typeof p.reads !== 'string' || !p.reads)) || Object.keys(p).some((k) => !['name', 'description', 'type', 'reads', 'said_only'].includes(k) && !(choice && ['enumDescriptions','enumNone'].includes(k))) || (p.said_only !== undefined && typeof p.said_only !== 'boolean'))) throw new Error(`FORM ${id}: ${name} ${what} must list { name, description, type?, reads? }`);
+   for(const p of list)if(p.enumDescriptions!==undefined||p.enumNone!==undefined){
+      const meanings=p.enumDescriptions;
+      if((p.type && p.type!=='string') || p.reads === name || p.said_only || typeof p.enumNone!=='string' || !p.enumNone.trim() ||
+         !meanings || typeof meanings!=='object' || Array.isArray(meanings) || !Object.keys(meanings).length ||
+         Object.entries(meanings).some(([k,v])=>!k.trim()||k==='none'||typeof v!=='string'||!v.trim()))
+         throw new Error(`FORM ${id}: ${name} ${what} needs a described string choice with explicit absence`);
+   }
 }
 function validateAcceptanceDeclarations(id, inputs) {
    // rank_parameters belong to the asked input: a group (any_of) is asked as one
    for (const input of inputs || []) { validateRankParameters(id, input.name, 'rank_parameters', input.rank_parameters); for (const member of input.any_of || []) validateRankParameters(id, member.name, 'rank_parameters', member.rank_parameters); }
-   for (const input of (inputs || []).flatMap((i) => i.any_of || [i])) {
+   const fields = (inputs || []).flatMap((i) => i.any_of || [i]);
+   for (const input of fields) {
       if (input.confirmation !== undefined) {
          const keys = (input.profile?.choices || []).map((choice) => choice.key);
          if (!['firm', 'soft'].includes(input.confirmation) || input.profile?.kind !== 'choice' || !keys.includes('yes') || !keys.includes('no')) throw new Error(`FORM ${id}: ${input.name} confirmation must be "firm" or "soft" on a choice keyed yes and no`);
       } else {
          // not a confirmation
       }
-      for (const choice of input.profile?.choices || []) validateRankParameters(id, input.name, `choice ${choice.key} parameters`, choice.parameters);
+      for (const choice of input.profile?.choices || []) {
+         validateRankParameters(id, input.name, `choice ${choice.key} parameters`, choice.parameters,true);
+         for (const p of choice.parameters || []) if (p.enumNone && p.reads) {
+            const target = fields.find(f => f.name === p.reads);
+            if (!Object.keys(p.enumDescriptions).every(k => target?.profile?.choices?.some(c => c.key === k)))
+               throw new Error(`FORM ${id}: ${input.name} argument ${p.name} must name choices of ${p.reads}`);
+         }
+      }
       if (input.invites !== undefined && (!Array.isArray(input.invites) || !input.invites.every((name) => typeof name === 'string' && name))) throw new Error(`FORM ${id}: ${input.name} invites must list input names`);
       else { /* no invites, or a list of names */ }
    }
@@ -441,7 +455,8 @@ const collectInput = {
       SIDE('ci_feedback_consumed','consumeFormFeedback(cargo,form,current)'),
       // A grouped input (any_of: a plan option, an amount...) offers the ranker every choice its members declare (prod 2026-10-28:
       // the pay offer offered none, so a caller's own words for a listed option were not understood).
-      SET('ci_own_choices', 'ci_choices', "ci_spec.choices_from && Array.isArray(ci_d[ci_spec.choices_from]) ? ci_d[ci_spec.choices_from] : (ci_spec.profile.kind === 'choice' && Array.isArray(ci_spec.profile.choices) ? ci_spec.profile.choices : (Array.isArray(ci_spec.any_of) ? ci_spec.any_of.reduce(function(all,m){return all.concat(m && m.profile && m.profile.kind === 'choice' && Array.isArray(m.profile.choices) ? m.profile.choices.filter(function(c,i,own){return !all.some(function(a){return String(a.key)===String(c.key);}) && own.findIndex(function(o){return String(o.key)===String(c.key);})===i;}) : []);},[]) : []))"),
+      // Reviewed groups offer only members whose prerequisites hold, including availability set by prepare.
+      SET('ci_own_choices', 'ci_choices', "ci_spec.choices_from && Array.isArray(ci_d[ci_spec.choices_from]) ? ci_d[ci_spec.choices_from] : (ci_spec.profile.kind === 'choice' && Array.isArray(ci_spec.profile.choices) ? ci_spec.profile.choices : (Array.isArray(ci_spec.any_of) ? ci_spec.any_of.reduce(function(all,m){if(ci_spec.rank_descriptions===true && !formInputApplies(m,cargo.forms[form].values,cargo,cargo.forms[form]))return all;return all.concat(m && m.profile && m.profile.kind === 'choice' && Array.isArray(m.profile.choices) ? m.profile.choices.filter(function(c,i,own){return !all.some(function(a){return String(a.key)===String(c.key);}) && own.findIndex(function(o){return String(o.key)===String(c.key);})===i;}) : []);},[]) : []))"),
       SET('ci_keypad', 'ci_digits', 'ci_spec.digits || null'),
       SET('ci_is_amount', 'ci_amount', "ci_spec.amount === 'marked' ? 'marked' : (ci_spec.amount === true || ci_spec.profile.kind === 'amount')"),
       // FORM profile readers own normalization and compound matching. Never discard other
@@ -484,7 +499,7 @@ const collectInput = {
       SET('ci_build_chain', 'ci_chain', `(${CHAIN_JS}).filter(function(i){return !(ci_spec.own_identifiers === true && i.form !== form && i.profile && i.profile.kind === 'identifier');})`),
       // Only designated inputs can edit the grouped offer. A recovery menu can edit its owner.
       SET('ci_group_owner','ci_group_form',"ci_d.replyGroups?.inputs?.includes(current) ? form : ci_d.replyToParent && cargo.forms[form].context_only && cargo.forms[cargo.forms[form].parent]?.data?.replyGroups ? cargo.forms[form].parent : ''"),
-      SET('ci_match', 'ci_m', "readFormAnswer(cargo.choiceText, ci_chain, { form, ...(Array.isArray(ci_spec.any_of) ? {names:ci_names} : {name:current}), grouped:ci_group_form && cargo.forms[ci_group_form].data.replyGroups }, cargo.choice, provides && Array.isArray(questions) ? questions : [])"),
+      SET('ci_match', 'ci_m', "readFormAnswer(cargo.choiceText, ci_chain, { form, ...(Array.isArray(ci_spec.any_of) ? {names:ci_names} : {name:current}), whole_reply:ci_spec.whole_reply===true, grouped:ci_group_form && cargo.forms[ci_group_form].data.replyGroups }, cargo.choice, provides && Array.isArray(questions) ? questions : [])"),
       SIDE('ci_acceptance_trace', "(cargo.formAcceptance = formAcceptanceTrace(cargo.formAcceptance, ci_m), true)"),
       // The labels and validators ride on each reading, so the presets stay in this one flow.
       // `answered`: this turn's reading of the question just asked, the only one a gate judges (formAnswerNeedsGate)
@@ -616,13 +631,16 @@ const rankedMiss=(id)=>SIDE(id,"(formMustComplete(cargo,form,input) ? (missFormI
 // call moved to text hangs up (prod 2026-10-28: 7 of 7 such picks were wrong). TEXTO and keypad 9 are read before it.
 const ESCAPES_JS="[{key:'__agent',label:'speak with a person (a live agent)'}]";
 const rankedChoices=(id,from)=>SET(id,'ranked',`(${from}).concat(${ESCAPES_JS})`);
+// Only the question being asked opts in. Resolve corrections before their owner and description are projected away.
+const meaningJS=owner=>`c.description && (${owner})?.rank_descriptions===true ? c.description : (${RANK_LABEL_JS})(c)`;
+const fieldLabelJS=meaningJS('formInputSpec(cargo,form,input)');
 // The choices of this form's OTHER inputs that the answer could also set (the word reader reads them all: 'LO VENCIDO' at
 // the pay confirmation): the ranker is offered every choice the reader would accept (owner 2026-10-28). A confirmation
 // input is answered only when asked, a current_only choice only at its own question (as the reader reads it), and a key
 // already offered is not offered twice. Each carries its input, so a pick is read as that input's answer.
 // An input whose `when` is undecided (when_open: its gate not yet answered) is not offered unless it declares `activate`: a
 // pick of it could fill nothing, and the same question would repeat (prod 2026-12-06: refund types at the case menu; owner 2026-12-07).
-const otherChoicesJS=(asked,taken,scope=`i.form===form && i.name!==${asked}`)=>`(function(){var seen=(${taken}).map(function(c){return String(c.key);}).concat(['yes','no']);return (chain || []).filter(function(i){return ${scope} && (i.when_open!==true || i.activation) && !i.confirmation && i.profile && i.profile.kind==='choice' && Array.isArray(i.profile.choices);}).reduce(function(all,i){return all.concat(i.profile.choices.filter(function(c){var k=String(c.key);if(c.current_only===true||seen.indexOf(k)>=0)return false;seen.push(k);return true;}).map(function(c){return Object.assign({key:String(c.key),label:(${RANK_LABEL_JS})(c),owner:{form:i.form,name:i.name}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters} : {});}));},[]);})()`;
+const otherChoicesJS=(asked,taken,scope=`i.form===form && i.name!==${asked}`,label=`(${RANK_LABEL_JS})(c)`)=>`(function(){var seen=(${taken}).map(function(c){return String(c.key);}).concat(['yes','no']);return (chain || []).filter(function(i){return ${scope} && (i.when_open!==true || i.activation) && !i.confirmation && i.profile && i.profile.kind==='choice' && Array.isArray(i.profile.choices);}).reduce(function(all,i){return all.concat(i.profile.choices.filter(function(c){var k=String(c.key);if(c.current_only===true||seen.indexOf(k)>=0)return false;seen.push(k);return true;}).map(function(c){return Object.assign({key:String(c.key),label:${label},owner:{form:i.form,name:i.name}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters} : {});}));},[]);})()`;
 const escapeRoutes=(id)=>[WHEN(`${id}_agent`,"reply && reply.key === '__agent'",FLOW(`${id}_agent_flow`,'live-agent-requested','reboot'))];
 const rankedDispatch=(id,reason,stay=false,parameters='',shape='')=>({...yieldDispatch(id,'form',`'${reason}'`),onResponse:'continue',responseContext:'Current question: {{asked}}',responseChoices:'ranked',responseVariable:'reply',responseConcernForm:'{{form}}',...(parameters?{responseParameters:parameters}:{}),...(stay?{responseStay:'stay'}:{}),...(shape?{responseShape:shape}:{})});
 // CONCERN (owner 2026-11-11): the nearest form in the chain that declares user_description says what its process does
@@ -637,7 +655,7 @@ const readProviderReply={
  parameters:[{name:'question',type:'string'},{name:'question_es',type:'string'},{name:'choices',type:'array'}],
  variables:vars({question:'',question_es:'',choices:[],asked:'',ranked:[],reply:null}),
  steps:[SET('provider_reply_asked','asked',"language === 'es' && question_es ? question_es : question"),
-  rankedChoices('provider_reply_ranked',`(choices || []).map(function(c){return Object.assign({key:String(c.key),label:(${RANK_LABEL_JS})(c)},c.parameters_of ? {parameters_of:c.parameters_of} : {});})`),
+  rankedChoices('provider_reply_ranked',`(choices || []).map(function(c){return Object.assign({key:String(c.key),label:c.rank_description || (${RANK_LABEL_JS})(c)},c.parameters_of ? {parameters_of:c.parameters_of} : {});})`),
   {id:'provider_reply_dispatch',type:'DISPATCH',onResponse:'continue',responseContext:'Current question: {{asked}}',responseChoices:'ranked',responseVariable:'reply'},
   ...escapeRoutes('provider_reply_escape'),
   SIDE('provider_reply_take',"(cargo.providerReply=reply || {},true)")]
@@ -658,6 +676,7 @@ const RANK_ARGUMENTS_JS=`(function(){
  var group=Array.isArray(spec.any_of) ? spec.any_of.map(function(i){return i.name;}) : null;
  var hits=[],ambiguous=[],unread=[];
  declared.forEach(function(p){
+  if(p.enumNone && !p.reads)return; // Closed arguments qualify the pick unless explicitly bound to another field.
   var said=String(values[p.name]===undefined || values[p.name]===null ? '' : values[p.name]).trim();
   if(!said)return;
   var target=p.reads ? {form:form,name:p.reads} : group ? {form:form,names:group} : {form:form,name:input};
@@ -687,7 +706,7 @@ const gateFormAnswer={
   SET('gate_stay','stay','formMustComplete(cargo,form,input)'),
   // the field's own choices are offered too: a reply that names one in other words is that choice
   SET('gate_choices','choices',"(function(){var own=formInputChain(cargo.forms,form,cargo).filter(function(i){return i.form===form && i.name===input;})[0];return own && own.profile && own.profile.narrative!==true && own.profile.choices || [];})()"),
-  rankedChoices('gate_ranked',`choices.map(function(c){return {key:String(c.key),label:(${RANK_LABEL_JS})(c)};})`),
+  rankedChoices('gate_ranked',`choices.map(function(c){return {key:String(c.key),label:${fieldLabelJS}};})`),
   // the input's own rank_parameters (owner 2026-12-24): a sentence that answers may hold this field's value and others'
   SET('gate_params','params',"contact ? [] : (formInputSpec(cargo,form,input) || {}).rank_parameters || []"),
   SET('gate_contact_params','rank_params',"contact ? contactArguments(cargo.voice) : params.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})"),
@@ -728,8 +747,9 @@ const readFormChoice={
   SET('choice_rank_params','rank_params',"params.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})"),
   SET('choice_chain','chain','formInputChain(cargo.forms, form, cargo)'),
   SET('choice_stay','stay','formMustComplete(cargo,form,input)'),
-  SET('choice_others','others',otherChoicesJS('input','choices || []',"!(i.form===form && i.name===input)")),
-  rankedChoices('choice_ranked',`(choices || []).filter(function(c,i,all){return all.findIndex(function(o){return String(o.key)===String(c.key);})===i;}).map(function(c){return Object.assign({key:String(c.key),label:(${RANK_LABEL_JS})(c)},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {},c.route === 'new_request' ? {route:'new_request'} : {});}).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {});}))`),
+  // Reviewed corrections from this form share the same prices and eligibility as its grouped questions.
+  SET('choice_others','others',`(${offerChoices})(formInputSpec(cargo,form,input)?.rank_descriptions===true && cargo.forms[form].data?.replyGroups,${otherChoicesJS('input','choices || []',"!(i.form===form && i.name===input)",meaningJS("i.form===form ? formInputSpec(cargo,form,input) : formInputSpec(cargo,i.form,i.group || i.name)"))},form,cargo.forms)`),
+  rankedChoices('choice_ranked',`(choices || []).filter(function(c,i,all){return all.findIndex(function(o){return String(o.key)===String(c.key);})===i;}).map(function(c){return Object.assign({key:String(c.key),label:${fieldLabelJS}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters.map(function(p){return p.enumNone ? p : {name:p.name,type:p.type || 'string',description:p.description};})} : {},c.route === 'new_request' ? {route:'new_request'} : {});}).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return p.enumNone ? p : {name:p.name,type:p.type || 'string',description:p.description};})} : {});}))`),
   // A declinable input (docs/copilot-reference.md: declinable) offers the ranker "there is none": its pick answers the
   // field with no value, as the reader's own NONE does.
   SET('choice_none_label','none_label',"(function(){var spec=((cargo.forms[form] || {}).specs || []).filter(function(i){return i.name===input;})[0];return spec && spec.declinable===true ? 'there is none: the caller has no '+String(spec.label || spec.name)+' (it does not apply to them)' : '';})()"),
@@ -785,10 +805,10 @@ const readFormChoice={
 // validators, dependency order and the single confirmation revision.
 // The offer may define more precise meanings than the ordinary field prompt.
 // A null meaning removes an unavailable choice from this ranking only.
-function offerChoices(config, choices) {
-   if (!config?.meanings) return choices;
-   const meanings=config.meanings;
-   return choices.filter(c=>meanings[c.key]!==null).map(c=>({...c,label:meanings[c.key] || c.label}));
+function offerChoices(config, choices, form, forms) {
+   // Corrections inherited by a nested question use the prices and availability of their own form.
+   const meaning = c => (!form || c.owner.form === form ? config : forms[c.owner.form]?.data?.replyGroups)?.meanings?.[c.key];
+   return choices.filter(c=>meaning(c)!==null).map(c=>({...c,label:meaning(c) || c.label}));
 }
 
 function confirmationGroups(config, others, decline) {
@@ -809,8 +829,10 @@ function groupedReadings(cargo, form, chain, others, shape, reply, partial, coll
    // A plain decline belongs to the menu that asked. A correction or a question still takes precedence over a NO.
    if(shape.decline && (groups.route==='abort' || (groups.agreement==='no' && groups.question==='keep' && shape.groups.every(g=>groups[g.field]==='keep')))){
       const menu=formInputChain(cargo.forms,collector,cargo);
-      const read=readFormAnswer(shape.decline,menu,{form:collector,name:input},shape.decline,[]);
-      return {hits:enrichFormMatches(read,menu,collector,[input],input).hits,clarify:[],outcome:'changed'};
+      const members=formInputSpec(cargo,collector,input).any_of;
+      const name=members?.find(m=>m.profile?.choices?.some(c=>c.key===shape.decline))?.name || input;
+      const read=readFormAnswer(shape.decline,menu,{form:collector,name},shape.decline,[]);
+      return {hits:enrichFormMatches(read,menu,collector,[name],input).hits,clarify:[],outcome:'changed'};
    }
    const add=(hit)=>{
       if(!hits.some(h=>h.form===hit.form && h.name===hit.name && h.value===hit.value)) hits.push(hit);
@@ -872,13 +894,14 @@ const readConfirmReply={
  parameters:[{name:'form',type:'string'},{name:'collector',type:'string',description:'The form collecting an input instead of a confirmation'},{name:'input',type:'string',description:'The input being collected'},{name:'confirmation',type:'string'},{name:'question',type:'string'},{name:'question_es',type:'string'},{name:'named_fields',type:'boolean'},{name:'reply_context',type:'string'},{name:'rank_parameters',type:'array'},{name:'invites',type:'array'},{name:'partial',type:'array',description:'Fields recognized in an incomplete reply that may need clarification.'}],
  variables:vars({collector:'',input:'',decline:null,partial:[],confirmation:'',question:'',question_es:'',asked:'',ranked:[],reply:null,chain:null,others:[],fields:[],field:null,picked:null,reading:null,named_fields:false,prompt:null,field_arguments:[],corrections:[],reply_context:'',stay:false,rank_parameters:[],invites:[],rank_params:[],edits:[],edit:null,edit_hits:[],args:null,groupShape:null,batch:null,askField:''}),
  steps:[// confirm.reply_context: what the form says a reply may contain, for the ranker and the extraction (never spoken)
-  SET('confirm_decline','decline',"collector && collector!==form && cargo.forms[collector].specs.find(s=>s.name===input)?.profile?.choices?.find(c=>c.key===cargo.forms[collector].data.replyToParent?.[input]) || null"),
+  // A decline belongs to the question that offers it, including a member of an any_of input.
+  SET('confirm_decline','decline',"(function(){if(!collector)return null;const spec=formInputSpec(cargo,collector,input),data=cargo.forms[collector].data,key=(collector===form?data.replyGroups?.decline:data.replyToParent)?.[input];return key && (spec.any_of || [spec]).flatMap(s=>s.profile?.choices || []).find(c=>c.key===key) || null;})()"),
   SET('confirm_asked','asked',"(language === 'es' && question_es ? question_es : question)+(reply_context ? ' '+reply_context : '')+(decline ? ' NO means '+decline.label+'. Declining or postponing the transaction answers NO. A change to this transaction is still a correction.' : collector ? ' This asks for a field. A refusal to proceed with the transaction is a withdrawal (abort).' : '')"),
   SET('confirm_stay','stay',"formMustComplete(cargo,collector || form,input || '__confirm')"),
   SET('confirm_chain','chain','formInputChain(cargo.forms, form, cargo)'),
   // a proposal's confirmation belongs to its parent's input: a correction names another of that input's choices
   SET('confirm_prompt','prompt',"cargo.forms[form] && cargo.forms[form].proposalPrompt ? {form:cargo.forms[form].parent,name:cargo.forms[form].proposalPrompt.input} : null"),
-  SET('confirm_others','others',`(${offerChoices})(cargo.forms[form].data?.replyGroups,${otherChoicesJS("''",'[]',"(prompt ? i.form===prompt.form && i.name===prompt.name : i.form===form)")})`),
+  SET('confirm_others','others',`(${offerChoices})(cargo.forms[form].data?.replyGroups,${otherChoicesJS("''",'[]',"(prompt ? i.form===prompt.form && i.name===prompt.name : i.form===form)",meaningJS("formInputSpec(cargo,i.form,i.name)"))})`),
   // confirm.named_fields: a field read back may be corrected in the caller's own words ('es Long Beach' at an address
   // read back with the ZIP code's city): each named input of this form that holds a value is offered, and a pick asks
   // that input again, so the caller's value replaces the one read back
@@ -889,7 +912,7 @@ const readConfirmReply={
   // with only its date, and the amount and a second charge said after it were 'not caught' three times): its read-back may be
   // added to or replaced in the caller's own words. ADD appends the reply, REPLACE puts it in place; the form is confirmed again.
   SET('confirm_edits','edits',"(chain || []).filter(function(i){var v=cargo.forms[form] && cargo.forms[form].values;return i.form===form && i.confirm_edit===true && i.profile && i.profile.kind==='text' && v && typeof v[i.name]==='string' && !!v[i.name].trim();}).reduce(function(all,i){var l=String(i.label || i.name);return all.concat([{key:'add:'+i.name,label:'add: gives more details for the '+l+' read back, keeping what it says',owner:{form:i.form,name:i.name},mode:'add'},{key:'replace:'+i.name,label:'replace: says the '+l+' read back is wrong and gives a different one instead',owner:{form:i.form,name:i.name},mode:'replace'}]);},[])"),
-  rankedChoices('confirm_ranked_choices',"[{key:'yes',label:'yes: agrees to what the question asks to confirm'}].concat([{key:'no',label:'no: declines or refuses what the question asks to confirm'}]).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})} : {});})).concat(fields.map(function(c){return {key:c.key,label:c.label,parameters:field_arguments};})).concat(edits.map(function(c){return {key:c.key,label:c.label};}))"),
+  rankedChoices('confirm_ranked_choices',"[{key:'yes',label:'yes: agrees to what the question asks to confirm'}].concat([{key:'no',label:'no: declines or refuses what the question asks to confirm'}]).concat(others.map(function(c){return Object.assign({key:c.key,label:c.label},c.parameters ? {parameters:c.parameters.map(function(p){return p.enumNone ? p : {name:p.name,type:p.type || 'string',description:p.description};})} : {});})).concat(fields.map(function(c){return {key:c.key,label:c.label,parameters:field_arguments};})).concat(edits.map(function(c){return {key:c.key,label:c.label};}))"),
   // confirm.rank_parameters: values extracted when the ranker says the reply answers (owner 2026-11-06), read as RANK_ARGUMENTS_JS says
   SET('confirm_rank_params','rank_params',"(Array.isArray(rank_parameters) ? rank_parameters : []).map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})"),
   SET('confirm_groups','groupShape',`(${confirmationGroups})(cargo.forms[form].data && cargo.forms[form].data.replyGroups,others,decline?.key)`),
@@ -918,10 +941,11 @@ const readConfirmReply={
    var values=reply && reply.key!==undefined ? (reply.arguments || {}) : (reply || {});
    var hits=[];
    declared.forEach(function(p){
+    if(p.enumNone && !p.reads)return;
     var said=String(values[p.name]===undefined || values[p.name]===null ? '' : values[p.name]).trim();
     if(!said)return;
     var target=p.reads ? {form:form,name:p.reads} : {form:form,name:'',invites:Array.isArray(invites) ? invites : []};
-    enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, ''), chain, form).hits.filter(function(h){return !(p.said_only && h.absent);}).forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});
+    enrichFormMatches(readArgument(said, cargo.choiceText, chain, target, p.enumNone ? said : ''), chain, form).hits.filter(function(h){return !(p.said_only && h.absent);}).forEach(function(h){h=Object.assign({},h,{origin:'rank_argument',argument:p.name});if(!hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)===String(h.value);}))hits.push(h);});
    });
    return hits.some(function(h){return hits.some(function(o){return o.form===h.form && o.name===h.name && String(o.value)!==String(h.value);});}) ? {hits:[]} : {hits:hits};
   })()`),
@@ -955,8 +979,8 @@ const accept = {
       SET('ca_expand','hits','expandFormActivations(cargo, hits)'),
       SET('ca_partition','ca_partition','exclusiveFormReadings(cargo, hits)'),
       // Values the request carried (nothing asked yet) that conflict are asked when the form asks their input (owner 2026-11-17,
-      // deferFormClarification); the rest of the batch is accepted now. A conflict in a reply is asked at once, below.
-      SET('ca_defer_check','ca_defer',"ca_partition.ambiguous.length > 1 && ca_partition.ambiguous.every(function (h) { return h.origin === 'activation'; })"),
+      // deferFormClarification); the rest of the batch is accepted now. A reply can also name alternatives before their prerequisites are available.
+      SET('ca_defer_check','ca_defer',"ca_partition.ambiguous.length > 1 && ca_partition.ambiguous.every(function (h) { return h.origin === 'activation' || (h.origin === 'rank_argument' && !formReadingReady(cargo,h)); })"),
       WHEN('ca_defer_store','ca_defer',SIDE('ca_defer_keep','deferFormClarification(cargo, ca_partition.ambiguous)')),
       WHEN('ca_defer_rest','ca_defer && ca_partition.hits.length > 0',FLOW('ca_defer_accept','collect-input-accept','call',{hits:'{{ca_partition.hits}}'})),
       WHEN('ca_defer_return','ca_defer',END('ca_deferred_end')),
@@ -1034,7 +1058,7 @@ const disambiguate = {
       // The question names a choice in its customer words (form_client), never in the ranker's label (owner 2026-12-27); the ranker keeps its own (di_shown).
       SET('di_name','di_named',"readings.map(function (r, i) { if (!r.pii && r.profile && r.profile.kind === 'choice') { var c = (r.profile.choices || []).filter(function (x) { return x.key === String(r.value); })[0] || {}; return String((c.form_client || {}).label || c.label || ''); } else { return di_shown[i]; } })"),
       SET('di_show_es','di_shown_es',"readings.map(function (r, i) { if (r.pii) { return ''; } else if (r.profile && r.profile.kind === 'choice') { var c = (r.profile.choices || []).filter(function (x) { return x.key === String(r.value); })[0] || {}; return String((c.form_client || {}).label_es || c.label_es || c.label || ''); } else { return di_shown[i]; } })"),
-      SET('di_build', 'di_choices', "readings.map(function (r, i) { var own = String(r.label + ' ' + r.label_es).toLowerCase().split(/\\s+/).filter(function (w) { return w.length > 3 && !readings.some(function (o, j) { return j !== i && String(o.label + ' ' + o.label_es).toLowerCase().split(/\\s+/).indexOf(w) > -1; }); }); var params = r.option === true || r.pii ? {} : { parameters: [{ name: r.name, type: 'string', description: 'The ' + r.label + ' (' + r.label_es + ') the reply states for itself, exactly as said, when it states one' }] }; return Object.assign(di_differ ? { key: 'r' + i, label: r.label + (di_shown[i] ? ' ' + di_shown[i] : ''), phrases: [di_keys[i], r.label, r.label_es], exact: true } : { key: 'r' + i, phrases: [di_keys[i], r.label, r.label_es].concat(own), exact: true }, params); })"),
+      SET('di_build', 'di_choices', "readings.map(function (r, i) { var own = String(r.label + ' ' + r.label_es).toLowerCase().split(/\\s+/).filter(function (w) { return w.length > 3 && !readings.some(function (o, j) { return j !== i && String(o.label + ' ' + o.label_es).toLowerCase().split(/\\s+/).indexOf(w) > -1; }); }); var params = r.option === true || r.pii ? {} : { parameters: [{ name: r.name, type: 'string', description: 'The ' + r.label + ' (' + r.label_es + ') the reply states for itself, exactly as said, when it states one' }] }; var meaning = di_differ ? r.label + (di_shown[i] ? ' ' + di_shown[i] : '') : 'The caller means the ' + r.label + (r.label_es && r.label_es !== r.label ? ' (' + r.label_es + ')' : ''); return Object.assign(di_differ ? { key: 'r' + i, label: meaning, phrases: [di_keys[i], r.label, r.label_es], exact: true } : { key: 'r' + i, phrases: [di_keys[i], r.label, r.label_es].concat(own), exact: true }, {description: meaning}, params); })"),
       // Every choice here is EXACT: only a whole key, label or label word picks (owner 2026-12-17: tight lexical parser, else the
       // reply goes on; prod 12-16 17:11 CA130fbb "Monto de la cuenta, 50 50 215 dólares." at "¿50 es su monto o su subcuenta?" was
       // picked by "monto" inside the sentence and the $215 it named was dropped). Until 2026-12-17 the same-value choices matched anywhere.
@@ -1053,7 +1077,7 @@ const disambiguate = {
       // answers with a value ("Monto, 215 dólares.") is read with that value. Until 2026-12-17 one value read two ways had no ranker:
       // WHEN('di_ask_plain','!di_differ',FLOW('di_ask', 'ask-choice', 'call', { question: '{{di_prompt}}', question_es: '{{di_prompt_es}}', choices: '{{di_choices}}', accept_other: true, digits: { min: 1, max: 1 } })),
       SIDE('di_args_clear','(cargo.rankedArguments = null, true)'),
-      FLOW('di_ask_values', 'ask-choice', 'call', { question: '{{di_prompt}}', question_es: '{{di_prompt_es}}', choices: '{{di_choices}}', digits: { min: 1, max: 1 }, rank: 'insist' }),
+      FLOW('di_ask_values', 'ask-choice', 'call', { question: '{{di_prompt}}', question_es: '{{di_prompt_es}}', choices: '{{di_choices}}', digits: { min: 1, max: 1 }, rank: 'insist', rank_descriptions: true }),
       SIDE('di_answered','answerResetsFormReplays(cargo,di_form)'),
       SET('di_picked', 'di_pick', "/^r\\d+$/.test(String(cargo.choice || '')) ? [readings[Number(String(cargo.choice).slice(1))]] : null"),
       // The ranker's argument for the picked input is read by the form's own reader (readArgument, which grounds an amount in the
@@ -1367,16 +1391,17 @@ const providerUnanswered = {
    ],
 };
 
+const providerMeaning = choice => `provides.menu.rank_descriptions === true ? { rank_description: ${choice}.description } : {}`;
 const providerMenu = {
    id: 'provider-menu', name: 'ProviderMenu', version: '1.2.0', scope: 'isolated',
    description: "Worker: after a provider answered, offer its menu (provides.menu: question(_voice)(_es) with {verb} / {name}; choices [{ key, phrases, flow, exact, set }]; done { phrases, say(_es) }). A fact or set named by its words is answered and the menu comes back (only when the phrase is the whole reply, unless menu.whole_phrases is false; a phrase inside a sentence goes to the reply ranker, whose no-pick is the host's); an action runs its flow (replace) after setting its `set` cargo fields; done says goodbye. Other phrases: DISPATCH. No phrases: asked once more, then 'anything else?'. Params: provides, retry.",
    parameters: [{ name: 'provides', type: 'object', description: 'The provider catalog' }, { name: 'retry', type: 'string', description: "'1' on the re-ask" }],
-   variables: vars({ retry: '', pm_q: '', pm_q_es: '', pm_choices: [], pm_key: '', pm_keys: [], pm_contained:false, pm_also: [], pm_args: {}, pm_close:false, pm_flow: '', pm_bye: '', pm_bye_es: '', pm_who: '', pm_sorry: '', pm_sorry_es: '' }),
+   variables: vars({ retry: '', pm_q: '', pm_q_es: '', pm_context: null, pm_choices: [], pm_key: '', pm_keys: [], pm_contained:false, pm_also: [], pm_args: {}, pm_close:false, pm_flow: '', pm_bye: '', pm_bye_es: '', pm_who: '', pm_sorry: '', pm_sorry_es: '' }),
    steps: [
       SET('pm_name', 'pm_who', NAME_JS),
       SET('pm_question', 'pm_q', `(function () { ${RENDER_JS} var m = provides.menu; var t = cargo.voice && m.question_voice ? m.question_voice : m.question; return (retry === '1' ? sorryNotCaught('en', cargo) : '') + fill(t, {}, null, 'en', { name: pm_who, verb: cargo.verb || (cargo.voice ? 'say' : 'type') }); })()`),
       SET('pm_question_es', 'pm_q_es', `(function () { ${RENDER_JS} var m = provides.menu; var t = cargo.voice && (m.question_voice_es || m.question_voice) ? (m.question_voice_es || m.question_voice) : (m.question_es || m.question); return (retry === '1' ? sorryNotCaught('es', cargo) : '') + fill(t, {}, null, 'es', { name: pm_who, verb: cargo.verb_es || (cargo.voice ? 'diga' : 'escriba') }); })()`),
-      SET('pm_build', 'pm_choices', "provides.facts.concat(provides.sets || []).filter(function (f) { return Array.isArray(f.phrases ?? f.words) && (f.phrases ?? f.words).length; }).map(function (f) { return Object.assign({ key: 'fact:' + f.key, phrases: f.phrases ?? f.words }, f.description ? { label: f.description } : {}); }).concat((provides.menu.choices || []).map(function (c) { return Object.assign({ key: 'act:' + c.key, phrases: c.phrases ?? c.words, exact: c.exact === true }, c.label ? { label: c.label } : {}, c.read_arguments === true ? { parameters_of: c.flow } : {}); })).concat(provides.menu.done ? [Object.assign({ key: 'done', phrases: provides.menu.done.phrases ?? provides.menu.done.words, exact: true }, provides.menu.done.label ? { label: provides.menu.done.label } : {})] : [])"),
+      SET('pm_build', 'pm_choices', `provides.facts.concat(provides.sets || []).filter(function (f) { return Array.isArray(f.phrases ?? f.words) && (f.phrases ?? f.words).length; }).map(function (f) { return Object.assign({ key: 'fact:' + f.key, phrases: f.phrases ?? f.words }, f.description ? { label: provides.menu.rank_descriptions === true && f.label || f.description } : {}, ${providerMeaning('f')}); }).concat((provides.menu.choices || []).map(function (c) { return Object.assign({ key: 'act:' + c.key, phrases: c.phrases ?? c.words, exact: c.exact === true }, c.label ? { label: c.label } : {}, ${providerMeaning('c')}, c.read_arguments === true ? { parameters_of: c.flow } : {}); })).concat(provides.menu.done ? [Object.assign({ key: 'done', phrases: provides.menu.done.phrases ?? provides.menu.done.words, exact: true }, provides.menu.done.label ? { label: provides.menu.done.label } : {}, ${providerMeaning('provides.menu.done')})] : [])`),
       FLOW('pm_ask', 'ask-choice', 'call', { question: '{{pm_q}}', question_es: '{{pm_q_es}}', choices: '{{pm_choices}}', accept_other: true, digits: { min: 1, max: 1 }, exit_context: '{{provides.subject}}', exit_context_es: '{{provides.subject_es}}' }),
       // A declared terminal phrase (for example "no thanks") may also fit a shorter action
       // after courtesy stripping ("no"). Resolve only that overlap; fact ownership and the
@@ -1391,7 +1416,9 @@ const providerMenu = {
       // Who asked: provide-data knows the reply came back from this menu (same words, this turn), and whether the ranker read a menu
       // phrase in it (a reply with no phrase the ranker read is not that: intent detection's fact is answered).
       SIDE('pm_mark_reply', "(provides.menu.unanswered ? cargo.providerAsked = { subject: String(provides.subject || ''), input: String(cargo.choiceText || ''), ranked: pm_contained && pm_key !== 'other' } : null, true)"),
-      WHEN('pm_rank', 'pm_contained', FLOW('pm_read_reply', 'read-provider-reply', 'call', { question: '{{pm_q}}', question_es: '{{pm_q_es}}', choices: '{{pm_choices}}' })),
+      // A provider can speak the offer inside the answer. Only the ranker needs the question again.
+      SET('pm_rank_context','pm_context',`(function(){var from=provides.menu.rank_question_from;var read=${PATH_JS};return {en:from && read(provides.source.result+'.'+from) || pm_q,es:from && read(provides.source.result+'.'+from+'_es') || pm_q_es};})()`),
+      WHEN('pm_rank', 'pm_contained', FLOW('pm_read_reply', 'read-provider-reply', 'call', { question: '{{pm_context.en}}', question_es: '{{pm_context.es}}', choices: '{{pm_choices}}' })),
       SET('pm_ranked_also', 'pm_also', "pm_contained ? ((cargo.providerReply || {}).also || []) : []"),
       SET('pm_ranked_key', 'pm_key', "pm_contained ? String((cargo.providerReply || {}).key || '') : pm_key"),
       // read_arguments: what the reply says for the flow the pick starts ("pay the past due", "pay 100 on the loan"), marked as extracted from the

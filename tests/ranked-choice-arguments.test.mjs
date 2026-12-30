@@ -34,7 +34,9 @@ function sendCopy(language = 'en') {
 }
 const MEDIUM = /by text or by email|por mensaje de texto o por correo/;
 await check('SendCopy offer: a YES that says how to send it is not asked the medium again (ranker + extraction)', async () => {
-   for (const [language, said, words] of [['en', 'Yes, by email please', 'by email'], ['es', 'Sí, por correo', 'por correo']]) {
+   for (const [language, said, words] of [['en', 'Yes, by email please', 'by email'], ['es', 'Sí, por correo', 'por correo'],
+      ['en', 'No email, please send a text message', 'text message'],
+      ['es', 'No tengo correo, mándeme un mensaje de texto', 'mensaje de texto']]) {
       reset();
       const t = sendCopy(language);
       assert.match(await t.say('send me that', {flow: 'SendCopy', arguments: {}}), /last answer|última respuesta/);
@@ -42,9 +44,19 @@ await check('SendCopy offer: a YES that says how to send it is not asked the med
       const r = await t.say(said);
       assert.equal(rank.seen.length, 1, 'the ranker read it');
       assert.doesNotMatch(r, MEDIUM, r);
-      assert.match(r, /email|correo/i, r);
+      assert.match(r, words.includes('text') ? /phone|teléfono/i : /email|correo/i, r);
    }
 });
+await check('SendCopy offer: a complete refusal stays lexical', async () => {
+   for (const reply of ['No', 'No gracias', 'No thanks', '2']) {
+      reset();
+      const t = sendCopy('en');
+      await t.say('send me that', {flow: 'SendCopy', arguments: {}});
+      assert.match(await t.say(reply), /Tell me what/);
+      assert.equal(rank.seen.length, 0);
+   }
+});
+
 await check('SendCopy offer: an extracted medium that is no medium is not taken; a whole YES is lexical and asks the medium', async () => {
    reset();
    let t = sendCopy();

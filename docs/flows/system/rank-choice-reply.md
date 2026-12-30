@@ -9,6 +9,7 @@
   - `question`: The question (English)
   - `question_es`: The question (Spanish)
   - `choices`: [{key, label?, phrases, parameters?}] as ask-choice takes them; a choice's parameters ([{name, type?, description}]) are extracted when the ranker picks it
+  - `rank_descriptions`: Use each reviewed choice's description for ranking only.
   - `insist`: Only the declared choices; a new request stays
   - `firm`: Never offer 'yes'
 - **Calls:** no other flow
