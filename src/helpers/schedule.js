@@ -281,21 +281,45 @@ function hourOf(h, m, ampm, part) {
    return hhmmOf(hour * 60 + minute);
 }
 
+// A weekday without an explicit date belongs to the week under discussion, even when only Monday was offered.
+// Across weeks use only dates actually in the request or offer. Never manufacture a date in the past.
+function discussedDays(contextDates, today) {
+   const dates = [...new Set(contextDates || [])].filter(d => d >= today).sort();
+   if (!dates.length) return [];
+   const monday = addDays(dates[0], -DAYS.indexOf(dayOf(dates[0])));
+   if (dates.at(-1) >= addDays(monday, 7)) return dates;
+   return DAYS.map((_, i) => addDays(monday, i)).filter(d => d >= today);
+}
+
 /**
  * The days, weeks and months a caller may mean, as the ranker's choices, for words readWhen({whole:true}) does not read. Each has
  * the preference it stands for: { dates } | { later } | { any } | {} (another day, not said which: it is asked). `date` is a date further
  * out, whose day the ranker's argument extraction gives as YYYY-MM-DD.
  */
-export function whenOptions({ now = Date.now(), timezone = 'UTC', days = 60 } = {}) {
+export function whenOptions({ now = Date.now(), timezone = 'UTC', days = 60, contextDates } = {}) {
    const today = todayIn(timezone, now);
    const span = Math.max(7, Math.min(120, Number(days) || 60));
-   const named = (date) => `${DAY_NAMES.en[dayOf(date)]}, ${MONTH_NAMES.en[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8))}`;
+   const calendarDate = date => `${MONTH_NAMES.en[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8))}`;
+   const named = date => `${DAY_NAMES.en[dayOf(date)]}, ${calendarDate(date)}`;
    const run = (from, to) => { const out = []; for (let d = from; d <= to; d = addDays(d, 1)) { out.push(d); } return out; };
    const last = addDays(today, span);
    const options = [];
-   for (const date of run(today, addDays(today, Math.min(span, 20)))) {
+   const discussed = discussedDays(contextDates, today);
+   const dates = new Set(run(today, addDays(today, Math.min(span, 20))));
+   if (discussed.length <= 7) {
+      for (const date of discussed) if (date <= last) dates.add(date);
+   }
+   for (const date of dates) {
       const near = { [today]: ' (today)', [addDays(today, 1)]: ' (tomorrow)', [addDays(today, 2)]: ' (the day after tomorrow)' }[date] || '';
-      options.push({ key: `day:${date}`, label: `${named(date)}${near}`, preference: { dates: [date] } });
+      // Keep every explicit calendar date available. Only the discussed date claims the bare weekday.
+      const same = discussed.filter(d => dayOf(d) === dayOf(date));
+      const label = !same.length ? named(date) : same.length === 1 && same[0] === date
+         ? DAY_NAMES.en[dayOf(date)] + ' or ' + calendarDate(date) : calendarDate(date);
+      options.push({ key: `day:${date}`, label: label + near, preference: { dates: [date] } });
+   }
+   for (const day of DAYS) {
+      const matches = discussed.filter(d => dayOf(d) === day);
+      if (matches.length > 1) options.push({ key: 'weekday:' + day, label: DAY_NAMES.en[day] + ' without a date', preference: { dates: [], clarify: matches } });
    }
    const monday = addDays(today, 7 - DAYS.indexOf(dayOf(today)));
    for (let w = 0, start = monday; start <= last && w < 9; w++, start = addDays(start, 7)) {
@@ -325,12 +349,12 @@ export function whenOptions({ now = Date.now(), timezone = 'UTC', days = 60 } = 
  * from Friday" is not Friday, "not this week" is not this week). What it does not read is for the ranker (whenOptions). Days that each
  * have their own time ("tomorrow morning or Friday afternoon") are { either: true, dates: [] }, which no time fits: ask which one first.
  */
-export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, whole = false } = {}) {
+export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, whole = false, contextDates } = {}) {
    let t = HOLIDAYS.reduce((said, [re, date]) => said.replace(re, date), ` ${fold(text).replace(/([a-z])-(?=[a-z])/g, '$1 ').replace(/['’]/g, '')} `);
    // "tomorrow morning or Friday afternoon": each day has its own time, and one preference holds one time. Never crossed; asked.
    if (whole) {
       const clauses = String(text ?? '').split(/[,;]/).flatMap((piece) => fold(piece).split(/\b(?:or|o|and|y|but|pero)\b(?!\s*(?:a )?(?:las? )?\d)/))
-         .map((piece) => readWhen(piece, { now, timezone, days })).filter((read) => read && read.dates && (read.from || read.to || read.at));
+         .map((piece) => readWhen(piece, { now, timezone, days, contextDates })).filter((read) => read && read.dates && (read.from || read.to || read.at));
       const differ = (key) => new Set(clauses.map((read) => JSON.stringify(key(read)))).size > 1;
       if (differ((read) => read.dates) && differ((read) => [read.from, read.to, read.at])) { return { either: true, dates: [] }; } else { /* one time for the days said */ }
    } else {
@@ -427,6 +451,7 @@ export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, 
       // not today
    }
    const monday = addDays(today, 7 - DAYS.indexOf(dayOf(today)));
+   const discussed = discussedDays(contextDates, today);
    const weekFrom = (start) => Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter((d) => d >= today);
    const weekOf = (date) => weekFrom(addDays(date, -DAYS.indexOf(dayOf(date))));
 
@@ -507,6 +532,8 @@ export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, 
       if (/^(?:day|dia)/.test(ahead[2])) { addDates([date]); } else { within = weekOf(date); }
    } else if (take(/\b(?:the )?week after next(?: week)?\b|\b(?:la )?(?:semana (?:despues de|siguiente a)|subsiguiente a) la (?:proxima(?: semana)?|semana proxima|(?:semana )?que viene)\b|\bla semana subsiguiente\b/)) {
       within = weekFrom(addDays(monday, 7));
+   } else if (discussed.length && take(/\b(?:the week after|la semana siguiente)\b/)) {
+      within = weekOf(addDays(discussed.at(-1), 7));
    } else if (take(/\b(?:next week|(?:de )?la semana que viene|(?:de )?la proxima semana|(?:de )?la semana proxima)\b/)) {
       within = weekFrom(monday);
    } else if (take(/\b(?:this week|esta semana)\b/)) {
@@ -550,12 +577,15 @@ export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, 
       for (const word of words) {
          const plural = take(new RegExp(`\\b(?:${word}s|(?:los|todos los) ${word}s?)\\b`));
          const next = plural ? null : take(new RegExp(`\\b(?:next|el proximo|este proximo) ${word}\\b`));
-         const single = plural || next ? null : take(new RegExp(`\\b${word}\\b`));
+         const current = plural || next ? null : take(new RegExp(`\\b(?:this|este) ${word}\\b`));
+         const single = plural || next ? null : current || take(new RegExp(`\\b${word}\\b`));
          const matching = pool.filter((d) => dayOf(d) === day && !(next && d === today));
          if (plural || (single && (within || every))) {
             weekdays.push(matching);
          } else if (next || single) {
-            weekdays.push(matching.slice(0, 1));
+            const contextual = single && !current && !exact.length ? discussed.filter(d => dayOf(d) === day) : [];
+            if (contextual.length > 1) out.clarify = contextual;
+            weekdays.push(contextual.length ? contextual : matching.slice(0, 1));
          } else {
             // not this weekday
          }
@@ -597,6 +627,7 @@ export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, 
    for (const key of ['from', 'to', 'at']) {
       if (out[key] === null) { delete out[key]; } else { /* read */ }
    }
+   if (out.clarify) out.dates = [];
    return Object.keys(out).length ? out : null;
 }
 
@@ -617,7 +648,7 @@ export function readWhen(text, { now = Date.now(), timezone = 'UTC', days = 60, 
  * A slot fits a preference when it starts inside its dates and from/to (a window when it overlaps from/to). The first
  * calendar (in the order given) with room takes the slot; a time two calendars share is offered once.
  */
-export function openSlots({ hours, calendars, service, busy = [], preference = null, now = Date.now(), zip = '', calendar = '', count = 3 } = {}) {
+export function openSlots({ hours, calendars, service, busy = [], preference = null, now = Date.now(), zip = '', calendar = '', count = 3, nearby = false } = {}) {
    const svc = service || {};
    const tz = hours?.timezone || 'UTC';
    const nowMs = toEpoch(now);
@@ -632,6 +663,7 @@ export function openSlots({ hours, calendars, service, busy = [], preference = n
    const wantFrom = pref.at ? minutesOf(pref.at) : (pref.from && HHMM.test(pref.from) ? minutesOf(pref.from) : 0);
    const wantTo = pref.at ? minutesOf(pref.at) + 1 : (pref.to === '24:00' ? 1440 : (pref.to && HHMM.test(pref.to) ? minutesOf(pref.to) : 1440));
    const wantDates = Array.isArray(pref.dates) ? new Set(pref.dates) : null; // an empty list matches no day, never every day
+   const nearest = nearby && pref.at && wantDates?.size === 1;
    const skill = String(svc.skill || '').toLowerCase();
    const cals = (Array.isArray(calendars) && calendars.length ? calendars : [{ key: '' }]).filter((c) =>
       c && (!calendar || c.key === calendar) && zipCovered(c.zips, zip) &&
@@ -654,12 +686,18 @@ export function openSlots({ hours, calendars, service, busy = [], preference = n
       if (svc.time === 'window') {
          for (const w of validRanges(svc.windows)) {
             const from = minutesOf(w.open), to = minutesOf(w.close);
-            if (from < wantTo && to > wantFrom) { spans.push([from, to]); } else { /* outside the preference */ }
+            if (nearest || (from < wantTo && to > wantFrom)) { spans.push([from, to]); } else { /* outside the preference */ }
          }
       } else {
          for (let from = 0; from + length <= 1440; from += step) {
-            if (from >= wantFrom && from < wantTo) { spans.push([from, from + length]); } else { /* outside the preference */ }
+            if (nearest || (from >= wantFrom && from < wantTo)) { spans.push([from, from + length]); } else { /* outside the preference */ }
          }
+      }
+      // One requested clock time on one day. Try that slot first, then the nearest alternatives on the same day.
+      const fits = ([from, to]) => svc.time === 'window' ? from <= wantFrom && wantFrom < to : from === wantFrom;
+      if (nearest) {
+         const distance = span => fits(span) ? -1 : Math.abs(span[0] - wantFrom);
+         spans.sort((a, b) => distance(a) - distance(b));
       }
       for (const [from, to] of spans) {
          const start = epochOf(date, from, tz);
@@ -690,13 +728,13 @@ export function openSlots({ hours, calendars, service, busy = [], preference = n
             slot.label = slotToWords(slot, 'en', today);
             slot.label_es = slotToWords(slot, 'es', today);
             slots.push(slot);
-            if (slots.length >= count) { break; } else { /* room for more */ }
+            if (slots.length >= count || (nearest && fits([from, to]))) { break; } else { /* room for more */ }
          } else {
             // no calendar has room
          }
       }
    }
-   return slots;
+   return nearest ? slots.sort((a, b) => a.from.localeCompare(b.from)) : slots;
 }
 
 /**

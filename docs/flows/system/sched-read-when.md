@@ -17,7 +17,7 @@
 ```mermaid
 flowchart TD
    START(("start"))
-   n0["set zone, pref, options, ranked"]
+   n0["set zone, context, pref, options, ranked"]
    START --> n0
    c1{"case"}
    n0 --> c1
