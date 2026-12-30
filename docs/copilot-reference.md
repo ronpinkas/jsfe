@@ -132,7 +132,7 @@ A form declaration has top-level common fields and `form:{inputs:[...]}`. Do not
 | `introduction`, `introduction_es` | Plain text said once before the first question; a web card shows it at its top. |
 | `before`, `after` | Ordinary step arrays before collection and after completed collection/confirmation. |
 | `validator` | Whole-form validation worker, called with `{form,values}`. |
-| `confirm`, `before_confirm`, `declined` | Confirmation descriptor, preceding steps and declined step array. |
+| `confirm`, `before_confirm`, `declined` | Confirmation descriptor, preceding steps and the steps a NO to the confirmation runs (each a normal step, such as a SAY). A version 2 declaration needs nothing else: its `<id>-declined` worker is generated unless the set has one. |
 | `confirmation_condition` | JavaScript expression deciding whether declared confirmation applies; default true. |
 | `stop` | Internal condition used by the collection loop to stop a context service. |
 | `close_on_stop` | Close that stopped service without returning an incomplete child value. |

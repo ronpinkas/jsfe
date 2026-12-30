@@ -363,6 +363,12 @@ const ACTIONS={
    cancel:{action:'cancel_appointment',effect:'cancel',ok:'cancelled'},
 };
 const OWN_STEP='sched_begin';
+// what NO to the read-back says; a form that authored its own `declined` keeps it
+const DECLINED={
+   book:["Okay, I haven't booked it.",'De acuerdo, no la he reservado.'],
+   move:['Okay, your appointment stays as it was.','De acuerdo, su cita queda como estaba.'],
+   cancel:["Okay, I haven't cancelled it.",'De acuerdo, no la he cancelado.'],
+};
 const clone=value=>JSON.parse(JSON.stringify(value));
 
 /**
@@ -383,6 +389,7 @@ export function attachScheduling(declaration, {service = '', op = 'book', settin
    form.inputs=[...clone(fixed),...own];
    form.before=[{id:OWN_STEP,type:'FLOW',value:'sched-start',callType:'call',parameters:{form:'{{form_instance}}',service,op,settings:clone(settings)}},...(form.before || []).filter(step=>step && step.id!==OWN_STEP)];
    form.confirm={question:'{{cargo.schedulingConfirm.question}}',question_es:'{{cargo.schedulingConfirm.question_es}}'};
+   form.declined ||= [{id:'sched_declined',type:'SAY',value:DECLINED[op][0]+' Is there anything else I can help you with?',value_es:DECLINED[op][1]+' ¿Hay algo más en lo que pueda ayudarle?'}];
    const a=ACTIONS[op];
    flow.performs=[{action:a.action,effect:a.effect,flow:'sched-execute',confirm:{exact:true},outcomes:{[a.ok]:'resolved',taken:'unresolved',failed:'unresolved',unknown:'unresolved'}}];
    flow.prepare='sched-prepare';

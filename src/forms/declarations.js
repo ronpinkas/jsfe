@@ -1,6 +1,7 @@
 /** JSON declarations lower through the same authoring builders as programmatic declarations. */
+import {declinedFlow} from './flows.js';
 import {Form,Provider,Performer,Worker} from './authoring.js';
-import {linkFormSchemas,validateFlowContracts} from './contracts.js';
+import {defineWorker,linkFormSchemas,validateFlowContracts} from './contracts.js';
 import {compileFormPrompts} from './prompt-compiler.js';
 import {withSafetyRevision} from './continuation-safety.js';
 import {capturedAuthorSpec,copyAuthorSpec,authoredExpressions} from './declaration-capture.js';
@@ -232,6 +233,9 @@ export function compileFlowDeclarations(flows,{tools,externalFlows=[],validate=t
  const promptOwners=new Map(prompted.filter(flow=>formIds.has(flow.id)).map(flow=>[flow.id,flow]));
  const generated=prompted.filter(flow=>!formIds.has(flow.id));
  const installedIds=new Set([...ids,...externalFlows.map(flow=>typeof flow==='string'?flow:flow.id)]);
+ // A form's own `declined` steps run as its `<id>-declined` flow (formFlow); a set that has that flow already keeps it.
+ for(const {id,declarationVersion,form} of flows)if(declarationVersion===2&&form?.declined?.length&&!installedIds.has(id+'-declined'))generated.push(defineWorker({...declinedFlow(id,structuredClone(form.declined)),
+  parameters:[{name:'form_instance',type:'string',internal:true,description:'The declined form instance'}],contract:{role:'worker',summary:'Say and do what '+id+' declares for a NO to its confirmation'}}));
  for(const worker of generated){if(installedIds.has(worker.id))fail('generated question worker id collision '+worker.id);installedIds.add(worker.id);}
  const linked=linkFormSchemas([...compiled.map(flow=>promptOwners.get(flow.id)||flow),...generated],{externalFlows:externalObjects}).map(flow=>authoredParameters.has(flow.id)?describeChoiceValues(flow):flow);
  enforceParameterContract(linked,authoredParameters,builderParameters,protocolVariables);

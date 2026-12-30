@@ -51,4 +51,17 @@ const booked=h=>h.calls.filter(c=>c.op==='book').map(c=>c.request);
 // another zip code clears the address; only a booking form's address form is touched
 {const form=attachScheduling({id:'x',name:'X',form:{inputs:[{name:'address',form:'collect-geocoded-address'},text('job','job','What job?')]}},{service:'ac-repair',op:'book',settings:TENANTS.B});
  const at=n=>form.form.inputs.find(i=>i.name===n);assert.deepEqual(at('address').reset_on,['sched_zip']);checks++;check(at('job').reset_on===undefined,'other inputs untouched');}
+// NO to the read-back says what did not happen, never the engine's "Flow completed." (owner 2026-12-30)
+{const {harness}=await import('./scheduling-fixture.mjs');
+ const job={id:'BK5',service:'ac-repair',calendar:'north',start:'2026-12-15T16:00:00Z',end:'2026-12-15T20:00:00Z',date:'2026-12-15',from:'08:00',to:'12:00',window:true};
+ const cases=[['book-ac-repair','en',['my AC is broken','91325','1','Ron'],"Okay, I haven't booked it. Is there anything else I can help you with?"],
+  ['book-ac-repair','es',['mi aire no sirve','91325','1','Ana'],'De acuerdo, no la he reservado. ¿Hay algo más en lo que pueda ayudarle?'],
+  ['reschedule-appointment','en',['I need to move my appointment','yes','2'],'Okay, your appointment stays as it was. Is there anything else I can help you with?'],
+  ['cancel-appointment','en',['cancel my appointment','yes'],"Okay, I haven't cancelled it. Is there anything else I can help you with?"]];
+ for(const [flow,language,turns,want] of cases){const h=harness('B',{bookings:[job]}).begin(flow,{language,voice:true});let r='';for(const t of turns)r=await h.say(t);
+  check(/YES|SÍ/.test(r),flow+': the read-back');
+  const asked=r;r=await h.say('no');check(r===want,`${flow} ${language}: [${asked}] then [${r}]`);
+  check(!h.calls.some(c=>['book','move','cancel'].includes(c.op)),flow+': nothing was written');}
+ const mine=attachScheduling({id:'x',name:'X',form:{inputs:[],declined:[{id:'own',type:'SAY',value:'Bye'}]}},{service:'ac-repair',op:'book',settings:TENANTS.B});
+ check(mine.form.declined.length===1&&mine.form.declined[0].id==='own','an authored reply is kept');}
 console.log(`Scheduling with an address form: all ${checks} checks passed`);
