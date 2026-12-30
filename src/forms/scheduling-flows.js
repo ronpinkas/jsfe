@@ -173,8 +173,9 @@ function prepareData(cargo, form) {
    const cal = (cfg.calendars || []).filter(function (c) { return d.slot && c.key === d.slot.calendar; })[0];
    const yn = {en: yesNoKeys('en', cargo), es: yesNoKeys('es', cargo)};
    const name = {en: d.service_name || 'appointment', es: d.service_name_es || d.service_name || 'cita'};
+   // an address form's answer is kept as the line the customer confirmed
    const customer = {};
-   Object.keys(v).forEach(function (k) { if (k.indexOf('sched_') !== 0) customer[k] = v[k]; });
+   Object.keys(v).forEach(function (k) { if (k.indexOf('sched_') !== 0) customer[k] = v[k] && v[k].resolved && v[k].resolved.line ? v[k].resolved.line : v[k]; });
    if (d.op === 'cancel') {
       cargo.actionRequest = {op: 'cancel', id: String(d.booking.id)};
       cargo.schedulingConfirm = {
@@ -227,8 +228,9 @@ const start=C('sched-start','Keep the settings the form passes and load the serv
    ...STOP('sched_start_stop','!ok',"'Sorry, I cannot book that here.'","'Lo siento, no puedo reservar eso aquí.'","'unresolved'","'scheduling_not_offered'")
 ],{parameters:[P('form'),P('service'),P('op'),P('settings','object')],variables:V({ok:false,...STOP_VARS}),contract:{result:{path:'cargo.forms[form].data',type:'object'}}});
 
+// An accepted zip code is also what the address form of the same booking starts from (its `given`), so it is never asked twice.
 const zip=C('sched-zip-validate','A zip code no calendar covers is outside the service area.',[
-   S('sched_zip_check','noop',"(function(cfg,svc,zip){var ok="+E(eligible,'cfg','svc','zip')+".length>0;cargo.inputCheck=ok?{ok:true,value:zip}:{ok:false,message:'Sorry, we do not serve zip code '+zip+'.',message_es:'Lo siento, no damos servicio en el código postal '+zip+'.'};return true;})((cargo.forms[form].data.settings||{}),((cargo.forms[form].data.settings||{}).services||{})[cargo.forms[form].data.service],String(value))")
+   S('sched_zip_check','noop',"(function(cfg,svc,zip){var ok="+E(eligible,'cfg','svc','zip')+".length>0;if(ok)cargo.forms[form].context=Object.assign({},cargo.forms[form].context,{given:zip});cargo.inputCheck=ok?{ok:true,value:zip}:{ok:false,message:'Sorry, we do not serve zip code '+zip+'.',message_es:'Lo siento, no damos servicio en el código postal '+zip+'.'};return true;})((cargo.forms[form].data.settings||{}),((cargo.forms[form].data.settings||{}).services||{})[cargo.forms[form].data.service],String(value))")
 ],{parameters:[P('form'),P('value')],contract:{result:{path:'cargo.inputCheck',type:'object'}}});
 
 const calendarPrompt=C('sched-calendar-prompt','Offer the calendars that cover the customer\'s zip code, by name, and first available.',[
@@ -371,7 +373,9 @@ const clone=value=>JSON.parse(JSON.stringify(value));
 export function attachScheduling(declaration, {service = '', op = 'book', settings = {}} = {}) {
    if (!ACTIONS[op]) throw new Error(`attachScheduling: unknown op ${op}`);
    const flow=clone(declaration), form=flow.form=flow.form || {};
-   const own=(form.inputs || []).filter(input=>!String(input && input.name || '').startsWith('sched_'));
+   // the address form starts from the booking's zip code, so another zip code asks for the address again
+   const own=(form.inputs || []).filter(input=>!String(input && input.name || '').startsWith('sched_'))
+      .map(input=>op==='book' && input.form==='collect-geocoded-address' ? {...input,reset_on:[...new Set([...(input.reset_on || []),'sched_zip'])]} : input);
    const {sched_when,sched_slot}=timing(op==='move'?MOVE_WHEN_HINT:WHEN_HINT);
    const fixed=op==='book'?[INPUTS.sched_zip,INPUTS.sched_calendar,sched_when,{...sched_slot,reset_on:['sched_zip','sched_calendar','sched_when']}]
       :op==='move'?[INPUTS.sched_booking,sched_when,{...sched_slot,depends_on:['sched_booking'],reset_on:['sched_when','sched_booking']}]
