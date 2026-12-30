@@ -456,7 +456,7 @@ const speakerTake=worker('speaker-name','SpeakerName',"Take a picked speaker cho
 // (cargo.otpPhoneLost) and the email has a code. An email code also follows a text that is only late, and that text may still arrive
 // (Codex review 2026-12-27); until the phone is said lost, the option names both.
 // The switch ends the call. A ranked request explains the command, leaving the actual switch to the caller.
-const textSwitchChoices="(callerTextNumber(cargo) ? [{key:'text',label:'switch this conversation from voice to SMS so they can keep chatting by message. Excludes requests to send something by text'}] : [])";
+const textSwitchChoices="(callerTextNumber(cargo) ? [{key:'text',label:'switch this conversation from voice to SMS so they can keep chatting by message. Should NOT be selected when they ask for something to be sent by text'}] : [])";
 const otpLater=id=>cases(id,{
    'condition: !!callerTextNumber(cargo)':say(id+'_text',"No problem. To end this call and continue by message, say TEXT, or {{cargo.verb}} the code whenever you are ready.",'No hay problema. Para terminar esta llamada y seguir por mensaje, diga TEXTO, o {{cargo.verb_es}} el código cuando pueda.'),
    default:say(id+'_wait','No problem. You can {{cargo.verb}} the code when you are free.','No hay problema. Cuando esté listo, {{cargo.verb_es}} el código.')
