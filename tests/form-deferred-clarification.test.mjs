@@ -104,7 +104,9 @@ await test('a value given at the question settles a kept conflict: never asked l
  assert.equal(formClarificationKept(cargo,id,'option'),true);assert.equal(formClarificationKept(cargo,id,'account'),false);
  acceptFormReadings(cargo,[{form:id,name:'option',value:'full',ok:true}]);
  assert.equal(cargo.forms[id].clarify,undefined);assert.equal(takeFormClarification(cargo,id,'selection'),null);
- deferFormClarification(cargo,readings);assert.equal(takeFormClarification(cargo,id,'selection').length,2,'its group takes it');
+ deferFormClarification(cargo,readings);
+ assert.equal(cargo.forms[id].values.option,undefined,'a previous selection cannot skip the new clarification');
+ assert.equal(takeFormClarification(cargo,id,'selection').length,2,'its group takes it');
  assert.equal(takeFormClarification(cargo,id,'selection'),null,'taken once');
  assert.throws(()=>deferFormClarification(cargo,[readings[0]]));
 });

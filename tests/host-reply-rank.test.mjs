@@ -59,6 +59,9 @@ test('irrelevant: its own cut, and it outranks any choice it is rated above',()=
  assert.equal(open(.9,.1,.1,.75),'answers','an answer rated higher stays an answer');assert.equal(open(.1,.1,.8,.75),'new_request','a request rated higher stays a request');
  const pick=(ch,irr)=>decodeReplyRankSystemOne({r0:{noul:ch},r1:{noul:.1},r2:{noul:.1},r3:{noul:.1},r4:{noul:irr}},c).option;
  assert.equal(pick(.64,.71),'irrelevant','rated above a cleared choice, a stray word is not a pick');assert.equal(pick(.7,.86),'irrelevant','a stray word is not a pick ("You.")');
+ assert.equal(pick(.50,.63),'irrelevant','a stronger noise score vetoes a weak pick even below its own cut');
+ assert.equal(pick(.63,.50),'choice:1','lower noise leaves a cleared choice alone');
+ assert.equal(pick(.60,.60),'choice:1','a tie does not veto a choice');
  assert.equal(pick(.9,.85),'choice:1','a choice rated higher stands');
 });
 test('a cleared new_request outranks irrelevant, on an open question and never over a cleared choice',()=>{
@@ -66,6 +69,7 @@ test('a cleared new_request outranks irrelevant, on an open question and never o
  assert.equal(decodeReplyRankSystemOne(noul({irrelevant:.85,new_request:.72}),r).option,'new_request');
  assert.equal(decodeReplyRankSystemOne(noul({irrelevant:.85,new_request:.59}),r).option,'irrelevant');
  const c=buildReplyRank('x',conversation,'Q?',[{key:'1',label:'one'}]);const n=v=>Object.fromEntries(c.systemOne.index.map(q=>[q.id,{noul:v[q.option]??.05}]));
+ assert.equal(decodeReplyRankSystemOne(n({'choice:1':.5,irrelevant:.63,new_request:.72}),c).option,'new_request','a vetoed weak choice leaves a clear request');
  assert.equal(decodeReplyRankSystemOne(n({'choice:1':.7,irrelevant:.86,new_request:.7}),c).option,'irrelevant','a stray word is still not a pick');
 });
 test('a reason question offers no irrelevant: a reason is never thrown away',()=>{assert.ok(!buildReplyRank('x',conversation,'Why?',[],{reasonFor:'the club'}).options.includes('irrelevant'));});
@@ -74,6 +78,7 @@ test('a refusal that names another offered choice is that choice; a plain NO sta
  const idx=Object.fromEntries(k.systemOne.index.map(q=>[q.option,q.id]));
  const jev=(sc)=>decodeReplyRankSystemOne(Object.fromEntries(k.systemOne.index.map(q=>[q.id,{noul:sc[q.option] ?? .05}])),k);
  assert.equal(jev({'choice:no':.94,'choice:mcm':.57,new_request:.39}).option,'choice:mcm','the named service, not the NO (prod CAc00caf)');
+ assert.equal(jev({'choice:no':.94,'choice:mcm':.57,irrelevant:.60}).option,'choice:mcm','noise must outrank both the NO and its named correction');
  assert.equal(jev({'choice:no':.94,'choice:mcm':.3}).option,'choice:no','a service below its cut leaves the NO');
  assert.equal(jev({'choice:no':.94,'choice:__agent':.7}).option,'choice:no','an escape never takes the NO');
  assert.equal(jev({'choice:no':.7,'choice:yes':.55}).option,'choice:no','YES never takes the NO');

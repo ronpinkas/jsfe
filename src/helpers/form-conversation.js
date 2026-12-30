@@ -1,5 +1,5 @@
 /** Shared FORM retry, contextual yield and recovery policy; all state is conversation-owned. */
-import {formIncompleteOutcome,closeFormInstance} from './form-state.js';
+import {formIncompleteOutcome,closeFormInstance,resetFormInputs} from './form-state.js';
 import {isWholeNo} from './answer.js';
 import {readInputProfile} from './match-inputs.js';
 import {sorryNotCaught} from './phrases.js';
@@ -32,6 +32,9 @@ export function deferFormClarification(cargo,readings) {
    const state=cargo.forms?.[list[0]?.form];
    if(!state||list.length<2)throw new Error('A deferred clarification needs two or more readings of an open form');
    if(list.some(r=>r.form!==state.id))throw new Error('A deferred clarification must belong to one form');
+   // A filled exclusive group would skip the question that resolves these new readings on resume.
+   const group=state.specs.find(s=>s.exclusive&&s.any_of&&list.every(r=>s.any_of.some(i=>i.name===r.name)));
+   if(group&&group.any_of.some(i=>Object.hasOwn(state.values,i.name)))resetFormInputs(cargo,state.id,[group.name]);
    (state.clarify ||= []).push(list.map(r=>({...r})));
    return true;
 }
