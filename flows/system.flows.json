@@ -25171,26 +25171,15 @@
         "description": "form"
       }
     ],
-    "steps": [
-      {
-        "id": "sched-prepare_continuation_safety_protocol",
-        "type": "SET",
-        "variable": "noop",
-        "value": "continuationSafetyProtocol() === 1",
-        "requireTrue": true
-      },
-      {
-        "id": "sched_prepare",
-        "type": "SET",
-        "variable": "noop",
-        "value": "(function prepareData(cargo, form) {\n   const f = cargo.forms[form], d = f.data || {}, v = f.values || {}, cfg = cargo.forms[form].data.settings || {};\n   const svc = (cfg.services || {})[d.service] || {}, tz = (cfg.hours && cfg.hours.timezone) || 'UTC', today = todayIn(tz);\n   const cal = (cfg.calendars || []).filter(function (c) { return d.slot && c.key === d.slot.calendar; })[0];\n   const yn = {en: yesNoKeys('en', cargo), es: yesNoKeys('es', cargo)};\n   const name = {en: d.service_name || 'appointment', es: d.service_name_es || d.service_name || 'cita'};\n   // an address form's answer is kept as the line the customer confirmed\n   const customer = {};\n   Object.keys(v).forEach(function (k) { if (k.indexOf('sched_') !== 0) customer[k] = v[k] && v[k].resolved && v[k].resolved.line ? v[k].resolved.line : v[k]; });\n   if (d.op === 'cancel') {\n      cargo.actionRequest = {op: 'cancel', id: String(d.booking.id)};\n      cargo.schedulingConfirm = {\n         question: 'Would you like me to cancel your ' + name.en + ' ' + slotToWords(d.booking, 'en', today) + '? If you would rather move it to another time, just say so. ' + yn.en,\n         question_es: '¿Desea que cancele su cita de ' + name.es + ' ' + slotToWords(d.booking, 'es', today) + '? Si prefiere cambiarla a otra hora, solo dígalo. ' + yn.es};\n      return true;\n   }\n   const who = svc.who === 'later' ? '' : String(d.slot.calendar || '');\n   const withWhom = d.pick && cal ? {en: ' with ' + cal.name, es: ' con ' + (cal.name_es || cal.name)} : {en: '', es: ''};\n   if (d.op === 'move') {\n      cargo.actionRequest = {op: 'move', id: String(d.booking.id), service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window};\n      cargo.schedulingConfirm = {\n         question: 'To confirm: I will move your ' + name.en + ' from ' + slotToWords(d.booking, 'en', today) + ' to ' + slotToWords(d.slot, 'en', today) + '. Is that right? ' + yn.en,\n         question_es: 'Para confirmar: cambiaré su cita de ' + name.es + ' de ' + slotToWords(d.booking, 'es', today) + ' a ' + slotToWords(d.slot, 'es', today) + '. ¿Es correcto? ' + yn.es};\n      return true;\n   }\n   cargo.actionRequest = {op: 'book', service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window, zip: String(v.sched_zip || ''), customer: customer};\n   cargo.schedulingConfirm = {\n      question: 'To confirm: ' + name.en + ' ' + slotToWords(d.slot, 'en', today) + withWhom.en + '. Shall I book it? ' + yn.en,\n      question_es: 'Para confirmar: ' + name.es + ' ' + slotToWords(d.slot, 'es', today) + withWhom.es + '. ¿Reservo la cita? ' + yn.es};\n   return true;\n})(cargo,form)"
-      }
-    ],
     "variables": {
       "noop": {
         "type": "boolean",
         "scope": "flow",
         "value": false
+      },
+      "correction": {
+        "type": "object",
+        "value": null
       },
       "contract": {
         "type": "object",
@@ -25209,6 +25198,88 @@
         }
       }
     },
+    "steps": [
+      {
+        "id": "sched-prepare_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_address_zip",
+        "type": "SET",
+        "variable": "correction",
+        "value": "(function changedAddress(f) {\n   if (f.data.op !== 'book' || !f.data.need_zip) return null;\n   const input = f.specs.find(function (s) { return s.form === 'collect-geocoded-address'; });\n   const address = input && f.values[input.name], zip = address && address.resolved && address.resolved.zip;\n   return zip && zip !== f.values.sched_zip ? {name:input.name, zip:zip} : null;\n})(cargo.forms[form])"
+      },
+      {
+        "id": "sched_address_check",
+        "type": "CASE",
+        "branches": {
+          "condition: !!correction": {
+            "id": "sched_address_validate",
+            "type": "FLOW",
+            "value": "sched-zip-validate",
+            "callType": "call",
+            "parameters": {
+              "form": "{{form}}",
+              "value": "{{correction.zip}}"
+            }
+          },
+          "default": {
+            "id": "sched_address_check_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sched_address_change",
+        "type": "CASE",
+        "branches": {
+          "condition: !!correction": {
+            "id": "sched_address_apply",
+            "type": "SET",
+            "variable": "noop",
+            "value": "(function changeZip(cargo, form, correction) {\n   const f = cargo.forms[form], check = cargo.inputCheck;\n   if (check.ok) {\n      // Keep the address just confirmed in the same acceptance as its ZIP.\n      acceptFormReadings(cargo, [\n         {form:form, name:'sched_zip', value:check.value, ok:true},\n         {form:form, name:correction.name, value:f.values[correction.name], ok:true, origin:'child'}\n      ]);\n      keepFormLine(cargo, form, 'Let me check availability for ZIP code ' + check.value + '.', 'Voy a consultar la disponibilidad para el código postal ' + check.value + '.');\n   } else {\n      resetFormInputs(cargo, form, ['sched_zip']);\n      keepFormLine(cargo, form, check.message, check.message_es);\n   }\n   return true;\n})(cargo,form,correction)"
+          },
+          "default": {
+            "id": "sched_address_change_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sched_address_retry",
+        "type": "CASE",
+        "branches": {
+          "condition: !!correction": {
+            "id": "sched_address_resume",
+            "type": "FLOW",
+            "value": "resume-form",
+            "callType": "reboot",
+            "parameters": {
+              "form": "{{form}}"
+            }
+          },
+          "default": {
+            "id": "sched_address_retry_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sched_prepare",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(function prepareData(cargo, form) {\n   const f = cargo.forms[form], d = f.data || {}, v = f.values || {}, cfg = cargo.forms[form].data.settings || {};\n   const svc = (cfg.services || {})[d.service] || {}, tz = (cfg.hours && cfg.hours.timezone) || 'UTC', today = todayIn(tz);\n   const cal = (cfg.calendars || []).filter(function (c) { return d.slot && c.key === d.slot.calendar; })[0];\n   const yn = {en: yesNoKeys('en', cargo), es: yesNoKeys('es', cargo)};\n   const name = {en: d.service_name || 'appointment', es: d.service_name_es || d.service_name || 'cita'};\n   // an address form's answer is kept as the line the customer confirmed\n   const customer = {};\n   Object.keys(v).forEach(function (k) { if (k.indexOf('sched_') !== 0) customer[k] = v[k] && v[k].resolved && v[k].resolved.line ? v[k].resolved.line : v[k]; });\n   if (d.op === 'cancel') {\n      cargo.actionRequest = {op: 'cancel', id: String(d.booking.id)};\n      cargo.schedulingConfirm = {\n         question: 'Would you like me to cancel your ' + name.en + ' ' + slotToWords(d.booking, 'en', today) + '? If you would rather move it to another time, just say so. ' + yn.en,\n         question_es: '¿Desea que cancele su cita de ' + name.es + ' ' + slotToWords(d.booking, 'es', today) + '? Si prefiere cambiarla a otra hora, solo dígalo. ' + yn.es};\n      return true;\n   }\n   const who = svc.who === 'later' ? '' : String(d.slot.calendar || '');\n   const withWhom = d.pick && cal ? {en: ' with ' + cal.name, es: ' con ' + (cal.name_es || cal.name)} : {en: '', es: ''};\n   if (d.op === 'move') {\n      cargo.actionRequest = {op: 'move', id: String(d.booking.id), service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window};\n      cargo.schedulingConfirm = {\n         question: 'To confirm: I will move your ' + name.en + ' from ' + slotToWords(d.booking, 'en', today) + ' to ' + slotToWords(d.slot, 'en', today) + '. Is that right? ' + yn.en,\n         question_es: 'Para confirmar: cambiaré su cita de ' + name.es + ' de ' + slotToWords(d.booking, 'es', today) + ' a ' + slotToWords(d.slot, 'es', today) + '. ¿Es correcto? ' + yn.es};\n      return true;\n   }\n   cargo.actionRequest = {op: 'book', service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window, zip: String(v.sched_zip || ''), customer: customer};\n   cargo.schedulingConfirm = {\n      question: 'To confirm: ' + name.en + ' ' + slotToWords(d.slot, 'en', today) + withWhom.en + '. Shall I book it? ' + yn.en,\n      question_es: 'Para confirmar: ' + name.es + ' ' + slotToWords(d.slot, 'es', today) + withWhom.es + '. ¿Reservo la cita? ' + yn.es};\n   return true;\n})(cargo,form)"
+      }
+    ],
     "safetyRevision": "dispatch-intake-2026-10-22"
   },
   {

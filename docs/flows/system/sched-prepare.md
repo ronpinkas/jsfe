@@ -7,7 +7,7 @@
 
 - **Parameters:** 
   - `form`: form
-- **Calls:** no other flow
+- **Calls:** [collect-geocoded-address](collect-geocoded-address.md) (by name), [sched-zip-validate](sched-zip-validate.md) (call), [resume-form](resume-form.md) (reboot)
 - **Tools:** none
 - **Called by:** nothing (unreachable)
 
@@ -16,11 +16,27 @@
 ```mermaid
 flowchart TD
    START(("start"))
-   n0["set noop"]
+   n0["set correction"]
    START --> n0
+   c1{"case"}
+   n0 --> c1
+   b2[["call sched-zip-validate"]]
+   class b2 flowstep
+   c1 -- "!!correction" --> b2
+   c3{"case"}
+   b2 --> c3
+   c1 -- "else" --> c3
+   c4{"case"}
+   c3 -- "!!correction" --> c4
+   c3 -- "else" --> c4
+   b5(["reboot → resume-form"])
+   class b5 endstep
+   c4 -- "!!correction" --> b5
+   n6["set noop"]
+   c4 -- "else" --> n6
    DONE(["end (back to caller)"])
    class DONE endstep
-   n0 --> DONE
+   n6 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

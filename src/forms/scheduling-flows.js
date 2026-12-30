@@ -324,9 +324,38 @@ const booking=C('sched-booking-validate','Take one of the customer\'s bookings; 
    S('sched_booking_check','noop',"(function(d){var b=(d.bookings||[]).filter(function(x){return String(x.id)===String(value);})[0];if(!b){cargo.inputCheck={ok:false,quiet:true};return true;}var svc=((cargo.forms[form].data.settings||{}).services||{})[b.service]||{};d.booking=b;d.service=b.service;d.customer_leads=svc.leads==='customer';d.service_name=String(svc.name||b.service||'');d.service_name_es=String(svc.name_es||svc.name||b.service||'');cargo.inputCheck={ok:true,value:String(b.id)};return true;})(cargo.forms[form].data)")
 ],{parameters:[P('form'),P('value')],contract:{result:{path:'cargo.inputCheck',type:'object'}}});
 
+// The customer can correct the ZIP inside the address read-back, after choosing a time.
+// Reuse the service-area check and let sched_zip's dependencies discard the old calendar and slot.
+function changedAddress(f) {
+   if (f.data.op !== 'book' || !f.data.need_zip) return null;
+   const input = f.specs.find(function (s) { return s.form === 'collect-geocoded-address'; });
+   const address = input && f.values[input.name], zip = address && address.resolved && address.resolved.zip;
+   return zip && zip !== f.values.sched_zip ? {name:input.name, zip:zip} : null;
+}
+
+function changeZip(cargo, form, correction) {
+   const f = cargo.forms[form], check = cargo.inputCheck;
+   if (check.ok) {
+      // Keep the address just confirmed in the same acceptance as its ZIP.
+      acceptFormReadings(cargo, [
+         {form:form, name:'sched_zip', value:check.value, ok:true},
+         {form:form, name:correction.name, value:f.values[correction.name], ok:true, origin:'child'}
+      ]);
+      keepFormLine(cargo, form, 'Let me check availability for ZIP code ' + check.value + '.', 'Voy a consultar la disponibilidad para el código postal ' + check.value + '.');
+   } else {
+      resetFormInputs(cargo, form, ['sched_zip']);
+      keepFormLine(cargo, form, check.message, check.message_es);
+   }
+   return true;
+}
+
 const prepare=C('sched-prepare','The exact request for the confirmed booking, move or cancellation, and its read-back.',[
+   S('sched_address_zip','correction',E(changedAddress,'cargo.forms[form]')),
+   W('sched_address_check','!!correction',{id:'sched_address_validate',type:'FLOW',value:'sched-zip-validate',callType:'call',parameters:{form:'{{form}}',value:'{{correction.zip}}'}}),
+   W('sched_address_change','!!correction',S('sched_address_apply','noop',E(changeZip,'cargo','form','correction'))),
+   W('sched_address_retry','!!correction',{id:'sched_address_resume',type:'FLOW',value:'resume-form',callType:'reboot',parameters:{form:'{{form}}'}}),
    S('sched_prepare','noop',E(prepareData,'cargo','form'))
-],{parameters:[P('form')],contract:{result:{path:'cargo.actionRequest',type:'object'}}});
+],{parameters:[P('form')],variables:V({correction:null}),contract:{result:{path:'cargo.actionRequest',type:'object'}}});
 
 const execute=C('sched-execute','Send the confirmed request to the tenant\'s calendar once; no answer is an unknown result, never a retry.',[
    CALENDAR('sched_execute_tool','{{request.op}}','{{request}}','reply',"({status:'unknown'})"),

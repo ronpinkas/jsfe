@@ -11,7 +11,7 @@ let checks=0;const check=(ok,label)=>{assert.ok(ok,label);checks++;};
 const own=new Set(FLOWS.map(f=>f.id)),read=f=>JSON.parse(readFileSync(new URL('../flows/'+f,import.meta.url),'utf8'));
 const SYSTEM=read('system.flows.json').filter(f=>!own.has(f.id)),TOOLS=read('system.tools.json');
 const place=(city,zip)=>({status:'OK',components:[{long_name:city,short_name:city,types:['locality']},{long_name:'California',short_name:'CA',types:['administrative_area_level_1']},{long_name:zip,short_name:zip,types:['postal_code']}],localities:[]});
-const ZIPS={'91325':place('Northridge','91325'),'91304':place('Canoga Park','91304')};
+const ZIPS={'90001':place('Los Angeles','90001'),'90210':place('Beverly Hills','90210'),'91325':place('Northridge','91325'),'91304':place('Canoga Park','91304')};
 const text=(name,label,question)=>({name,label,profile:{kind:'text'},question});
 const local=(id)=>({id,name:id,description:'double',parameters:{type:'object',properties:{op:{type:'string'},request:{type:'object'},address:{type:'string'},components:{type:'string'}}},implementation:{type:'local',function:id,retries:0}});
 const DOUBLES=['iag:calendar','geocode-zip','geocode-street','validate-address'];
@@ -20,7 +20,7 @@ function start({language='en',settings=TENANTS.B}={}){
  const form=attachScheduling({declarationVersion:2,id:'book-visit',name:'BookVisit',version:'1.0.0',primary:true,description:'Book a visit',form:{inputs:[text('name','name','What is your name?'),
    {name:'address',label:'address',label_es:'dirección',form:'collect-geocoded-address'}]}},{service,op:'book',settings:{...settings}});
  const engine=new WorkflowEngine({info(){},debug(){},error(){},warn:m=>warnings.push(String(m))},
-  async(s,u,m,q)=>q?.task==='rank_reply'?'{"option":"answers"}':q?.stage===2?'{"parameters":{}}':'{"flowName":"None"}',
+  async(s,u,m,q)=>q?.task==='rank_reply'?JSON.stringify({option:q.options.includes('choice:zip')?'choice:zip':'answers'}):q?.stage===2?'{"parameters":{}}':'{"flowName":"None"}',
   [...SYSTEM,...linkFormSchemas([...FLOWS,form])],[...TOOLS.filter(t=>!DOUBLES.includes(t.id)),...DOUBLES.map(local)],
   {...STANDARD_FUNCTIONS,'geocode-zip':async a=>ZIPS[(JSON.stringify(a).match(/\d{5}/)||[])[0]]||null,'geocode-street':async()=>null,'validate-address':async()=>null,
    'iag:calendar':async({op,request})=>{calls.push({op,request:structuredClone(request||{})});return op==='busy'?[]:op==='book'?{status:'booked',id:'BK1'}:{bookings:[]};}},{},false,'en');
@@ -51,6 +51,26 @@ const booked=h=>h.calls.filter(c=>c.op==='book').map(c=>c.request);
 // another zip code clears the address; only a booking form's address form is touched
 {const form=attachScheduling({id:'x',name:'X',form:{inputs:[{name:'address',form:'collect-geocoded-address'},text('job','job','What job?')]}},{service:'ac-repair',op:'book',settings:TENANTS.B});
  const at=n=>form.form.inputs.find(i=>i.name===n);assert.deepEqual(at('address').reset_on,['sched_zip']);checks++;check(at('job').reset_on===undefined,'other inputs untouched');}
+// A ZIP correction inside the address form must also move the appointment to a covered calendar.
+async function correctZip(zip){
+ const h=start();
+ for(const turn of ['book','91325','1','Ron','123 Main Road','4B','no','zip code',zip,'123 Main Road','4B'])await h.say(turn);
+ return {h,reply:await h.say('yes')};
+}
+{
+ const {h,reply}=await correctZip('90001');
+ check(/Which works for you/.test(reply)&&!/Shall I book/.test(reply),'choose a new time for the new ZIP ['+reply+']');
+ check(/Shall I book/.test(await h.say('1'))&&!booked(h).length,'keeps the confirmed address and still needs YES');
+ await h.say('yes');
+ assert.deepEqual(booked(h).map(b=>[b.calendar,b.zip,b.customer.address]),[['south','90001','123 Main Road Apt 4B, Los Angeles, CA 90001']]);checks++;
+}
+{
+ const {h,reply}=await correctZip('90210');
+ check(/do not serve zip code 90210/i.test(reply)&&!/Shall I book/.test(reply),'outside the service area ['+reply+']');
+ await h.say('yes');check(!booked(h).length,'a YES cannot book the old slot');
+ check(/Which works for you/.test(await h.say('91304')),'can give a covered ZIP instead');
+ check(/Canoga Park/.test(await h.say('1')),'asks for a fresh address in the corrected ZIP');
+}
 // NO to the read-back says what did not happen, never the engine's "Flow completed." (owner 2026-12-30)
 {const {harness}=await import('./scheduling-fixture.mjs');
  const job={id:'BK5',service:'ac-repair',calendar:'north',start:'2026-12-15T16:00:00Z',end:'2026-12-15T20:00:00Z',date:'2026-12-15',from:'08:00',to:'12:00',window:true};
