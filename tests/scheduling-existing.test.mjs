@@ -50,6 +50,16 @@ const talk=async(h,turns)=>{let r='';for(const t of turns)r=await h.say(t);retur
 
 // ---- two bookings in the same words are told apart by the street ----
 {const two=[one,visit('BK7','2026-12-15','123 Main Road, Northridge, CA 91325')];
+ // Coming from the booking prompt must also ask which visit before selecting a new time.
+ for(const bookings of [two,[...two].reverse()]){
+  const move=harness('B',{bookings}).begin('book-ac-repair',{voice:true});
+  const asked=await talk(move,['book','change that one']);
+  check(asked.includes('500 Oak Avenue')&&asked.includes('123 Main Road'),`both visits offered [${asked}]`);
+  const confirm=await talk(move,[String(bookings.indexOf(one)+1),'1']);
+  check(confirm.includes('500 Oak Avenue')&&!move.calls.some(c=>c.op==='move'),`confirm the selected address [${confirm}]`);
+  await move.say('yes');
+  assert.deepEqual(move.calls.filter(c=>c.op==='move').map(c=>c.request.id),['BK5']);checks++;
+ }
  let h=harness('B',{bookings:two}).begin('reschedule-appointment',{voice:true});let r=await h.say('move my appointment');
  check(r==='Which appointment is it: AC repair Tuesday, December 15, between 8 AM and 12 PM, at 500 Oak Avenue or AC repair Tuesday, December 15, between 8 AM and 12 PM, at 123 Main Road?',`told apart [${r}]`);
  h=harness('B',{bookings:two}).begin('cancel-appointment',{voice:false});await h.say('cancel');r=await h.say('2');

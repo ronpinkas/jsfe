@@ -258,13 +258,15 @@ function againData(cargo, form, bookings) {
    const b = mine[0], today = todayIn((cfg.hours && cfg.hours.timezone) || 'UTC');
    d.again_checked = true;
    d.again = !!b;
-   d.again_id = b ? String(b.id) : '';
+   d.again_id = '';
    if (!b) return true;
    const change = minutesUntil(b.start) >= Math.max(0, Number(svc.cutoff) || 0);
    const another = {key: 'another', keys: [change ? '2' : '1'], phrases: ['another', 'another one', 'book another', 'book another one', 'a new one', 'otra', 'otra cita', 'reservar otra'].concat(change ? [] : ['yes', 'sí', 'si']), label: 'Book another visit besides the one they have', label_es: 'Reservar otra', form_client: {label: 'Book another', label_es: 'Reservar otra'}, neutral: true, exact: true};
    d.again_choices = change ? [{key: 'change', keys: ['1'], phrases: ['change', 'change it', 'change that one', 'move it', 'cambiar', 'cambiarla', 'cambiar esa'], label: 'Change or move the visit they already have', label_es: 'Cambiar la que tiene', form_client: {label: 'Change that one', label_es: 'Cambiar esa'}, neutral: true, exact: true}, another]
       : [another, {key: 'none', keys: ['2'], phrases: ['no', 'no thanks', 'no gracias'], label: 'No other visit: the one they have is enough', label_es: 'No reservar otra', form_client: {label: 'No', label_es: 'No'}, neutral: true, exact: true}];
    const said = slotToWords(b, 'en', today), dicho = slotToWords(b, 'es', today), en = d.service_name, es = d.service_name_es;
+   // Only skip the reschedule picker if the visit just described identifies one booking.
+   if (!mine.some(function (other) { return other !== b && slotToWords(other, 'en', today) === said; })) d.again_id = String(b.id);
    d.again_question = 'You already have ' + en + ' booked ' + said + '. ' + (change ? 'Would you like to change that one, or book another?' : 'Would you like to book another?') + (voice ? '' : change ? ' Type 1 to change it, or 2 to book another.' : ' Type 1 or YES, or 2 or NO.');
    d.again_question_es = 'Ya tiene una cita de ' + es + ' ' + dicho + '. ' + (change ? '¿Desea cambiar esa o reservar otra?' : '¿Desea reservar otra?') + (voice ? '' : change ? ' Escriba 1 para cambiarla o 2 para reservar otra.' : ' Escriba 1 o SÍ, o 2 o NO.');
    return true;
