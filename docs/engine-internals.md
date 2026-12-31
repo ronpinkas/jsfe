@@ -42,6 +42,7 @@ Three facts explain most of the engine's behaviour:
 | Method | Purpose |
 |---|---|
 | `new WorkflowEngine(logger, aiCallback, flowsMenu, toolsRegistry, APPROVED_FUNCTIONS, globalVariables?, validateOnInit?, language?, aiTimeOut?, messageRegistry?, guidanceConfig?)` | Compiles declarations, applies `wraps`, compiles named functions, validates the set. Validation errors are logged; the engine still starts. |
+| `prepareFlowSet(flowsMenu, toolsRegistry)` | Compiles a flow set once, frozen, for a host that creates an engine per request: pass it as `flowsMenu`, with `[]` as `toolsRegistry`. It holds definitions only; session and host state stay on each engine. Prepare a new one when the flows or tools change. |
 | `initSession(userId, sessionId, language?)` | A fresh session: one empty stack, empty queue, empty `cargo`. |
 | `updateActivity(entry, session)` | The per-turn entry point. Mutates and returns the same session. |
 | `restatePendingQuestion(session)` | Re-renders the waiting SAY-GET (used after a language switch). Runs no steps. |

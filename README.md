@@ -43,6 +43,11 @@ const engine = new WorkflowEngine(
   guidanceConfig       // Optional: User assistance configuration
 );
 
+// Optional: a host that builds an engine per request can compile a large flow set once and reuse it
+// while the flows are unchanged. The set is frozen and holds definitions only, never session state.
+// const flowSet = prepareFlowSet(flowsMenu, toolsRegistry);   // import { prepareFlowSet } from "jsfe"
+// const engine = new WorkflowEngine(hostLogger, aiCallback, flowSet, [], APPROVED_FUNCTIONS, ...);
+
 // Optional: AI-Powered Intent Detection & Parameter Extraction
 // You can manually invoke the engine's AI logic to detect flows and extract parameters
 // without executing the flow immediately. This is useful for pre-flight checks or UI hints.
