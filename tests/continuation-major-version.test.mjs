@@ -31,28 +31,14 @@ const answer=async(flows,saved,content)=>clone(await engine(flows).updateActivit
    ok(s.cargo.effects===undefined&&s.lastFlowOutcome.reason==='obsolete_continuation'&&s.flowStacks.flat().length===0,'a major bump retires the saved session');
    ok(/I cannot safely continue it/.test(s.response),'the caller hears why');
 }
-// A session saved under the earlier fingerprint revision: continues while the declaration is unchanged, and takes the
-// major revision; a changed declaration retires it.
+// A session saved under any other revision (before 2026-10-30, a fingerprint) is retired before the answer is read.
 {
    const flows=compile([request('1.0.0')]),saved=await begin(flows,'request');
    const frame=saved.flowStacks.flat().find(f=>f.flowId==='request');
-   ok(frame.safetyRevision==='declaration-v1:major:1'&&/^declaration-v1:[0-9a-f]{32}$/.test(flows[0].safetyRevisionCompat),'a frame carries the major revision; the fingerprint is kept for saved sessions');
-   frame.safetyRevision=flows[0].safetyRevisionCompat;saved.continuationSafetyRevisions={request:flows[0].safetyRevisionCompat};
-   const s=await answer(flows,clone(saved),'yes');
-   ok(s.cargo.effects===1,'a saved fingerprint of an unchanged declaration continues');
-   ok(s.continuationSafetyRevisions.request==='declaration-v1:major:1','and is re-stamped with the major revision');
-   const changed=await answer(compile([request('1.0.0','Please confirm.')]),clone(saved),'yes');
-   ok(changed.cargo.effects===undefined&&changed.lastFlowOutcome.reason==='obsolete_continuation','a saved fingerprint of a changed declaration is retired');
-}
-// A form saved under the earlier fingerprint revision continues while its declaration is unchanged.
-{
-   const form={declarationVersion:1,id:'zip-form',name:'ZipForm',version:'1.0.0',description:'Collect a postal code.',form:{inputs:[{name:'zip',field:'zip'}]}};
-   const flows=compile([form]),saved=await begin(flows,'zip-form');
-   ok(Object.values(saved.cargo.forms||{}).some(f=>f.definition==='zip-form'),'the form is open');
-   for(const f of saved.flowStacks.flat())if(f.flowId==='zip-form')f.safetyRevision=flows.find(x=>x.id==='zip-form').safetyRevisionCompat;
-   saved.continuationSafetyRevisions={...saved.continuationSafetyRevisions,'zip-form':flows.find(x=>x.id==='zip-form').safetyRevisionCompat};
-   const s=await answer(flows,saved,'90044');
-   ok(!s.lastFlowOutcome?.reason?.startsWith('obsolete')&&!/cannot safely continue/.test(s.response||''),'a form saved under the fingerprint continues');
+   ok(frame.safetyRevision==='declaration-v1:major:1','a frame carries the major revision');
+   frame.safetyRevision='declaration-v1:0123456789abcdef0123456789abcdef';saved.continuationSafetyRevisions={request:frame.safetyRevision};
+   const s=await answer(flows,saved,'yes');
+   ok(s.cargo.effects===undefined&&s.lastFlowOutcome.reason==='obsolete_continuation','an unknown revision is retired');
 }
 // Shared entries: a flow's revision carries the major of the entries it uses, and only those.
 {

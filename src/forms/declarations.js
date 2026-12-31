@@ -9,8 +9,6 @@ const formKeys=new Set(['inputs','before','after','confirm','before_confirm','de
 const sharedKeys=['id','name','description','version','scope','primary','parameters','contract','parameterInstructions'];
 const safe=/^[A-Za-z_$][\w$]*$/;
 const fail=message=>{throw new Error('Flow declaration: '+message);};
-// Trusted-author change detection, not an authentication signature. Stable in browsers and Node.
-function sourceRevision(source){const text=JSON.stringify(source);const hashes=[2166136261,2246822507,3266489909,668265263];for(let i=0;i<text.length;i++)for(let lane=0;lane<hashes.length;lane++)hashes[lane]=Math.imul(hashes[lane]^text.charCodeAt(i),16777619+lane*2)>>>0;return hashes.map(n=>n.toString(16).padStart(8,'0')).join('');}
 /** The major of a declared version ("2.4.1" → "2"; absent or unreadable → "0"). */
 const majorOf=version=>{const m=/^\s*v?(\d+)/i.exec(String(version??''));return m?String(Number(m[1])):'0';};
 /** A declaration's continuation revision: its major version, plus the major of each shared entry it uses ($data, fn.).
@@ -220,11 +218,7 @@ export function compileFlowDeclarations(flows,{tools,externalFlows=[],validate=t
   const parameterNames=new Set();
   flow={...flow,parameters:(flow.parameters||[]).filter(parameter=>{if(parameterNames.has(parameter.name))return false;parameterNames.add(parameter.name);return true;}),...(rest.parameterInstructions!==undefined?{parameterInstructions:rest.parameterInstructions}:{}),...(rest.sendable!==undefined?{sendable:structuredClone(rest.sendable)}:{}),...(functions?{functions}:{}),metadata:{...flow.metadata,declaration:{version:declarationVersion,source:source.id}}};
   // Revisions are engine bookkeeping; a stale authored token cannot override source change detection.
-  const {safetyRevision:ignoredRevision,...revisionSource}=source;
-  const revised=withSafetyRevision(flow,majorRevision(declarationVersion,original,libraries));
-  // The earlier revision, a fingerprint of the whole declaration: a session saved under it continues while the declaration
-  // is unchanged (and takes the major revision), so moving to major revisions retires no session.
-  revised.safetyRevisionCompat='declaration-v'+declarationVersion+':'+sourceRevision(declarationVersion===2&&Object.keys(shared).length?{...revisionSource,sharedFunctions:shared}:revisionSource);
+    const revised=withSafetyRevision(flow,majorRevision(declarationVersion,original,libraries));
   return revised;
  });
  const externalObjects=externalFlows.filter(flow=>flow&&typeof flow==='object');
@@ -307,7 +301,7 @@ export function serializeFlowDeclaration(flow,{resolvedFlow=flow}={}){
   for(const key of ['prompt','prompt_es'])if(resolvedFlow[key]!==undefined)result.form[key]=resolvedFlow[key];
   result.variables=Object.fromEntries(Object.entries(spec.extraVars||{}).map(([name,value])=>[name,variableDeclaration(value)]));
  }else if(spec.variables)result.variables=spec.variables;
- for(const [key,value]of Object.entries(spec))if(!sharedKeys.includes(key)&&!['extraVars','variables','helpers','safetyRevision','safetyRevisionCompat'].includes(key)&&!(isForm&&formKeys.has(key)))result[key]=value;
+ for(const [key,value]of Object.entries(spec))if(!sharedKeys.includes(key)&&!['extraVars','variables','helpers','safetyRevision'].includes(key)&&!(isForm&&formKeys.has(key)))result[key]=value;
  const out=rewrite(result);
  // Helpers and bodies can reference other explicitly authored expressions as well.
  for(const definition of Object.values(registry))definition.body=definition.body.map(rewrite);

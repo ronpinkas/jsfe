@@ -868,7 +868,6 @@ export interface FlowDefinition {
   description: string;
   version: string;
   safetyRevision?: string; // Changes retire saved continuations before input/steps; not a hot reload.
-  safetyRevisionCompat?: string; // The earlier fingerprint revision of an unchanged declaration, accepted from a saved session.
   primary?: boolean; // Whether this flow is a primary entry point for users (default: false)
   channels?: ('voice' | 'text')[]; // Channels on which intent detection may start this primary (absent: every channel; owner 2026-12-08)
   documentRequests?: boolean; // jsfe 1.120.0: SendCopy hands a document it cannot send here to this flow, called with {document, medium, destination} (the first such flow)
@@ -3105,13 +3104,10 @@ function retireUnsafeContinuation(engine: Engine, extraStacks: FlowFrame[][] = [
   const staleForm = (Object.values(engine.cargo?.forms || {}) as any[]).find(state => {
     const definition = engine.flowsMenu?.find(flow => flow.id === state.definition);
     const previous = previousRevisions[state.definition], current = definition?.safetyRevision;
-    return (previous !== undefined || current !== undefined) && previous !== current
-      && !(definition?.safetyRevisionCompat !== undefined && previous === definition.safetyRevisionCompat);
+    return (previous !== undefined || current !== undefined) && previous !== current;
   });
   const mismatch = frames.find(frame => {
     const current = engine.flowsMenu?.find(flow => flow.id === frame.flowId);
-    // A frame saved under the earlier fingerprint revision continues while its declaration is unchanged, under the new revision.
-    if (current?.safetyRevisionCompat !== undefined && frame.safetyRevision === current.safetyRevisionCompat) { frame.safetyRevision = current.safetyRevision; return false; }
     return current?.safetyRevision !== undefined
       ? current.safetyRevision !== frame.safetyRevision
       : frame.safetyRevision !== undefined;
@@ -8302,6 +8298,82 @@ export function applyWraps(flowsMenu: FlowDefinition[]): FlowDefinition[] {
   }
 }
 
+/** Records the branch order of every CASE/SWITCH step, so it survives unordered serialization (e.g. DynamoDB Maps). */
+function setBranchOrders(flows: FlowDefinition[]): void {
+  const setBranchOrder = (step: FlowStep): void => {
+    if (!step || typeof step !== 'object') return;
+
+    // Set _branchOrder on CASE or SWITCH steps that have branches
+    if ((step.type === 'CASE' || step.type === 'SWITCH') && step.branches && typeof step.branches === 'object') {
+      step._branchOrder = Object.keys(step.branches);
+
+      // Recurse into each branch step (branches may themselves contain CASE/SWITCH)
+      for (const branchStep of Object.values(step.branches)) {
+        setBranchOrder(branchStep as FlowStep);
+      }
+    }
+
+    // Also recurse into onFail steps
+    if (step.onFail) {
+      setBranchOrder(step.onFail);
+    }
+  };
+
+  for (const flow of flows) {
+    if (flow.steps && Array.isArray(flow.steps)) {
+      for (const step of flow.steps) {
+        setBranchOrder(step);
+      }
+    }
+  }
+}
+
+/** A flow set compiled once and shared by every engine of the process: definitions only, deep-frozen, no session or host state.
+ *  Compiling is most of an engine's construction, so a host that serves many requests from one set prepares it once. */
+export class PreparedFlowSet {
+  declare readonly sourceFlowDeclarations: Array<FlowDefinition | FlowDeclaration>;
+  declare readonly flowsMenu: FlowDefinition[];
+  declare readonly toolsRegistry: ToolDefinition[];
+  declare readonly sharedData?: Record<string, unknown>;
+  declare readonly primaryCallers: Record<string, { id: string; label: string }[]>;
+  declare readonly gateExits?: Record<string, { key: string; label: string }[]>;
+  private recoveryIdentity?: Promise<{protocol:number;runtime:string;definitions:string}>;
+
+  constructor(flowsMenu: Array<FlowDefinition | FlowDeclaration>, toolsRegistry: ToolDefinition[]) {
+    this.sourceFlowDeclarations = cloneFlowValue(flowsMenu);
+    const compiledFlows = compileFlowDeclarations(cloneFlowValue(this.sourceFlowDeclarations), {tools:toolsRegistry}) as FlowDefinition[];
+    for (const flow of compiledFlows) {
+      if (flow.safetyRevision !== undefined && (typeof flow.safetyRevision !== 'string' || !flow.safetyRevision.trim() || flow.safetyRevision !== flow.safetyRevision.trim())) throw new Error('Invalid safetyRevision for flow '+flow.id);
+    }
+    this.flowsMenu = applyWraps(compiledFlows.filter(flow => (flow as any)?.library === undefined)); // the shared data entry is read through $data, never run
+    if(toolsRegistry.some(tool=>ACTION_TOOLS.some(internal=>internal.id===tool.id)))throw new Error('Internal JSFE action tool identities are reserved');
+    this.toolsRegistry = [...toolsRegistry,...ACTION_TOOLS] as ToolDefinition[];
+    this.sharedData = flowSetData(this.sourceFlowDeclarations, this.flowsMenu);
+    this.primaryCallers = primaryCallersOf(this.flowsMenu);
+    this.gateExits = gateExitsOf(this.sharedData);
+    setBranchOrders(this.flowsMenu);
+  }
+
+  /** The same for every engine of the set: computed once. */
+  actionRecoveryIdentity(): Promise<{protocol:number;runtime:string;definitions:string}> {
+    if (!this.recoveryIdentity) this.recoveryIdentity = createActionRecoveryIdentity({flows:this.flowsMenu,tools:this.toolsRegistry});
+    return this.recoveryIdentity;
+  }
+}
+
+/** Compile a flow set for reuse: pass the result to `new WorkflowEngine` in place of the flows, one engine per request. */
+export function prepareFlowSet(flowsMenu: Array<FlowDefinition | FlowDeclaration>, toolsRegistry: ToolDefinition[]): PreparedFlowSet {
+  const set = new PreparedFlowSet(flowsMenu, cloneFlowValue(toolsRegistry));
+  for (const part of [set.sourceFlowDeclarations, set.flowsMenu, set.toolsRegistry, set.primaryCallers, set.gateExits]) deepFreeze(part);
+  return set;
+}
+
+function deepFreeze(value: any): void {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return;
+  Object.freeze(value);
+  for (const key of Reflect.ownKeys(value)) deepFreeze(value[key]);
+}
+
 export class WorkflowEngine implements Engine {
   /** Today's date in the tenant's time zone ("Wednesday, December 9, 2026"), set by the host: every rank_reply request carries it. Unset: none does. */
   public todaysDate?: string;
@@ -8320,7 +8392,7 @@ export class WorkflowEngine implements Engine {
     checkpoint(input: {sessionId:string;keys?:string[];receipts?:Array<{key:string;sequence:number}>}): Promise<number>;
     pending(input: {sessionId:string}): Promise<any>;
   };
-  private actionRecoveryIdentityPromise?: Promise<{protocol:number;runtime:string;definitions:string}>;
+  private readonly flowSet!: PreparedFlowSet;
   /** Loaded definitions are immutable after activation. Hot reload constructs a new engine. */
   public async getActionRecoveryIdentity(): Promise<{protocol:number;runtime:string;definitions:string}> {
     if (this.actionJournal) {
@@ -8328,8 +8400,7 @@ export class WorkflowEngine implements Engine {
         if (typeof (this.actionJournal as any)[method] !== 'function') throw new Error('Durable action journal requires ' + method);
       }
     }
-    if (!this.actionRecoveryIdentityPromise) this.actionRecoveryIdentityPromise = createActionRecoveryIdentity({flows:this.flowsMenu,tools:this.toolsRegistry});
-    return this.actionRecoveryIdentityPromise;
+    return this.flowSet.actionRecoveryIdentity();
   }
   public cargo: Record<string, unknown> | undefined;
   public flowsMenu: FlowDefinition[];
@@ -8343,6 +8414,11 @@ export class WorkflowEngine implements Engine {
   // $gateExits: the set's declared exits from a gate ($data.gate_exits: {'<gate flow>': [{key, label}]}), what needs no
   // passage through it (a payment link); a gate offers them as choices that leave as a new request.
   public gateExits?: Record<string, { key: string; label: string }[]>;
+  /** Sets the branch order of flows a host added to flowsMenu after construction (e.g. flowsMenu.unshift(...systemFlows)). */
+  ensureBranchOrder(): void {
+    setBranchOrders(this.flowsMenu);
+  }
+
   /** A detached authoring copy; engine compilation and validation never become editor source. */
   public getFlowDeclarations(): Array<FlowDefinition | FlowDeclaration> {
     return cloneFlowValue(this.sourceFlowDeclarations);
@@ -8495,8 +8571,8 @@ export class WorkflowEngine implements Engine {
   constructor(
     hostLogger: Logger | null,
     aiCallback: AiCallbackFunction,
-    flowsMenu: Array<FlowDefinition | FlowDeclaration>,
-    toolsRegistry: ToolDefinition[],
+    flowsMenu: Array<FlowDefinition | FlowDeclaration> | PreparedFlowSet, // prepareFlowSet(...): compiled once, shared by engines
+    toolsRegistry: ToolDefinition[], // [] with a prepared set
     APPROVED_FUNCTIONS: ApprovedFunctions,
     globalVariables?: Record<string, unknown>, // Optional global variables shared across all new flows
     validateOnInit?: boolean,
@@ -8522,14 +8598,13 @@ export class WorkflowEngine implements Engine {
     this.aiCallback = aiCallback;
     // Flow expressions and named functions run in the process's sandbox, never in the host's realm; non-enumerable, never serialized.
     Object.defineProperty(this, 'expressionSandbox', {value: sharedSandbox(), enumerable: false, writable: false});
-    this.sourceFlowDeclarations = cloneFlowValue(flowsMenu);
-    const compiledFlows = compileFlowDeclarations(cloneFlowValue(this.sourceFlowDeclarations), {tools:toolsRegistry}) as FlowDefinition[];
-    for (const flow of compiledFlows) {
-      if (flow.safetyRevision !== undefined && (typeof flow.safetyRevision !== 'string' || !flow.safetyRevision.trim() || flow.safetyRevision !== flow.safetyRevision.trim())) throw new Error('Invalid safetyRevision for flow '+flow.id);
-    }
-    this.flowsMenu = applyWraps(compiledFlows.filter(flow => (flow as any)?.library === undefined)); // the shared data entry is read through $data, never run
-    if(toolsRegistry.some(tool=>ACTION_TOOLS.some(internal=>internal.id===tool.id)))throw new Error('Internal JSFE action tool identities are reserved');
-    this.toolsRegistry = [...toolsRegistry,...ACTION_TOOLS] as ToolDefinition[];
+    // A prepared set is shared as it is (it carries its own tools); anything else is compiled for this engine alone.
+    if (flowsMenu instanceof PreparedFlowSet && toolsRegistry?.length) throw new Error('A prepared flow set carries its tools: prepare them with it');
+    const flowSet = flowsMenu instanceof PreparedFlowSet ? flowsMenu : new PreparedFlowSet(flowsMenu, toolsRegistry);
+    this.flowSet = flowSet;
+    this.sourceFlowDeclarations = flowSet.sourceFlowDeclarations;
+    this.flowsMenu = flowSet.flowsMenu;
+    this.toolsRegistry = flowSet.toolsRegistry;
     const receipt=(reply:any)=>reply;
     this.APPROVED_FUNCTIONS = {...APPROVED_FUNCTIONS,
       jsfeClaimAction: async ({record,action}:any)=>receipt(this.actionPersistence === 'session-only'
@@ -8550,9 +8625,9 @@ export class WorkflowEngine implements Engine {
       if (Object.prototype.hasOwnProperty.call(flow.variables || {}, 'fn') || (flow.parameters || []).some(parameter => parameter.name === 'fn') || Object.prototype.hasOwnProperty.call(this.APPROVED_FUNCTIONS, 'fn') || Object.prototype.hasOwnProperty.call(globalVariables || {}, 'fn')) throw new Error('Named functions '+flow.id+': fn is a reserved evaluation namespace');
       this.namedFunctionNamespaces.set(flow.id, functions);
     }
-    this.sharedData = flowSetData(this.sourceFlowDeclarations, this.flowsMenu);
-    this.primaryCallers = primaryCallersOf(this.flowsMenu);
-    this.gateExits = gateExitsOf(this.sharedData);
+    this.sharedData = flowSet.sharedData;
+    this.primaryCallers = flowSet.primaryCallers;
+    this.gateExits = flowSet.gateExits;
     if (['$data', '$callers', '$gateExits'].some(name => Object.prototype.hasOwnProperty.call(this.APPROVED_FUNCTIONS, name) || Object.prototype.hasOwnProperty.call(globalVariables || {}, name))) throw new Error('$data is a reserved evaluation namespace');
     this.globalVariables = globalVariables ? { ...globalVariables } : {}; // Copy global variables to prevent external mutations
     this.aiTimeOut = aiTimeOut ?? 2000; // Default to 2000ms (2 seconds)
@@ -8580,14 +8655,8 @@ export class WorkflowEngine implements Engine {
     this.lastActivity = new Date();
 
     // Perform global flow validation on initialization
-    if (validateOnInit && flowsMenu.length > 0) {
+    if (validateOnInit && this.flowsMenu.length > 0) {
       this.performInitializationValidation();
-    }
-
-    // Always ensure _branchOrder is set, even when validation is skipped
-    // (performInitializationValidation also calls this, but it's idempotent)
-    if (flowsMenu.length > 0) {
-      this.ensureBranchOrder();
     }
   }
 
@@ -9367,45 +9436,8 @@ export class WorkflowEngine implements Engine {
       // Don't throw here to allow engine to initialize even if validation fails
     }
 
-    // Ensure _branchOrder is set on all CASE/SWITCH steps across ALL flows
-    this.ensureBranchOrder();
   }
 
-  /**
-   * Walks ALL flows in flowsMenu and sets _branchOrder on every CASE/SWITCH step.
-   * This ensures branch evaluation order survives unordered serialization (e.g. DynamoDB Maps).
-   *
-   * Called automatically after performInitializationValidation(), but hosts MUST call this
-   * after adding flows to flowsMenu post-construction (e.g. flowsMenu.unshift(...systemFlows)).
-   */
-  ensureBranchOrder(): void {
-    const setBranchOrder = (step: FlowStep): void => {
-      if (!step || typeof step !== 'object') return;
-
-      // Set _branchOrder on CASE or SWITCH steps that have branches
-      if ((step.type === 'CASE' || step.type === 'SWITCH') && step.branches && typeof step.branches === 'object') {
-        step._branchOrder = Object.keys(step.branches);
-
-        // Recurse into each branch step (branches may themselves contain CASE/SWITCH)
-        for (const branchStep of Object.values(step.branches)) {
-          setBranchOrder(branchStep as FlowStep);
-        }
-      }
-
-      // Also recurse into onFail steps
-      if (step.onFail) {
-        setBranchOrder(step.onFail);
-      }
-    };
-
-    for (const flow of this.flowsMenu) {
-      if (flow.steps && Array.isArray(flow.steps)) {
-        for (const step of flow.steps) {
-          setBranchOrder(step);
-        }
-      }
-    }
-  }
 
   // === FLOW VALIDATION METHODS ===
 
@@ -9853,7 +9885,7 @@ export class WorkflowEngine implements Engine {
 
     // Snapshot branch key order for consistency (SWITCH uses exact lookup so order
     // doesn't affect correctness, but this ensures consistent serialization behavior).
-    step._branchOrder = Object.keys(step.branches);
+    if (!step._branchOrder) step._branchOrder = Object.keys(step.branches);
   }
 
   /**
@@ -9905,7 +9937,7 @@ export class WorkflowEngine implements Engine {
     // CRITICAL: Snapshot branch key order from the original JSON/definition.
     // DynamoDB Maps are unordered - without this, CASE condition evaluation order
     // could be randomized after session persistence/deserialization.
-    step._branchOrder = Object.keys(step.branches);
+    if (!step._branchOrder) step._branchOrder = Object.keys(step.branches);
   }
 
   /**
