@@ -29,11 +29,16 @@ flowchart TD
    b4(["dispatch: intent detection"])
    class b4 endstep
    c3 -- "!candidate.invalidSelection && !/^(?:[1-5](?: please)?#124;yes#124;si#124;sí#124;stoc…" --> b4
-   n5["set response"]
-   c3 -- "else" --> n5
+   c5{"case"}
+   c3 -- "else" --> c5
+   b6(["return to host / AI"])
+   class b6 endstep
+   c5 -- "!!response && response.key === 'other'" --> b6
+   n7["set response"]
+   c5 -- "else" --> n7
    DONE(["end (back to caller)"])
    class DONE endstep
-   n5 --> DONE
+   n7 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

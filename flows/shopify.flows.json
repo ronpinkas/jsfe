@@ -2372,6 +2372,10 @@
             "label": "wants the links to the shown products sent by text message: TEXT, text for the links, text me the link, send them to my phone, texto para los enlaces"
           },
           {
+            "key": "other",
+            "label": "asks something about a shown product that its name, price, stock and stores cannot answer (such as what it does, its size, color or version, what comes with it, its warranty, whether it is authentic, or a sale); never a request for another product, color or size; never about returns, delivery or paying"
+          },
+          {
             "key": "search",
             "label": "asks for products that were not shown: a different product, or the shown products in another color, size, feature or price range",
             "after_answers": true,
@@ -2473,13 +2477,32 @@
             "responseChoices": "pd_choices",
             "responseRules": {
               "heard": "{{(language === 'es' ? 'Productos mostrados: ' : 'Products shown: ') + cargo.shopifyShown.map(function(p){return p.label;}).join('; ') + '. ' + (language === 'es' ? 'Puede preguntar por disponibilidad, precios o el producto más barato. Para consultar tiendas cercanas, diga el número del producto. Diga TEXTO para recibir los enlaces. O diga LISTO.' : 'You can ask about stock, prices, or the cheapest shown product. To check nearby stores, say the product number. Say TEXT to get the links. Or say DONE.')}}",
-              "answers": "asks for a fact about one or more of the shown products, exactly as shown (whether in stock, a price, which is cheapest, nearby stores, details of the one with a given number), or picks one of them by number or name",
+              "answers": "asks for a fact about one or more of the shown products, exactly as shown (whether in stock, a price, which is cheapest, nearby stores, details of the one with a given number), or picks one of them by number or name, also to buy it",
               "none": "a general request for non-specific products (something cheaper, something else, other products, export products, algo más barato)",
               "new_request": "clearly asks for something other than products (a payment, an order, an account, a person to speak to, an unrelated question)"
             }
           },
           "default": {
             "id": "product_dialog_classify_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "product_dialog_unanswerable",
+        "type": "CASE",
+        "branches": {
+          "condition: !!response && response.key === 'other'": {
+            "id": "product_dialog_to_guru",
+            "type": "RETURN",
+            "value": "''",
+            "outcome": "resolved",
+            "reason": "product_question_unanswerable"
+          },
+          "default": {
+            "id": "product_dialog_unanswerable_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"
