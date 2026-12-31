@@ -29,6 +29,10 @@ const talk=async(h,turns)=>{let r='';for(const t of turns)r=await h.say(t);retur
 {const h=harness('B',{bookings:[one]}).begin('book-ac-repair',{voice:true});await h.say('my AC is broken');const base=h.engine.aiCallback;
  h.engine.aiCallback=async(s,u,m,q)=>q?.task==='rank_reply'&&q.options.includes('choice:change')?JSON.stringify({option:'choice:change'}):q?.task==='rank_reply'&&q.options.includes('choice:day:2026-12-11')?JSON.stringify({option:'choice:day:2026-12-11'}):base(s,u,m,q);
  let r=await h.say('Oh, move that one to Friday');check(/^I have Friday, December 11, between 8 AM and 12 PM/.test(r),`Friday is offered [${r}]`);}
+// a date past the booking window, named in a sentence, is a choice of its own and gets the limit, not that week's Monday
+{const h=harness('B',{bookings:[one]}).begin('reschedule-appointment',{voice:true});await h.say('move my appointment');await h.say('yes');const base=h.engine.aiCallback;let seen=[];
+ h.engine.aiCallback=async(s,u,m,q)=>{if(q?.task!=='rank_reply')return base(s,u,m,q);if(q.options.includes('choice:day:2027-06-18')){seen=q.options;return JSON.stringify({option:'choice:day:2027-06-18'});}return q.options.includes('choice:another_day')?JSON.stringify({option:'choice:another_day'}):base(s,u,m,q);};
+ let r=await h.say('Could we move it to Friday June 18');check(seen.length>0,'the named date is offered to the ranker');check(/^We book only up to /.test(r),`the limit is said [${r}]`);}
 // Spanish text, with keys
 {const h=harness('B',{bookings:[one]}).begin('book-ac-repair',{language:'es'});let r=await h.say('mi aire no sirve');
  check(r==='Ya tiene una cita de reparación de aire acondicionado el martes 15 de diciembre entre las 8:00 y las 12:00. ¿Desea cambiar esa o reservar otra? Escriba 1 para cambiarla o 2 para reservar otra.',`es [${r}]`);

@@ -139,6 +139,11 @@ for (const text of ['not this week', 'not Friday', 'Friday week', 'another day',
    eq(of('date').parameters[0].name, 'date', 'a date further out: its day is extracted');
    eq([of('later').preference, of('any').preference, of('other').preference], [{ later: true }, { any: true }, {}], 'later, any, another day');
    eq(whenOptions({ now: NOW, timezone: PT, days: 14 }).some((o) => o.key.startsWith('month:')), false, 'nothing past the booking window');
+   // a date the words name is a choice of its own, past the days listed and past the booking window (owner 2026-12-30: "move it to Friday January 22")
+   const far = whenOptions({ now: NOW, timezone: PT, days: 14, saidDates: ['2027-01-22'] }).find((o) => o.key === 'day:2027-01-22');
+   eq([far?.label, far?.preference.dates.join()], ['Friday, January 22', '2027-01-22'], 'the named date is offered by name');
+   eq(whenOptions({ now: NOW, timezone: PT, days: 14, saidDates: ['2027-01-22', '2027-01-23'] }).some((o) => o.key === 'day:2027-01-22'), false, 'several days are a week, a month or a range, never one of them');
+   eq(whenOptions({ now: NOW, timezone: PT, days: 14, saidDates: ['2020-01-22'] }).some((o) => o.key === 'day:2020-01-22'), false, 'a past date is not offered');
 }
 
 // ---- open times ----

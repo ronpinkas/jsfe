@@ -294,9 +294,10 @@ function discussedDays(contextDates, today) {
 /**
  * The days, weeks and months a caller may mean, as the ranker's choices, for words readWhen({whole:true}) does not read. Each has
  * the preference it stands for: { dates } | { later } | { any } | {} (another day, not said which: it is asked). `date` is a date further
- * out, whose day the ranker's argument extraction gives as YYYY-MM-DD.
+ * out, whose day the ranker's argument extraction gives as YYYY-MM-DD. `saidDates`: what readWhen found in the words; a single date is
+ * offered by name, however far out ("move it to Friday January 22" was taken for any day of that week).
  */
-export function whenOptions({ now = Date.now(), timezone = 'UTC', days = 60, contextDates } = {}) {
+export function whenOptions({ now = Date.now(), timezone = 'UTC', days = 60, contextDates, saidDates } = {}) {
    const today = todayIn(timezone, now);
    const span = Math.max(7, Math.min(120, Number(days) || 60));
    const calendarDate = date => `${MONTH_NAMES.en[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8))}`;
@@ -309,6 +310,7 @@ export function whenOptions({ now = Date.now(), timezone = 'UTC', days = 60, con
    if (discussed.length <= 7) {
       for (const date of discussed) if (date <= last) dates.add(date);
    }
+   if (saidDates?.length === 1 && saidDates[0] >= today) dates.add(saidDates[0]);
    for (const date of dates) {
       const near = { [today]: ' (today)', [addDays(today, 1)]: ' (tomorrow)', [addDays(today, 2)]: ' (the day after tomorrow)' }[date] || '';
       // Keep every explicit calendar date available. Only the discussed date claims the bare weekday.

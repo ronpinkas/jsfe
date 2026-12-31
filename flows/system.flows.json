@@ -26420,7 +26420,7 @@
         "id": "sched_day_options",
         "type": "SET",
         "variable": "options",
-        "value": "pref ? [] : whenOptions({timezone:zone,contextDates:context,days:Number((((cargo.forms[form].data.settings||{}).services||{})[cargo.forms[form].data.service]||{}).ahead)||30})"
+        "value": "pref ? [] : whenOptions({timezone:zone,contextDates:context,saidDates:(readWhen(String(value||''),{timezone:zone,contextDates:context})||{}).dates,days:Number((((cargo.forms[form].data.settings||{}).services||{})[cargo.forms[form].data.service]||{}).ahead)||30})"
       },
       {
         "id": "sched_day_ranked",
