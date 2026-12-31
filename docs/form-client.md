@@ -39,7 +39,7 @@ For server-side submission text only, use `projectForm(session, flows, {forSubmi
 
 A choice can carry its own `form_client` value. Use `{"label":"Amount due","label_es":"Lo pendiente"}` for a short bilingual name or `false` for an answer understood only in conversation. Omit it when the existing names already work in both languages. Supply it on the choice itself, including choices created at runtime, whether the input uses a profile, `choices_from` or `options_from`. The key stays the submitted value. This setting controls presentation only. The flow still validates every answer.
 
-Keep the original choice label, description, keys and phrases intact when changing the display. Ranking uses the original label or key and phrases. Extraction uses the declared meanings. A display override cannot enable a previously unavailable button or change the message it sends. A hidden choice still participates in the conversational reader. Set the same visibility on every alias of a hidden key.
+Keep the original choice label, description, keys and phrases intact when changing the display. Ordinary ranking uses the original label or key and phrases by default. Questions with `rank_descriptions: true` use the declared meanings, and grouped offers can supply their own wording. Opening extraction can already use choice descriptions independently of that setting. A display override cannot enable a previously unavailable button or change the message it sends. A hidden choice still participates in the conversational reader. Set the same visibility on every alias of a hidden key.
 
 ## Choice buttons
 

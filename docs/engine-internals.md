@@ -462,7 +462,12 @@ run-form replays (rf_replay) in the same turn until a SAY-GET or an exit
 Readings: `readFormAnswer` (`match-inputs.js`) splits the answer, takes out questions about the form, and matches the rest
 against every input of the asking form and its ancestors, so one answer can fill several fields, in any order.
 
-The reply ranker is reached through four workers, each a contextual DISPATCH: `read-form-choice` (a choice input, or
+For a grouped reply the host returns both `option` and `groups`. The engine takes the union of the selected
+choices’ parameters, deduplicates by name and requests any needed arguments together. Form readers validate
+the results. Agreement with edits cannot authorize a revised charge.
+See [grouped form settings](copilot-reference.md#independent-decisions-in-one-reply).
+
+Form and provider workers that use reply ranking include `gate-form-answer` (including additions to earlier text), `read-form-choice` (a choice input, or
 words no reader understood), `read-confirm-reply` (the confirmation), `read-form-response` (an open answer),
 `read-provider-reply` (a provider menu). `new_request` and `abort` leave the form (section 8.2).
 

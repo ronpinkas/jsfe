@@ -285,7 +285,7 @@ The engine records every out-of-order fill and every refused reading, so a host 
 ### The reply ranker
 
 When the readers cannot read an answer that has words in it, the engine asks the **reply ranker** one question: what
-does this reply do with the question the flow asked? The model picks from a closed list:
+does this reply do with the question the flow asked? For ordinary replies the model picks from a closed list. Grouped replies can carry several edits together.
 
 | Option | Meaning | What happens |
 | --- | --- | --- |
@@ -391,15 +391,10 @@ amount that is the plan's money (`sameMoney`: whole dollars match its cents, cen
 
 **A provider's menu.** The same rule applies to a menu by default (since jsfe 1.120.2; `provides.menu.whole_phrases: false` keeps a phrase anywhere): a fact's phrase answers only as the whole reply, and a phrase inside a longer sentence goes to the reply ranker, offered every fact with phrases, every action, `done` and a person. A fact pick is answered with every other fact that cleared `REPLY_ALSO_CUT` (0.6), so one sentence that asks two things hears both; an action pick runs alone. An action with `read_arguments: true` passes its flow what the reply says ("pay the past due", "pay 116 dollars"): the pick extracts that flow's own parameters from the reply, with the stage intent detection uses, and the flow starts as if detection had started it. Without it the action's flow starts with no arguments; a pick by exact phrase or key extracts nothing. `answers` and `irrelevant` fall to the menu's plain DISPATCH, which hands the turn to the host without intent detection (a Guru answers from the user context the flow set); `new_request` runs intent detection. A reply with no phrase is unchanged. `menu.unanswered` handles a question the provider cannot answer: when a reply from its own menu comes back to it through intent detection with no fact to say, the caller hears the declared apology and offer (`provider-unanswered`) instead of the same facts again.
 
-Some options are **never offered**, so the ranker cannot pick them: the YES of a firm confirmation (an input's, or a form's
-confirmation of a payment), a `current_only` choice while another question is asked, and text. `exact` on a choice says how words
-match it, not what it does, so exact choices are offered. A charge or a cancellation is bound by `confirm: {exact: true}`
-on its action: it runs only on the values the caller confirmed (binding, not firmness). A form confirmation is firm only when it authorizes a payment (effect `charge`), unless the form declares
-`confirm.confirmation`: a firm one offers the ranker NO, corrections and a person (a ranker can understand "no thanks,
-maybe later" as NO; it can never produce a YES to a payment). Every other confirmation is soft: its YES is read as a
-soft confirmation's and is offered to the ranker too. Options that cost more when wrong need a higher score (a NO that would cancel what the
-caller was confirming, or a new request that leaves the question unanswered). A reply that clears no option is
-`answers`, and the question is asked again if nothing usable was in it.
+A `current_only` choice is local to its question. A choice marked `exact` can still be offered to the model.
+A firm confirmation includes YES so the model can recognize agreement. A model YES prompts for exact confirmation.
+Only the accepted exact reply or key confirms. Separately, `confirm: {exact: true}` on an action binds execution
+to the values the caller confirmed. A revised payment therefore needs a fresh confirmation.
 
 ### DISPATCH
 
@@ -433,21 +428,24 @@ production host and a test harness on one implementation.
 
 ### Who reads what: options and descriptions
 
-Every model in a turn decides from a closed list, and it sees only what is declared to it. Most "the model chose wrong"
-symptoms are an option that was never offered, or offered under words that do not describe it. Check this first.
+Follow the same option from the opening message through corrections and confirmation. Each reader has a different job.
 
-| Reader | Decides | Reads | Never sees |
-| --- | --- | --- | --- |
-| Deterministic readers | keys, numbers, emails, whole-answer phrases | the reply, against the question asked and what it invites | anything not a whole, exact match |
-| Reply ranker | what a reply does with the question asked | each offered choice's `label`; without one, its key and up to six worded `phrases` | a choice's `description`; any option not offered |
-| Stage 1 (intent) | which primary flow starts, or None | each primary's `description` | workers; parameters |
-| Stage 2 (intent) and argument extraction | a flow's or a pick's arguments | each parameter's `description`; for a closed choice, each choice's `description`, else its `label` | the caller's earlier messages |
+| Reader | Source |
+| --- | --- |
+| Intent detection | The primary flow's `description` defines when to start it. |
+| Opening extraction | The parameter rule and eligible choice meanings. A generated closed choice uses `description`, then `label`, then the key for missing meanings. `extract:false` excludes a choice here. |
+| Deterministic reader | The current profile, keys, phrases and matching rules. A partial match can hide another instruction. Use `whole_reply` where the whole reply must be accounted for. |
+| Reply ranking | The offered choices. Reviewed questions opt into `rank_descriptions: true`. Otherwise ordinary choices use a label or key and phrases. Grouped offers can override meanings. |
+| Form client | `form_client` supplies display overrides. Hiding a button leaves the conversational choice available. |
+
+Use `extract_none` for one mutually exclusive opening decision where the caller may have chosen nothing.
+Use `data.replyGroups` for independent reply decisions such as size and color. Each field can stay unchanged or
+need clarification. Agreement and a request for information can coexist with changes. See [the host example](../README.md).
 
 **What the ranker is offered at each kind of question:**
 
 - **A form question with a `choice` profile:** its choices, the choices of the chain's other `choice` inputs the reader
-  would accept, and a person. A firm confirmation's YES, a `current_only` choice at another question, and text are
-  never offered.
+  would accept, and a person. Eligibility depends on the current prompt and chain.
 - **A form question with any other profile** (`pattern`, `text`, `digits`, `amount`…): no options of its own; the chain's
   other `choice` inputs, the built-in verdicts (`answers`, `abort`, `new_request`, `irrelevant`, `concern` where
   declared) and a person.
@@ -463,16 +461,11 @@ symptoms are an option that was never offered, or offered under words that do no
    is asked again. Example (2026-11-19): "It's okay, I wanna say thank you for your time" at a product list was not
    read as DONE, because DONE was a regex after the DISPATCH and not in its `responseChoices`. **Fix:** declare it as a
    choice with a label.
-2. **A choice without a label is offered as its key and phrases.** A key like `4` or `other_method` tells the model
-   nothing. Every offered choice needs a `label` written for the ranker: what the caller does or asks, and what it is
-   not.
-3. **The ranker and stage 2 read different fields.** `label` is the ranker's; `description` is stage 2's. A choice that
-   can be both picked at its question and extracted from a first message needs both. Editing one never changes the
-   other.
-4. **A reply that fits no offered option is `answers`.** It is not routed anywhere: the question is asked again, counted
-   as an attempt. "Asked the same question again" usually means a missing option, not a reader defect. Example
-   (2026-11-19): a refund question at the order-status prompt heard the delivery line again until the order prompt
-   offered `other`.
+2. **Test the assembled options.** Include inherited and generated options, retries, and corrections at confirmation.
+   An input confirmation uses the question's ranking setting. A final form confirmation uses each correction owner's setting.
+3. **A choice description can affect two readers.** Replay opening extraction as well as replies when changing a reviewed question.
+   A label change can still affect unreviewed questions and fallbacks.
+4. **A fallback can repeat the question.** Check whether extraction supplied a usable value and whether validation accepted it.
 5. **Stage 1 reads only descriptions, so a description is a routing rule.** One that reads as "any mention of X"
    starts its flow on a question about X. Write the trigger as an action or a report, and give the near misses a
    `Not:` with the right flow (or None). Example (2026-11-19): "Quería saber sobre la tarjeta doblada" started a
@@ -481,9 +474,8 @@ symptoms are an option that was never offered, or offered under words that do no
    answer, or a signature that fits only one field. A reader widened to catch a phrase inside a sentence will also
    catch it where it means something else. Widen the declared options instead, and let the ranker read the sentence.
 
-**Diagnosing a wrong verdict:** read the turn's `reply_rank` (the verdict and its scores; the row does not list what was offered) and the step's offered
-choices as the set declares them. Was the right option offered? Was its label written for this reply? Only when both
-are yes is it the model's judgement, which is measured live (n of N) before anything changes.
+**Diagnosing a wrong verdict.** Compare the actual request with the `reply_rank` result. Check the eligible choices,
+their meanings and any extracted arguments. Then trace the accepted value through validation and confirmation.
 
 ## 5. Why the transactions stay safe
 
@@ -618,10 +610,9 @@ it from the company's documents.
 6. **Sensitive decisions are bound.** Any action that charges, cancels or cannot be reversed declares
    `confirm: {exact: true}`: it runs only on the exact values the caller confirmed. How the YES is read is separate: a
    charge is asked as a firm confirmation, everything else softly, unless the form declares `confirm.confirmation`.
-7. **Every option a caller may say is declared where the ranker sees it,** with a label written for the ranker. A word
-   list or a regex is a fast path for a whole answer, never the only way to an option.
-8. **Descriptions are for detection only.** A primary's description says what starts it and what does not; caller
-   wording belongs in questions and fact renderers.
+7. **Declare every supported option at its question.** Test the actual model request and the deterministic path.
+8. **Separate activation, option meaning and display.** A primary description routes requests. A choice description
+   can guide extraction and ranking. Put customer-facing overrides in `form_client`.
 9. **`call` for a closed sub-task, `DISPATCH` for what the caller asked for.** A loop that grows the stack is a design
    bug, and the validator refuses it.
 10. **Test journeys, not just units.** Run the real engine on the real set: in order, out of order, all at once,

@@ -4,7 +4,7 @@
 
 - **[JavaScript Flow Engine User Guide](user-guide.md)** - Comprehensive tutorials, examples, and best practices (this document)
 - **[README.md](README.md)** - Technical API reference and quick start guide
-- **[Flows architecture guide](docs/architecture-guide.md)** and **[Flow author reference](docs/copilot-reference.md)** - forms, providers, performers, the reply ranker and flow traps, which this guide does not cover
+- **[Flows architecture guide](docs/architecture-guide.md)** and **[Flow author reference](docs/copilot-reference.md)** - forms, providers, performers, the reply ranker and flow traps in depth
 
 *For technical API documentation, installation instructions, and architecture overview, see the **[README.md](README.md)**.*
 
@@ -3549,6 +3549,8 @@ Enhanced parameter definitions with comprehensive validation:
   }
 }
 
+```
+
 ### Security and Encoding
 
 - **Automatic URL Encoding**: All path and query parameters are automatically URL-encoded
@@ -4329,13 +4331,6 @@ digit count is within `min`..`max` is stored as its digits, with no AI cleanup.
   callType: "reboot"
 }
 ```
-  id: "security-breach-handler",
-  type: "FLOW",
-  name: "SecurityProtocol",
-  callType: "reboot"  // Clear all contexts and start fresh
-}
-```
-
 ### SWITCH and CASE Steps - Conditional Branching
 
 **Purpose**: Route workflow execution based on variable values or complex conditions.
@@ -5719,6 +5714,35 @@ The **JavaScript Flow Engine** provides a robust foundation for building sophist
 
 The JavaScript Flow Engine comes with a set of production-ready core flows that handle common conversational patterns. These flows are tested in production and provide robust implementations for system tasks and common integrations.
 
+## Designing a choice for both openings and replies
+
+Suppose a customer says “Can you ship it?” before the form asks about delivery. The opening extractor needs the
+meaning of each choice. The reply ranker needs the same distinction if the customer answers later. The browser
+needs short button text. Here is one input for a version 2 primary form.
+
+```js
+const delivery = {
+  name: 'delivery', label: 'Delivery method', description: 'How the customer wants to receive the order',
+  question: 'Pick up or ship?', question_es: '¿Recoger en tienda o enviar?',
+  rank_descriptions: true,
+  extract_none: 'No method selected, including questions about available methods or prices',
+  profile: { kind: 'choice', whole_phrases: true, choices: [
+    { key: 'pickup', phrases: ['pick up', 'recoger en tienda'],
+      description: 'Chooses to collect the order at a store',
+      form_client: { label: 'Pick up', label_es: 'Recoger' } },
+    { key: 'ship', phrases: ['ship', 'enviar'],
+      description: 'Chooses to have the order shipped to an address',
+      form_client: { label: 'Ship', label_es: 'Enviar' } }
+  ] }
+}
+```
+
+Check an explicit request (“Please ship my order”), an inquiry (“How much is shipping?”) and a correction
+(“Actually, I’ll pick it up”). Inspect the opening parameters and the choices offered at the question and its
+confirmation. A pricing inquiry alone should leave the method unset. For independent edits such as changing
+both size and color, see [grouped replies](docs/copilot-reference.md#6-validation-reentry-and-contextual-uncertainty).
+See [form client projections](docs/form-client.md) for display and submission behavior.
+
 ## System Flows
 `flows/system.flows.json` and `flows/system.tools.json`. Full reference, step by step: **[docs/flows/system/README.md](docs/flows/system/README.md)**.
 
@@ -5729,7 +5753,7 @@ The JavaScript Flow Engine comes with a set of production-ready core flows that 
 - **`live-agent-requested`** (primary): offers to keep helping, then transfers (the host performs the transfer), or shares contact info when no agent is available.
 - **`switch-to-text`** (primary): moves a voice call to SMS.
 - **`contact-support`**: shares support contact info. It ends with `outcome: "unresolved"`.
-- **`global-exit`**: started by the engine on a whole answer `*`, EXIT, QUIT or SALIR at any question: ends every flow, says the request was cancelled and offers more help.
+- **`global-exit`**: started by the engine on a whole answer `*`, EXIT, QUIT or SALIR unless the question declares that answer as its own choice. The global exit ends the flows and responds according to the outcome or tenant wrapper.
 - **`send-copy`**: sends the caller what they ask for (a sendable: a receipt, a statement, the conversation) by text or email.
 - **`no-action-needed`**: `RETURN ''`, which hands the turn back to the host.
 

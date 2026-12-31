@@ -3,9 +3,9 @@
 ESM TypeScript library for workflow + tool orchestration.
 
 ## Install
-\`\`\`bash
+```bash
 npm i jsfe
-\`\`\`
+```
 
 ## 📖 Documentation
 
@@ -370,15 +370,41 @@ routed flow starts when `any` reaches 0.5, else `"None"`. Both executors are tol
 only when it asks for the flow's action, never because it mentions its subject. The default, `'single-call'`,
 is the original single call.
 
-**The reply ranker (contextual DISPATCH, `onResponse: "continue"`):** when a flow's question gets a reply its
-deterministic reader cannot read, jsfe asks what the reply does with the step's `responseContext` (the question):
-`answers`, `abort`, `new_request` or `irrelevant`. ONE aiCallback call whose 4th argument is `task: 'rank_reply'` with both
-executors' instructions (`llm`, `systemOne`); the host replies `{ "option": … }`, plus `"fallback": true` when the
-option is `answers` only because nothing cleared the cut (System One). Set `engine.todaysDate` to today's date in the tenant's
-time zone ("Wednesday, December 9, 2026"): every request then carries it, and without it a reply naming a day cannot be told from
-an offer that says "tomorrow". `jsfe/host` exports
-`buildReplyRank`, `decodeReplyRankLlm` and `decodeReplyRankSystemOne` (the highest option at or above its cut: 0.5, or `choice:no` 0.65, `new_request` 0.6, `irrelevant` 0.7; a cleared choice outranks `answers` and `new_request`, and `irrelevant` rated above it outranks the choice; else `answers`). `answers` continues the flow, after extracting the step's `responseParameters` with a stage-2 request
-when it declares them. A confident `answers` (no `fallback`) is never lost: when the declaration is one parameter marked
+**The reply ranker** handles replies that deterministic readers pass to contextual DISPATCH (`onResponse: "continue"`).
+The fourth `aiCallback` argument carries `task: "rank_reply"` and instructions for both executors (`llm` and `systemOne`).
+Set `engine.todaysDate` in the tenant's time zone so relative dates have a reference. Pass the original request to the decoder.
+
+| Request | What the host returns |
+| --- | --- |
+| Ordinary `buildReplyRank` | `{option}` and, for a System One default to `answers` when no option qualifies, `fallback: true` |
+| `buildGroupedReply` (`mode: "groups"`) | The decoded result including `groups`. Returning just `option` loses simultaneous corrections. |
+
+In ordinary System One ranking the usual cut is 0.5, with 0.65 for `choice:no`, 0.6 for `new_request` and 0.7 for
+`irrelevant`. A qualifying choice normally beats `answers` and `new_request`. If `irrelevant` scores strictly higher
+than the leading qualifying choice it can veto the choice even below 0.7. When NO names a correction, the stronger of
+NO and the correction supplies the comparison score. Grouped requests instead use one selection per dimension.
+
+```js
+import { buildGroupedReply, decodeReplyRankLlm } from 'jsfe/host'
+
+const request = buildGroupedReply('Yes, large in blue. Is shipping free?', [], 'Keep the medium gray shirt?', [
+  { key: 'large', label: 'Change the size to large' },
+  { key: 'blue', label: 'Change the color to blue' }
+], [
+  { field: 'size', label: 'Size change', keys: ['large'] },
+  { field: 'color', label: 'Color change', keys: ['blue'] }
+])
+// Simulated model output
+const result = decodeReplyRankLlm(JSON.stringify({
+  route: 'answers', agreement: 'yes', question: 'ask', size: 'large', color: 'blue'
+}), request)
+console.log(result.groups)
+```
+
+The reply contains agreement, two edits and a question. Validate each edit and read back the revised offer before
+authorizing a charge. See [grouped form configuration](docs/copilot-reference.md#6-validation-reentry-and-contextual-uncertainty).
+
+For an ordinary `answers` verdict, stage 2 extracts the step's `responseParameters` if declared. A confident `answers` (no `fallback`) is never lost: when the declaration is one parameter marked
 `verbatim: true` (an open string whose words are the value, such as a reason) and extraction finds nothing or fails,
 the field is the reply as said. Unmarked fields (a product, a city) always need a real extraction. After a
 `fallback` answer extraction is the judge, and ReadFormResponse asks the question again when it finds nothing; `abort` is a RETURN: every flow ends and the reply is system message `cmd_request_aborted`
@@ -413,6 +439,8 @@ An input with `profile.whole_phrases` (default off; `choice`, or a `pattern` tha
 
 **A number of the wrong length says so (jsfe 1.72.0, owner 2026-11-15).** A numeric field (`digits`, `phone` or `identifier` kind) that declares its length (`digits: {min, max}`) is opted in by that declaration (a pattern field reads only what its pattern matches); the `card_number`, `card_cvv`, `card_zip`, `zip`, `phone`, `account_number` and `ssn_last4` presets declare one. At the field's own question, the one number of three or more digits in the answer, when its length is outside the declaration and no other field read it or was refused for it, is a reading of that field. Its validation rejects it, and the message rides with the question that re-asks: "I heard 8 digits; a card number has 16, or 15 for American Express." A field sets the wording with `length_message` / `length_message_es` (`{heard}`, `{lengths}`); without one the message is generic. Routing is unchanged: the reading takes the path an in-range number takes. Also: when nothing read an answer's digits, a `digits` field asked now takes the one piece of a run joined across a pause that has its length ("Nuevecientos 44. 9 0 0 4 4." at a ZIP is 90044), and `card_expiration` reads four single digits with words around them ("0 6 3 0 30 se vence" is 0630) through `profile.asked_regex`: a pattern read only at the field's own question when nothing else read the answer, stored as its digits (out of order, "1 2 3 6" stays a security code). The must_complete first-task line now names how to cancel: "I understand, first let's enter your new card details. To cancel, press the asterisk key or say EXIT." ("type EXIT" in text; SALIR in Spanish). At a question with several fields (`any_of`), the one field that declares a length has this rule.
 
+When conflicting activation readings all belong to the same exclusive `any_of` group, the old selection is cleared before clarification.
+
 **A conflict the request carried is asked at its input (jsfe 1.74.0, owner 2026-11-17).** When values given at activation
 (nothing asked yet) compete for one exclusive group, such as an amount and a payment option, the conflict is kept on the form
 (`deferFormClarification`) and asked in place of the question of its input when the form reaches it (`takeFormClarification`,
@@ -425,14 +453,20 @@ and, in the same reply, asked "Is 1500 your amount or your payment option?".
 
 **A number asked is the whole answer (jsfe 1.82.0, owner 2026-11-20).** At its own question a `digits` field takes its number only when the number is the whole answer (courtesy, connecting words and the field's own words aside; several fields read from one answer are a compound answer). Any other sentence goes to the reply ranker, which extracts the value through the input's `rank_parameters` (declared by the `zip` and `card_zip` presets). `profile.in_sentence: true` reads the number wherever it is said; the one-time code profiles declare it.
 
+**Choice meanings.** On reviewed questions, `rank_descriptions: true` lets the ranker use choice descriptions.
+Opening extraction can read them independently. Use `form_client` for short display labels and `whole_reply: true`
+when a partial deterministic reading could discard a second instruction. See [the delivery example](user-guide.md#designing-a-choice-for-both-openings-and-replies).
+
 **Declared choices (`responseChoices`, jsfe 1.14):** a step may name a flow variable of type array holding
 `[{ key, label, parameters? }]` (`parameters`: extracted on a pick, read as `{ key, arguments }`); the ranker is then also offered `choice:<key>` for each (before the fixed options), and `answers`
 means a reply that picks none of them. A picked choice sets `responseVariable` to `{ key }`, plus `arguments` when it declares `parameters` (the pick stands if extraction finds nothing or fails);
 `answers` sets `{ key: '' }` unless `responseParameters` are declared too. The request carries the options it offers
 (`request.options`); a host validates a reply against those, never a fixed list. The form readers use it: an unread
 answer with any words goes to the ranker with the question's choices (`exact` ones too, since `exact` is how words match
-a choice; never the YES of a firm confirmation, which a form's confirmation is when an action it authorizes has `effect: "charge"`; a NO always) and the escape every question supports, `__agent` (a person);
-text is never offered. **Arguments in an unread answer** (jsfe 1.36): the asked input's `rank_parameters` (`[{ name, description, type?, reads? }]`) are extracted when the ranker says the reply answers the question, and a choice's own `parameters` when it is picked (`responseParameters` may name the array variable that holds them). Each value is read by the form's reader as if said alone: `reads` names the input it answers, else it answers the asked question, so that question's rules decide a number's field. Two readings of one input that differ take nothing, and nothing read asks again, as before. A form's `confirm.rank_parameters` do the same at its confirmation (no `reads`: read as a correction there); a value read changes the form, which is confirmed again. A charge or a cancellation is guarded by the action's `confirm: {exact: true}`, not by the choice's An AMOUNT is the exception (jsfe 1.77, owner 2026-11-18): its digits come only from the caller's own words. A model's amount (these arguments, or an activation parameter intent detection extracted) is taken only where the caller said it as a whole number, and is read from those words with their money mark (`groundAmount`); a number the caller did not say, or a piece of one ("43" in "43, 4, 97"), is not taken.
+a choice). A firm confirmation offers YES too. A model YES asks for exact confirmation and cannot authorize the action. The reader also offers the escape every question supports, `__agent` (a person);
+free text is handled separately.
+
+**Arguments in an unread answer** (jsfe 1.36): the asked input's `rank_parameters` (`[{ name, description, type?, reads? }]`) are extracted when the ranker says the reply answers the question, and a choice's own `parameters` when it is picked (`responseParameters` may name the array variable that holds them). Each value is read by the form's reader as if said alone: `reads` names the input it answers, else it answers the asked question, so that question's rules decide a number's field. Two readings of one input that differ take nothing, and nothing read asks again, as before. A form's `confirm.rank_parameters` do the same at its confirmation (no `reads`: read as a correction there); a value read changes the form, which is confirmed again. A charge or a cancellation is guarded by the action's `confirm: {exact: true}`, independently of phrase matching. An AMOUNT is the exception (jsfe 1.77, owner 2026-11-18): its digits come only from the caller's own words. A model's amount (these arguments, or an activation parameter intent detection extracted) is taken only where the caller said it as a whole number, and is read from those words with their money mark (`groundAmount`); a number the caller did not say, or a piece of one ("43" in "43, 4, 97"), is not taken.
 `exact`. A confirmation's exhausted attempts go to the `give-up` worker.
 
 **Document requests (`documentRequests`, jsfe 1.120.0, owner 2026-12-16):** a flow may declare `documentRequests: true`. When SendCopy is asked for a document this conversation does not hold (`unavailable`), it calls the first such flow with `{document, medium, destination}` (`document`: what was asked, in the caller's words, from the new `asked` parameter; may be empty) instead of saying it cannot send it; with none declared, SendCopy refuses as before. The tenant's flow decides what a request is (a CRM ticket, a link).
@@ -1017,7 +1051,20 @@ See the [retry/yield/recovery contract](docs/copilot-reference.md#retry-yield-an
 
 > Transfer departments (`transfer-to-line`): the host stamps `cargo.transferLines` and consumes `cargo.transferTo`, see [docs/transfer-lines.md](docs/transfer-lines.md).
 
-> Scheduling (`sched-*` workers): the host answers one tool, `iag:calendar` (busy, find, book, move, cancel). As with Leads, the host's Save writes the tenant's settings into the tenant's own forms: it attaches the fixed part of each tenant-authored booking form with `attachScheduling(form, {service, op, settings})` and installs `schedulingChangeForms(settings)`. A booking form asks for an address with the sub-form `collect-geocoded-address`: the booking's zip code is handed to it, a new zip code asks for the address again, and the booking keeps the confirmed address as one line. The shapes are in the header of [src/forms/scheduling-flows.js](src/forms/scheduling-flows.js).
+**Scheduling** uses one host tool, `iag:calendar`, for `busy`, `find`, `book`, `move` and `cancel`.
+On Save, attach the tenant's current settings with `attachScheduling(form, {service, op, settings})` and install
+`schedulingChangeForms(settings)`. Rebuild saved declarations to pick up changes to the attached inputs.
+The shared workers and the tenant's saved forms have separate release cycles.
+
+- Use the tenant's time zone for the calendar and today's date. Resolve a bare weekday in the discussed week where possible.
+  A weekday that falls today with no time remaining can advance a week. Explicit dates take precedence.
+- For a validated address, declare `collect-geocoded-address`. The booking passes its ZIP and resets the address
+  when the ZIP changes. Existing plain `street_address` fields need a form edit to use this path.
+- The customer field retains the confirmed line. As of SDK 1.149.0 the booking can also carry `address`.
+  Older visits may lack it. The existing-visit prompt offers a change or another booking when applicable.
+  It does not enforce unique bookings.
+- A declined confirmation uses the form's own declined steps or scheduling defaults. Version 2 compilation
+  generates the declined flow when needed. See [the scheduling contract](src/forms/scheduling-flows.js).
 
 A flow can take actions in the outside world through `CALL-TOOL` — charge a card, send an SMS,
 create a ticket. For ordinary `CALL-TOOL` flows, **the session returned by `updateActivity` records
@@ -1206,7 +1253,6 @@ their original workflow seamlessly.
    - **variables**: Flat storage shared across sub-flows for seamless data passing
    - **accumulatedMessages**: SAY steps are batched for efficient output
    - **justResumed**: Helps engine provide appropriate resumption messages
-   ```
 
 3. **Helper Function Architecture**
    All stack operations go through centralized helper functions:
