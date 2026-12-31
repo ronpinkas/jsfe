@@ -9420,6 +9420,14 @@
         "type": "boolean",
         "value": false
       },
+      "di_say": {
+        "type": "array",
+        "value": []
+      },
+      "di_say_es": {
+        "type": "array",
+        "value": []
+      },
       "di_shown": {
         "type": "array",
         "value": []
@@ -9674,10 +9682,22 @@
         "value": "readings.map(function (r, i) { if (r.pii) { return ''; } else if (r.profile && r.profile.kind === 'choice') { var c = (r.profile.choices || []).filter(function (x) { return x.key === String(r.value); })[0] || {}; return String((c.form_client || {}).label_es || c.label_es || c.label || ''); } else { return di_shown[i]; } })"
       },
       {
+        "id": "di_say",
+        "type": "SET",
+        "variable": "di_say",
+        "value": "readings.map(function (r) { var said = (r.own_label || r.label || r.name); return readings.some(function (o) { return o !== r && (o.own_label || o.label || o.name) === said; }) ? r.label : said; })"
+      },
+      {
+        "id": "di_say_es",
+        "type": "SET",
+        "variable": "di_say_es",
+        "value": "readings.map(function (r) { var said = (r.own_label_es || r.label_es || r.label || r.name); return readings.some(function (o) { return o !== r && (o.own_label_es || o.label_es || o.label || o.name) === said; }) ? (r.label_es || r.label) : said; })"
+      },
+      {
         "id": "di_build",
         "type": "SET",
         "variable": "di_choices",
-        "value": "readings.map(function (r, i) { var own = String(r.label + ' ' + r.label_es).toLowerCase().split(/\\s+/).filter(function (w) { return w.length > 3 && !readings.some(function (o, j) { return j !== i && String(o.label + ' ' + o.label_es).toLowerCase().split(/\\s+/).indexOf(w) > -1; }); }); var params = r.option === true || r.pii ? {} : { parameters: [{ name: r.name, type: 'string', description: 'The ' + r.label + ' (' + r.label_es + ') the reply states for itself, exactly as said, when it states one' }] }; var meaning = di_differ ? r.label + (di_shown[i] ? ' ' + di_shown[i] : '') : 'The caller means the ' + r.label + (r.label_es && r.label_es !== r.label ? ' (' + r.label_es + ')' : ''); return Object.assign(di_differ ? { key: 'r' + i, label: meaning, phrases: [di_keys[i], r.label, r.label_es], exact: true } : { key: 'r' + i, phrases: [di_keys[i], r.label, r.label_es].concat(own), exact: true }, {description: meaning}, params); })"
+        "value": "readings.map(function (r, i) { var own = String(r.label + ' ' + r.label_es).toLowerCase().split(/\\s+/).filter(function (w) { return w.length > 3 && !readings.some(function (o, j) { return j !== i && String(o.label + ' ' + o.label_es).toLowerCase().split(/\\s+/).indexOf(w) > -1; }); }); var heard = di_say[i] === r.label ? [] : [di_say[i], di_say_es[i]]; var params = r.option === true || r.pii ? {} : { parameters: [{ name: r.name, type: 'string', description: 'The ' + r.label + ' (' + r.label_es + ') the reply states for itself, exactly as said, when it states one' }] }; var meaning = di_differ ? r.label + (di_shown[i] ? ' ' + di_shown[i] : '') : 'The caller means the ' + r.label + (r.label_es && r.label_es !== r.label ? ' (' + r.label_es + ')' : ''); return Object.assign(di_differ ? { key: 'r' + i, label: meaning, phrases: [di_keys[i], r.label, r.label_es].concat(heard), exact: true } : { key: 'r' + i, phrases: [di_keys[i], r.label, r.label_es].concat(heard).concat(own), exact: true }, {description: meaning}, params); })"
       },
       {
         "id": "di_said",
@@ -9689,13 +9709,13 @@
         "id": "di_question",
         "type": "SET",
         "variable": "di_q",
-        "value": "(di_differ ? 'Do you mean ' + readings.map(function (r, i) { return 'your ' + r.label + (di_named[i] ? ' (' + di_named[i] + ')' : ''); }).join(' or ') : readings.every(function (r) { return r.option === true; }) ? 'Do you mean ' + readings.map(function (r) { return r.label; }).join(' or ') : (di_value ? 'Is ' + di_value + ' your ' : 'Is that your ') + readings.map(function (r) { return r.label; }).join(' or your ')) + '? ' + readings.map(function (r, i) { return (cargo.voice ? 'Press ' + di_keys[i] + ' or say ' : (i ? String(cargo.verb || 'type') : String(cargo.verb || 'type').charAt(0).toUpperCase() + String(cargo.verb || 'type').slice(1)) + ' ') + r.label.toUpperCase(); }).join(', ') + '.'"
+        "value": "(di_differ ? 'Do you mean ' + readings.map(function (r, i) { return 'your ' + di_say[i] + (di_named[i] ? ' (' + di_named[i] + ')' : ''); }).join(' or ') : readings.every(function (r) { return r.option === true; }) ? 'Do you mean ' + readings.map(function (r, i) { return di_say[i]; }).join(' or ') : (di_value ? 'Is ' + di_value + ' your ' : 'Is that your ') + readings.map(function (r, i) { return di_say[i]; }).join(' or your ')) + '? ' + readings.map(function (r, i) { return (cargo.voice ? 'Press ' + di_keys[i] + ' or say ' : (i ? String(cargo.verb || 'type') : String(cargo.verb || 'type').charAt(0).toUpperCase() + String(cargo.verb || 'type').slice(1)) + ' ') + di_say[i].toUpperCase(); }).join(', ') + '.'"
       },
       {
         "id": "di_question_es",
         "type": "SET",
         "variable": "di_q_es",
-        "value": "(di_differ ? '¿Se refiere a ' + readings.map(function (r, i) { return 'su ' + r.label_es + (di_shown_es[i] ? ' (' + di_shown_es[i] + ')' : ''); }).join(' o a ') : readings.every(function (r) { return r.option === true; }) ? '¿Se refiere a ' + readings.map(function (r) { return r.label_es; }).join(' o a ') : (di_value ? '¿' + di_value + ' es su ' : '¿Eso es su ') + readings.map(function (r) { return r.label_es; }).join(' o su ')) + '? ' + readings.map(function (r, i) { return (cargo.voice ? 'Presione ' + di_keys[i] + ' o diga ' : (i ? String(cargo.verb_es || 'escriba') : String(cargo.verb_es || 'escriba').charAt(0).toUpperCase() + String(cargo.verb_es || 'escriba').slice(1)) + ' ') + r.label_es.toUpperCase(); }).join(', ') + '.'"
+        "value": "(di_differ ? '¿Se refiere a ' + readings.map(function (r, i) { return 'su ' + di_say_es[i] + (di_shown_es[i] ? ' (' + di_shown_es[i] + ')' : ''); }).join(' o a ') : readings.every(function (r) { return r.option === true; }) ? '¿Se refiere a ' + readings.map(function (r, i) { return di_say_es[i]; }).join(' o a ') : (di_value ? '¿' + di_value + ' es su ' : '¿Eso es su ') + readings.map(function (r, i) { return di_say_es[i]; }).join(' o su ')) + '? ' + readings.map(function (r, i) { return (cargo.voice ? 'Presione ' + di_keys[i] + ' o diga ' : (i ? String(cargo.verb_es || 'escriba') : String(cargo.verb_es || 'escriba').charAt(0).toUpperCase() + String(cargo.verb_es || 'escriba').slice(1)) + ' ') + di_say_es[i].toUpperCase(); }).join(', ') + '.'"
       },
       {
         "id": "di_owner",
@@ -14211,13 +14231,13 @@
         "id": "ie_say_en",
         "type": "SET",
         "variable": "ca_ack",
-        "value": "ca_h.outcome === 'rejected' && ca_h.quiet ? '' : ca_h.outcome === 'rejected' ? (ca_h.message || ('That ' + (ca_h.label || ca_h.name) + \" doesn't look right.\")) : ca_h.silent === true || ca_h.fromPending || !formAcknowledges(cargo, ca_h) ? '' : ca_h.outcome === 'known' && !ca_h.current ? ('Thank you, I already have your ' + ca_h.label + '.') : ca_h.outcome === 'changed' && ca_h.origin !== 'activation' ? ('Okay, I noted your ' + ca_h.label + '.') : (ca_h.outcome === 'taken' || ca_h.outcome === 'pending') && ca_h.origin !== 'activation' ? ('Got it, your ' + ca_h.label + '.') : ''"
+        "value": "ca_h.outcome === 'rejected' && ca_h.quiet ? '' : ca_h.outcome === 'rejected' ? (ca_h.message || ('That ' + (ca_h.own_label || ca_h.label || ca_h.name) + \" doesn't look right.\")) : ca_h.silent === true || ca_h.fromPending || !formAcknowledges(cargo, ca_h) ? '' : ca_h.outcome === 'known' && !ca_h.current ? ('Thank you, I already have your ' + (ca_h.own_label || ca_h.label || ca_h.name) + '.') : ca_h.outcome === 'changed' && ca_h.origin !== 'activation' ? ('Okay, I noted your ' + (ca_h.own_label || ca_h.label || ca_h.name) + '.') : (ca_h.outcome === 'taken' || ca_h.outcome === 'pending') && ca_h.origin !== 'activation' ? ('Got it, your ' + (ca_h.own_label || ca_h.label || ca_h.name) + '.') : ''"
       },
       {
         "id": "ie_say_es",
         "type": "SET",
         "variable": "ca_ack_es",
-        "value": "ca_h.outcome === 'rejected' && ca_h.quiet ? '' : ca_h.outcome === 'rejected' ? (ca_h.message_es || ca_h.message || ('No pude usar eso como ' + (ca_h.label_es || ca_h.label || ca_h.name) + '.')) : ca_h.silent === true || ca_h.fromPending || !formAcknowledges(cargo, ca_h) ? '' : ca_h.outcome === 'known' && !ca_h.current ? ('Gracias, ya tengo su ' + ca_h.label_es + '.') : ca_h.outcome === 'changed' && ca_h.origin !== 'activation' ? ('Listo, anoté su ' + ca_h.label_es + '.') : (ca_h.outcome === 'taken' || ca_h.outcome === 'pending') && ca_h.origin !== 'activation' ? ('Entendido, su ' + ca_h.label_es + '.') : ''"
+        "value": "ca_h.outcome === 'rejected' && ca_h.quiet ? '' : ca_h.outcome === 'rejected' ? (ca_h.message_es || ca_h.message || ('No pude usar eso como ' + (ca_h.own_label_es || ca_h.label_es || ca_h.label || ca_h.name) + '.')) : ca_h.silent === true || ca_h.fromPending || !formAcknowledges(cargo, ca_h) ? '' : ca_h.outcome === 'known' && !ca_h.current ? ('Gracias, ya tengo su ' + (ca_h.own_label_es || ca_h.label_es || ca_h.label || ca_h.name) + '.') : ca_h.outcome === 'changed' && ca_h.origin !== 'activation' ? ('Listo, anoté su ' + (ca_h.own_label_es || ca_h.label_es || ca_h.label || ca_h.name) + '.') : (ca_h.outcome === 'taken' || ca_h.outcome === 'pending') && ca_h.origin !== 'activation' ? ('Entendido, su ' + (ca_h.own_label_es || ca_h.label_es || ca_h.label || ca_h.name) + '.') : ''"
       },
       {
         "id": "ie_reject_line",

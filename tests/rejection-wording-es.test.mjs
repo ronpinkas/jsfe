@@ -1,9 +1,8 @@
 // The Spanish rejection line for a field without message_es is gender-neutral (owner 2026-11-07: prod "Ese ciudad o código
-// postal no parece correcto"). Reads the source form worker, since the line is an engine expression.
+// postal no parece correcto"). Reads the built form worker, since the line is an engine expression.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-const src = readFileSync(new URL('../src/forms/flows.js', import.meta.url), 'utf8');
-const line = src.split('\n').find((l) => l.includes("SET('ie_say_es'"));
+import { FLOWS } from '../src/forms/index.js';
+const line = JSON.stringify(FLOWS.find((f) => f.steps.some((s) => s.id === 'ie_say_es')).steps.find((s) => s.id === 'ie_say_es').value);
 assert.ok(line, 'the Spanish acknowledgement line exists');
 assert.ok(!/'Ese '/.test(line), 'no gendered article in the generic rejection');
 const expr = line.match(/\('No pude usar eso como ' \+ \(([^)]*)\) \+ '\.'\)/);

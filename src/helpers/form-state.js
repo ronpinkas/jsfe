@@ -166,7 +166,8 @@ export function formInputChain(forms, id, cargo = {}) {
             // A dormant plain input that declares activate proposes its controllers when it is answered.
             const inputDormant=inputCondition!==true&&!activation&&!input.form&&input.activate!==undefined?dormantActivation(input,state,cargo):null;
             if((inputCondition!==false||inputDormant)&&!input.form&&input.profile)out.push({...input,
-               ...(prefix?{label:`${prefix}: ${input.label || input.name}`,label_es:`${prefixEs || prefix}: ${input.label_es || input.label || input.name}`} : {}),
+               // label tells it from the same field of another form; own_label is what the caller hears (owner 2026-12-30)
+               ...(prefix?{label:`${prefix}: ${input.label || input.name}`,label_es:`${prefixEs || prefix}: ${input.label_es || input.label || input.name}`,own_label:input.label || input.name,own_label_es:input.label_es || input.label || input.name} : {}),
                ...(input.choices_from&&Array.isArray(state.data?.[input.choices_from])?{profile:{...input.profile,choices:state.data[input.choices_from]}}:{}),
                ...(activation||inputDormant?{activation:activation||inputDormant}:{}),...(inputCondition===null?{when_open:true}:{}),form:target,scope,...(spec.any_of?{group:spec.name,exclusive:spec.exclusive===true}:{}),value:state.values[input.name],
                // its declared prerequisites hold accepted values: a field that cannot be validated yet is not a context for
@@ -188,7 +189,7 @@ export function formInputChain(forms, id, cargo = {}) {
 export function formLengthMessage(spec,miss,language='en'){
    const es=language==='es';
    const lengths=miss.min===miss.max?String(miss.min):(es?`de ${miss.min} a ${miss.max}`:`${miss.min} to ${miss.max}`);
-   const template=(es?spec.length_message_es:spec.length_message)||(es?'Escuché {heard} dígitos; se necesitan {lengths}.':`I heard {heard} digits; the ${String(spec.label||'answer').split(': ').pop()} has {lengths}.`);
+   const template=(es?spec.length_message_es:spec.length_message)||(es?'Escuché {heard} dígitos; se necesitan {lengths}.':`I heard {heard} digits; the ${spec.own_label||spec.label||'answer'} has {lengths}.`);
    return String(template).replace(/\{heard\}/g,String(miss.heard)).replace(/\{lengths\}/g,lengths);
 }
 /** Whether the reply ranker must judge this answer before it is accepted or refused (docs/copilot-reference.md, "Unconfirmed answers").
@@ -210,7 +211,7 @@ export function enrichFormMatches(matches,chain,form,names=[],asked='') {
    const enrich=h=>{
       const spec=chain.find(c=>c.form===h.form&&c.name===h.name)||{};
       if(h.lengthMiss){h={...h,message:formLengthMessage(spec,h.lengthMiss,'en'),message_es:formLengthMessage(spec,h.lengthMiss,'es')};}else{/* read by its reader */}
-      return {...h,label:h.option_label||spec.label||h.name,label_es:h.option_label_es||spec.label_es||spec.label||h.name,...(h.option_label?{option:true}:{}),
+      return {...h,label:h.option_label||spec.label||h.name,label_es:h.option_label_es||spec.label_es||spec.label||h.name,...(h.option_label?{option:true}:spec.own_label?{own_label:spec.own_label,own_label_es:spec.own_label_es}:{}),
          validator:h.declined===true?'':spec.validator||'',...((matches.decisions||[]).some(d=>d.form===h.form&&d.name===h.name&&(d.rule==='out_of_order'||d.rule==='compound'))?{out_of_order:true}:{}),...(!(h.form===form&&names.includes(h.name))&&spec.profile&&!['choice','amount','text'].includes(spec.profile.kind)&&/\d/.test(String(h.value))?{out_of_order_number:true}:{}),...(spec.response?{response:spec.response}:{}),after:spec.after||'',validate_always:spec.validate_always===true,...(spec.activation?{activation:spec.activation}:{}),...(spec.silent===true?{silent:true}:{}),pii:spec.pii===true,current:h.form===form&&names.includes(h.name),asked};
    };
    return {...matches,hits:matches.hits.map(enrich),ambiguous:matches.ambiguous.map(enrich),remaining:(matches.remaining||[]).map(group=>group.map(enrich))};

@@ -64,7 +64,7 @@ flowchart TD
    b17(["end (back to caller)"])
    class b17 endstep
    c16 -- "di_same.length #gt; 0" --> b17
-   n18["set di_keys, di_differ, di_shown, di_named, di_shown_es, di_choices, di_v…"]
+   n18["set di_keys, di_differ, di_shown, di_named, di_shown_es, di_say, di_say_e…"]
    c16 -- "else" --> n18
    n19[["call ask-choice di_prompt"]]
    class n19 flowstep
