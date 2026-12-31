@@ -11,7 +11,7 @@
   - `op`: op
   - `settings`: settings
 - **Calls:** [sched-stop](sched-stop.md) (reboot)
-- **Tools:** none
+- **Tools:** `iag:calendar`
 - **Called by:** nothing (unreachable)
 
 ### Steps
@@ -26,9 +26,26 @@ flowchart TD
    b2(["reboot → sched-stop"])
    class b2 endstep
    c1 -- "!ok" --> b2
+   n3["set look"]
+   c1 -- "else" --> n3
+   c4{"case"}
+   n3 --> c4
+   b5[/"tool: iag:calendar"/]
+   class b5 toolstep
+   c4 -- "look" --> b5
+   b5f["set found"]
+   b5 -- "fails" --> b5f
+   c6{"case"}
+   b5 --> c6
+   b5f --> c6
+   c4 -- "else" --> c6
+   c7{"case"}
+   c6 -- "look && op === 'book'" --> c7
+   c6 -- "else" --> c7
    DONE(["end (back to caller)"])
    class DONE endstep
-   c1 -- "else" --> DONE
+   c7 -- "look && op === 'move'" --> DONE
+   c7 -- "else" --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

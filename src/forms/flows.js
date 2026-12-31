@@ -580,7 +580,7 @@ const validateBatch = {
       WHEN('vb_args_rest','vb_args.length',SET('vb_args_others','vb_rest','vb_args.filter(function(h){return h.form!==vb_h.form || h.name!==vb_h.name;}).concat(vb_rest)')),
       WHEN('vb_args_own','vb_args.length',SET('vb_args_value','vb_own','vb_args.filter(function(h){return h.form===vb_h.form && h.name===vb_h.name;})[0] || null')),
       WHEN('vb_args_reading','vb_own',SET('vb_args_taken','vb_h','Object.assign({},vb_own,{answered:false})')),
-      WHEN('vb_args_check','vb_args.length',SIDE('vb_args_reset','(cargo.inputCheck=!vb_own ? {ok:false,quiet:true} : vb_h.validator ? null : {ok:true,value:vb_h.value},true)')),
+      WHEN('vb_args_check','vb_args.length',SIDE('vb_args_reset','(cargo.inputCheck=!vb_own ? Object.assign({ok:false,quiet:true},cargo.inputCheck.added ? {answered_question:true} : {}) : vb_h.validator ? null : {ok:true,value:vb_h.value},true)')),
       WHEN('vb_args_validator','vb_own && vb_h.validator',FLOW('vb_args_validate','{{vb_h.validator}}','call',{form:'{{vb_h.form}}',input:'{{vb_h.name}}',value:'{{vb_h.value}}',values:'{{vb_values}}',reading:'{{vb_h}}'})),
       // A question about the question (on_question): 'answer' keeps it as what the caller said; a flow answers it, and the question follows.
       SET('vb_asks','vb_asks',"cargo.inputCheck && cargo.inputCheck.asks === true ? String((formInputSpec(cargo,vb_h.form,vb_h.name) || {}).on_question || '') : ''"),
@@ -701,12 +701,15 @@ const GATE_STEP={process:'{{gate.process}}',question:'{{gate.question}}',expects
 const gateFormAnswer={
  id:'gate-form-answer',name:'GateFormAnswer',version:'1.1.0',scope:'isolated',description:'Judge an unconfirmed answer with the reply ranker before the form accepts or refuses it.',
  parameters:[{name:'form',type:'string'},{name:'input',type:'string'},{name:'contact',type:'string',description:'The reply, when a phone or an email must be extracted from it'}],
- variables:vars({gate:null,ranked:[],choices:[],reply:null,stay:false,contact:'',rank_params:[],params:[],others:[],chain:null,args:null}),
+ variables:vars({gate:null,ranked:[],choices:[],reply:null,stay:false,contact:'',rank_params:[],params:[],others:[],chain:null,args:null,adds:[],added:[]}),
  steps:[SET('gate_facts','gate','formGate(cargo,form,input,language)'),
   SET('gate_stay','stay','formMustComplete(cargo,form,input)'),
   // the field's own choices are offered too: a reply that names one in other words is that choice
   SET('gate_choices','choices',"(function(){var own=formInputChain(cargo.forms,form,cargo).filter(function(i){return i.form===form && i.name===input;})[0];return own && own.profile && own.profile.narrative!==true && own.profile.choices || [];})()"),
-  rankedChoices('gate_ranked',`choices.map(function(c){return {key:String(c.key),label:${fieldLabelJS}};})`),
+  // An answered text input with accepts_more (default off) may be added to while another question is open (owner 2026-12-30:
+  // "minor pet stains in the living room", said at the name question, reached the Guru as a new request and never the booking).
+  SET('gate_adds','adds',"formInputChain(cargo.forms,form,cargo).filter(function(i){var v=cargo.forms[i.form] && cargo.forms[i.form].values;return i.accepts_more===true && !(i.form===form && i.name===input) && i.profile && i.profile.kind==='text' && v && typeof v[i.name]==='string' && !!v[i.name].trim();}).map(function(i){return {key:'add:'+i.name,label:'add: a further detail about the '+(i.label || i.name)+(i.question ? ', asked earlier as \"'+i.question+'\"' : ', asked earlier'),owner:{form:i.form,name:i.name}};})"),
+  rankedChoices('gate_ranked',`choices.map(function(c){return {key:String(c.key),label:${fieldLabelJS}};}).concat(adds.map(function(c){return {key:c.key,label:c.label};}))`),
   // the input's own rank_parameters (owner 2026-12-24): a sentence that answers may hold this field's value and others'
   SET('gate_params','params',"contact ? [] : (formInputSpec(cargo,form,input) || {}).rank_parameters || []"),
   SET('gate_contact_params','rank_params',"contact ? contactArguments(cargo.voice) : params.map(function(p){return {name:p.name,type:p.type || 'string',description:p.description};})"),
@@ -714,6 +717,8 @@ const gateFormAnswer={
   ...escapeRoutes('gate_escape'),
   WHEN('gate_asks','reply && reply.asks === true',SIDE('gate_asks_back',ASKS_JS)),
   WHEN('gate_not_an_answer','!reply || !reply.asks && (!!reply.key || reply.irrelevant === true || reply.stayed === true)',SIDE('gate_refused',"(cargo.inputCheck={ok:false,quiet:true,picked:reply && choices.some(function(c){return String(c.key)===reply.key;}) ? reply.key : ''},true)")),
+  SET('gate_added','added',"(function(){var c=adds.filter(function(a){return reply && a.key===reply.key;})[0],said=String(cargo.choiceText || '').trim();if(!c || !said)return [];return enrichFormMatches(readArgument(String(cargo.forms[c.owner.form].values[c.owner.name]).trim().replace(/[\\s.]+$/,'')+'. '+said,said,formInputChain(cargo.forms,form,cargo),c.owner,''),formInputChain(cargo.forms,form,cargo),form,[c.owner.name],c.owner.name).hits;})()"),
+  WHEN('gate_added_take','added.length',SIDE('gate_added_read','(cargo.inputCheck={readings:added,added:true},true)')),
   WHEN('gate_contact',"contact && reply && !reply.asks && !reply.key && reply.irrelevant !== true && reply.stayed !== true",SIDE('gate_contact_read','(cargo.inputCheck={contact:contactAnswer(reply,contact)},true)')),
   // nothing found: the validator's verdict stands
   WHEN('gate_args_read','params.length && reply && !reply.asks && !reply.key && reply.irrelevant !== true && reply.stayed !== true',SET('gate_args_chain','chain','formInputChain(cargo.forms,form,cargo)')),

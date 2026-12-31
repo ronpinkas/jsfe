@@ -13836,7 +13836,7 @@
             "id": "vb_args_reset",
             "type": "SET",
             "variable": "assignment_side_effect",
-            "value": "(cargo.inputCheck=!vb_own ? {ok:false,quiet:true} : vb_h.validator ? null : {ok:true,value:vb_h.value},true)"
+            "value": "(cargo.inputCheck=!vb_own ? Object.assign({ok:false,quiet:true},cargo.inputCheck.added ? {answered_question:true} : {}) : vb_h.validator ? null : {ok:true,value:vb_h.value},true)"
           },
           "default": {
             "id": "vb_args_check_skip",
@@ -16121,7 +16121,7 @@
         "id": "address_data",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.forms[form_instance].data=Object.assign({need_city:false,city_ask:'yes'},cargo.forms[form_instance].data || {}), draft.street ? (cargo.addressDraft={said:draft.street}) : null, true)"
+        "value": "(cargo.forms[form_instance].data=Object.assign({need_city:false,city_ask:'yes'},cargo.forms[form_instance].data || {},{zip_given:(String(given).match(/\\b\\d{5}\\b/) || [''])[0]}), draft.street ? (cargo.addressDraft={said:draft.street}) : null, true)"
       },
       {
         "id": "address_spec",
@@ -17032,7 +17032,7 @@
     "version": "1.0.0",
     "id": "address-street-prompt",
     "name": "AddressStreetPrompt",
-    "description": "Include the ZIP-derived location when asking for the street; no acknowledgement when no city is named yet.",
+    "description": "Ask for the street, with the place the ZIP code names; no place when its city is not chosen yet.",
     "parameters": [
       {
         "name": "form",
@@ -17052,7 +17052,7 @@
         "id": "address_street_prompt",
         "type": "SET",
         "variable": "noop",
-        "value": "(cargo.forms[form].data.street_question=(cargo.forms[form].data.city_choice&&!cargo.forms[form].values.city?'':cargo.forms[form].data.location?'Got it, '+(cargo.forms[form].values.city?cargo.forms[form].values.city+', '+cargo.forms[form].data.location.state:cargo.forms[form].data.location.line)+'. ':'')+(cargo.forms[form].data.labelled?'What is the street of your '+cargo.forms[form].data.label+'?':'What is the street address?'),cargo.forms[form].data.street_question_es=(cargo.forms[form].data.city_choice&&!cargo.forms[form].values.city?'':cargo.forms[form].data.location?'Entendido, '+(cargo.forms[form].values.city?cargo.forms[form].values.city+', '+cargo.forms[form].data.location.state:cargo.forms[form].data.location.line)+'. ':'')+(cargo.forms[form].data.labelled?'¿Cuál es la calle de su '+cargo.forms[form].data.label_es+'?':'¿Cuál es la dirección?'),true)"
+        "value": "(function streetQuestion(f) {\n   const d=f.data,l=d.location,city=f.values.city;\n   const place=(d.city_choice&&!city)||!l?'':city?city+', '+l.state:l.line,known=!!place&&!!d.zip_given&&String(f.values.zip)===String(d.zip_given);\n   d.street_question=(place&&!known?'Got it, '+place+'. ':'')+(d.labelled?'What is the street of your '+d.label:'What is the street address')+(known?' in '+place:'')+'?';\n   d.street_question_es=(place&&!known?'Entendido, '+place+'. ':'')+(d.labelled?'¿Cuál es la calle de su '+d.label_es:'¿Cuál es la dirección')+(known?' en '+place:'')+'?';\n   return true;\n})(cargo.forms[form])"
       }
     ],
     "variables": {
@@ -17066,7 +17066,7 @@
         "value": {
           "version": 1,
           "role": "worker",
-          "summary": "Include the ZIP-derived location when asking for the street; no acknowledgement when no city is named yet.",
+          "summary": "Ask for the street, with the place the ZIP code names; no place when its city is not chosen yet.",
           "result": {
             "path": "cargo.forms[form].data",
             "type": "object"
@@ -24339,6 +24339,14 @@
         "type": "boolean",
         "value": false
       },
+      "look": {
+        "type": "boolean",
+        "value": false
+      },
+      "found": {
+        "type": "object",
+        "value": null
+      },
       "stop_message": {
         "type": "string",
         "value": ""
@@ -24361,6 +24369,9 @@
           "version": 1,
           "role": "worker",
           "summary": "Keep the settings the form passes and load the service it books; a service the tenant does not offer ends the form.",
+          "tools": [
+            "iag:calendar"
+          ],
           "result": {
             "path": "cargo.forms[form].data",
             "type": "object"
@@ -24384,7 +24395,7 @@
         "id": "sched_start",
         "type": "SET",
         "variable": "ok",
-        "value": "(function startData(cargo, form, service, op, settings) {\n   const cfg = settings && typeof settings === 'object' ? settings : {}, svc = (cfg.services || {})[service] || null, cals = Array.isArray(cfg.calendars) ? cfg.calendars : [];\n   // every flag a form's conditions read is set, false when it does not apply: an unset one blocks the form\n   const data = Object.assign({}, cargo.forms[form].data || {}, {settings: cfg, op: op, service: service, ok: op !== 'book' || !!svc, need_zip: false, pick: false, customer_leads: false});\n   if (svc) {\n      data.service_name = String(svc.name || service);\n      data.service_name_es = String(svc.name_es || svc.name || service);\n      data.need_zip = cals.some(function (c) { return Array.isArray(c.zips) && c.zips.length > 0; });\n      data.pick = svc.who === 'pick' && cals.length > 1;\n      data.customer_leads = svc.leads === 'customer';\n   } else {\n      data.service_name = '';\n      data.service_name_es = '';\n   }\n   cargo.forms[form].data = data;\n   return data.ok;\n})(cargo,form,service,op,settings)"
+        "value": "(function startData(cargo, form, service, op, settings) {\n   const cfg = settings && typeof settings === 'object' ? settings : {}, svc = (cfg.services || {})[service] || null, cals = Array.isArray(cfg.calendars) ? cfg.calendars : [];\n   // every flag a form's conditions read is set, false when it does not apply: an unset one blocks the form\n   const data = Object.assign({again: false}, cargo.forms[form].data || {}, {settings: cfg, op: op, service: service, ok: op !== 'book' || !!svc, need_zip: false, pick: false, customer_leads: false});\n   if (svc) {\n      data.service_name = String(svc.name || service);\n      data.service_name_es = String(svc.name_es || svc.name || service);\n      data.need_zip = cals.some(function (c) { return Array.isArray(c.zips) && c.zips.length > 0; });\n      data.pick = svc.who === 'pick' && cals.length > 1;\n      data.customer_leads = svc.leads === 'customer';\n   } else {\n      data.service_name = '';\n      data.service_name_es = '';\n   }\n   cargo.forms[form].data = data;\n   return data.ok;\n})(cargo,form,service,op,settings)"
       },
       {
         "id": "sched_start_stop_message",
@@ -24428,6 +24439,77 @@
           },
           "default": {
             "id": "sched_start_stop_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sched_start_look",
+        "type": "SET",
+        "variable": "look",
+        "value": "ok && (['voice','sms','whatsapp'].indexOf(cargo.channel) >= 0 || cargo.otpVerified === true) && (op === 'book' ? !cargo.forms[form].data.again_checked : op === 'move' && !!cargo.schedulingChange)"
+      },
+      {
+        "id": "sched_start_find",
+        "type": "CASE",
+        "branches": {
+          "condition: look": {
+            "id": "sched_start_find_tool",
+            "type": "CALL-TOOL",
+            "tool": "iag:calendar",
+            "variable": "found",
+            "args": {
+              "op": "find",
+              "request": {},
+              "container": "{{cargo}}"
+            },
+            "onFail": {
+              "id": "sched_start_find_tool_failed",
+              "type": "SET",
+              "variable": "found",
+              "value": "null"
+            }
+          },
+          "default": {
+            "id": "sched_start_find_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sched_start_again",
+        "type": "CASE",
+        "branches": {
+          "condition: look && op === 'book'": {
+            "id": "sched_start_again_data",
+            "type": "SET",
+            "variable": "noop",
+            "value": "(function againData(cargo, form, bookings) {\n   const d = cargo.forms[form].data, cfg = d.settings || {}, svc = (cfg.services || {})[d.service] || {}, voice = cargo.voice === true;\n   const mine = (Array.isArray(bookings) ? bookings : []).filter(function (b) { return b.service === d.service; }).sort(function (a, b) { return a.start < b.start ? -1 : 1; });\n   const b = mine[0], today = todayIn((cfg.hours && cfg.hours.timezone) || 'UTC');\n   d.again_checked = true;\n   d.again = !!b;\n   d.again_id = b ? String(b.id) : '';\n   if (!b) return true;\n   const change = minutesUntil(b.start) >= Math.max(0, Number(svc.cutoff) || 0);\n   const another = {key: 'another', keys: [change ? '2' : '1'], phrases: ['another', 'another one', 'book another', 'book another one', 'a new one', 'otra', 'otra cita', 'reservar otra'].concat(change ? [] : ['yes', 'sí', 'si']), label: 'Book another visit besides the one they have', label_es: 'Reservar otra', form_client: {label: 'Book another', label_es: 'Reservar otra'}, neutral: true, exact: true};\n   d.again_choices = change ? [{key: 'change', keys: ['1'], phrases: ['change', 'change it', 'change that one', 'move it', 'cambiar', 'cambiarla', 'cambiar esa'], label: 'Change or move the visit they already have', label_es: 'Cambiar la que tiene', form_client: {label: 'Change that one', label_es: 'Cambiar esa'}, neutral: true, exact: true}, another]\n      : [another, {key: 'none', keys: ['2'], phrases: ['no', 'no thanks', 'no gracias'], label: 'No other visit: the one they have is enough', label_es: 'No reservar otra', form_client: {label: 'No', label_es: 'No'}, neutral: true, exact: true}];\n   const said = slotToWords(b, 'en', today), dicho = slotToWords(b, 'es', today), en = d.service_name, es = d.service_name_es;\n   d.again_question = 'You already have ' + en + ' booked ' + said + '. ' + (change ? 'Would you like to change that one, or book another?' : 'Would you like to book another?') + (voice ? '' : change ? ' Type 1 to change it, or 2 to book another.' : ' Type 1 or YES, or 2 or NO.');\n   d.again_question_es = 'Ya tiene una cita de ' + es + ' ' + dicho + '. ' + (change ? '¿Desea cambiar esa o reservar otra?' : '¿Desea reservar otra?') + (voice ? '' : change ? ' Escriba 1 para cambiarla o 2 para reservar otra.' : ' Escriba 1 o SÍ, o 2 o NO.');\n   return true;\n})(cargo,form,found && found.bookings)"
+          },
+          "default": {
+            "id": "sched_start_again_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sched_start_change",
+        "type": "CASE",
+        "branches": {
+          "condition: look && op === 'move'": {
+            "id": "sched_start_change_data",
+            "type": "SET",
+            "variable": "noop",
+            "value": "((function bookingData(data, bookings, services, timezone, voice) {\n   const listed = function (items, or) { return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1]; };\n   const today = todayIn(timezone);\n   const name = function (b, es) { const s = services[b.service] || {}; return String((es ? s.name_es : '') || s.name || b.service || (es ? 'cita' : 'appointment')); };\n   const said = function (b, es) { return name(b, es) + ' ' + slotToWords(b, es ? 'es' : 'en', today); };\n   // two bookings said in the same words are told apart by their street (owner 2026-12-30)\n   const street = function (b) { return String(b.address || '').split(',')[0].trim(); };\n   const all = Array.isArray(bookings) ? bookings : [];\n   const at = function (b) { return street(b) && all.some(function (o) { return o !== b && said(o, false) === said(b, false) && street(o) !== street(b); }) ? street(b) : ''; };\n   const word = function (b, es) { return said(b, es) + (at(b) ? (es ? ', en ' : ', at ') + at(b) : ''); };\n   const open = [], locked = [];\n   all.forEach(function (b) {\n      const cutoff = Number((services[b.service] || {}).cutoff) || 0;\n      if (minutesUntil(b.start) < Math.max(0, cutoff)) { locked.push(b); } else { open.push(Object.assign({}, b, {place: at(b)})); }\n   });\n   data.bookings = open;\n   data.booking_choices = open.map(function (b, i) { return {key: String(b.id), keys: [String(i + 1)], phrases: [word(b, false), word(b, true)].concat(open.length === 1 ? ['yes', 'sí', 'si', 'that one', 'esa'] : []), label: word(b, false), label_es: word(b, true), neutral: true}; });\n   data.locked_note = locked.length ? 'Your ' + word(locked[0], false) + ' is too close to change here; please call our office.' : '';\n   data.locked_note_es = locked.length ? 'Su cita de ' + word(locked[0], true) + ' está demasiado cerca para cambiarla aquí; por favor llame a nuestra oficina.' : '';\n   data.no_bookings = !open.length;\n   const keys = voice ? '' : (open.length > 1 ? ' Type 1 to ' + open.length + '.' : ' Type 1 or YES.');\n   const keysEs = voice ? '' : (open.length > 1 ? ' Escriba del 1 al ' + open.length + '.' : ' Escriba 1 o SÍ.');\n   data.booking_question = open.length === 1 ? 'I found your ' + word(open[0], false) + '. Is that the one?' + keys : 'Which appointment is it: ' + listed(open.map(function (b) { return word(b, false); }), 'or') + '?' + keys;\n   data.booking_question_es = open.length === 1 ? 'Encontré su cita de ' + word(open[0], true) + '. ¿Es esa?' + keysEs : '¿Qué cita es: ' + listed(open.map(function (b) { return word(b, true); }), 'o') + '?' + keysEs;\n   return true;\n})(cargo.forms[form].data,found && found.bookings,(cargo.forms[form].data.settings||{}).services || {},((cargo.forms[form].data.settings||{}).hours || {}).timezone || 'UTC',cargo.voice === true),(function takeBooking(cargo, form, id) {\n   const d = cargo.forms[form].data, b = (d.bookings || []).filter(function (x) { return String(x.id) === String(id); })[0];\n   if (!b) return false;\n   const svc = ((d.settings || {}).services || {})[b.service] || {};\n   d.booking = b;\n   d.service = b.service;\n   d.customer_leads = svc.leads === 'customer';\n   d.service_name = String(svc.name || b.service || '');\n   d.service_name_es = String(svc.name_es || svc.name || b.service || '');\n   return true;\n})(cargo,form,cargo.schedulingChange) && acceptFormReadings(cargo,[{form:form,name:'sched_booking',value:String(cargo.schedulingChange),ok:true}]),cargo.schedulingChange=null,true)"
+          },
+          "default": {
+            "id": "sched_start_change_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"
@@ -25047,7 +25129,7 @@
         "id": "sched_find_data",
         "type": "SET",
         "variable": "noop",
-        "value": "(function bookingData(data, bookings, services, timezone, voice) {\n   const listed = function (items, or) { return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1]; };\n   const today = todayIn(timezone);\n   const name = function (b, es) { const s = services[b.service] || {}; return String((es ? s.name_es : '') || s.name || b.service || (es ? 'cita' : 'appointment')); };\n   const word = function (b, es) { return name(b, es) + (es ? ' ' : ' ') + slotToWords(b, es ? 'es' : 'en', today); };\n   const open = [], locked = [];\n   (Array.isArray(bookings) ? bookings : []).forEach(function (b) {\n      const cutoff = Number((services[b.service] || {}).cutoff) || 0;\n      if (minutesUntil(b.start) < Math.max(0, cutoff)) { locked.push(b); } else { open.push(b); }\n   });\n   data.bookings = open;\n   data.booking_choices = open.map(function (b, i) { return {key: String(b.id), keys: [String(i + 1)], phrases: [word(b, false), word(b, true)].concat(open.length === 1 ? ['yes', 'sí', 'si', 'that one', 'esa'] : []), label: word(b, false), label_es: word(b, true), neutral: true}; });\n   data.locked_note = locked.length ? 'Your ' + word(locked[0], false) + ' is too close to change here; please call our office.' : '';\n   data.locked_note_es = locked.length ? 'Su cita de ' + word(locked[0], true) + ' está demasiado cerca para cambiarla aquí; por favor llame a nuestra oficina.' : '';\n   data.no_bookings = !open.length;\n   const keys = voice ? '' : (open.length > 1 ? ' Type 1 to ' + open.length + '.' : ' Type 1 or YES.');\n   const keysEs = voice ? '' : (open.length > 1 ? ' Escriba del 1 al ' + open.length + '.' : ' Escriba 1 o SÍ.');\n   data.booking_question = open.length === 1 ? 'I found your ' + word(open[0], false) + '. Is that the one?' + keys : 'Which appointment is it: ' + listed(open.map(function (b) { return word(b, false); }), 'or') + '?' + keys;\n   data.booking_question_es = open.length === 1 ? 'Encontré su cita de ' + word(open[0], true) + '. ¿Es esa?' + keysEs : '¿Qué cita es: ' + listed(open.map(function (b) { return word(b, true); }), 'o') + '?' + keysEs;\n   return true;\n})(cargo.forms[form].data,found && found.bookings,(cargo.forms[form].data.settings||{}).services || {},((cargo.forms[form].data.settings||{}).hours || {}).timezone || 'UTC',cargo.voice === true)"
+        "value": "(function bookingData(data, bookings, services, timezone, voice) {\n   const listed = function (items, or) { return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1]; };\n   const today = todayIn(timezone);\n   const name = function (b, es) { const s = services[b.service] || {}; return String((es ? s.name_es : '') || s.name || b.service || (es ? 'cita' : 'appointment')); };\n   const said = function (b, es) { return name(b, es) + ' ' + slotToWords(b, es ? 'es' : 'en', today); };\n   // two bookings said in the same words are told apart by their street (owner 2026-12-30)\n   const street = function (b) { return String(b.address || '').split(',')[0].trim(); };\n   const all = Array.isArray(bookings) ? bookings : [];\n   const at = function (b) { return street(b) && all.some(function (o) { return o !== b && said(o, false) === said(b, false) && street(o) !== street(b); }) ? street(b) : ''; };\n   const word = function (b, es) { return said(b, es) + (at(b) ? (es ? ', en ' : ', at ') + at(b) : ''); };\n   const open = [], locked = [];\n   all.forEach(function (b) {\n      const cutoff = Number((services[b.service] || {}).cutoff) || 0;\n      if (minutesUntil(b.start) < Math.max(0, cutoff)) { locked.push(b); } else { open.push(Object.assign({}, b, {place: at(b)})); }\n   });\n   data.bookings = open;\n   data.booking_choices = open.map(function (b, i) { return {key: String(b.id), keys: [String(i + 1)], phrases: [word(b, false), word(b, true)].concat(open.length === 1 ? ['yes', 'sí', 'si', 'that one', 'esa'] : []), label: word(b, false), label_es: word(b, true), neutral: true}; });\n   data.locked_note = locked.length ? 'Your ' + word(locked[0], false) + ' is too close to change here; please call our office.' : '';\n   data.locked_note_es = locked.length ? 'Su cita de ' + word(locked[0], true) + ' está demasiado cerca para cambiarla aquí; por favor llame a nuestra oficina.' : '';\n   data.no_bookings = !open.length;\n   const keys = voice ? '' : (open.length > 1 ? ' Type 1 to ' + open.length + '.' : ' Type 1 or YES.');\n   const keysEs = voice ? '' : (open.length > 1 ? ' Escriba del 1 al ' + open.length + '.' : ' Escriba 1 o SÍ.');\n   data.booking_question = open.length === 1 ? 'I found your ' + word(open[0], false) + '. Is that the one?' + keys : 'Which appointment is it: ' + listed(open.map(function (b) { return word(b, false); }), 'or') + '?' + keys;\n   data.booking_question_es = open.length === 1 ? 'Encontré su cita de ' + word(open[0], true) + '. ¿Es esa?' + keysEs : '¿Qué cita es: ' + listed(open.map(function (b) { return word(b, true); }), 'o') + '?' + keysEs;\n   return true;\n})(cargo.forms[form].data,found && found.bookings,(cargo.forms[form].data.settings||{}).services || {},((cargo.forms[form].data.settings||{}).hours || {}).timezone || 'UTC',cargo.voice === true)"
       },
       {
         "id": "sched_find_stop_message",
@@ -25130,7 +25212,7 @@
         "id": "sched_booking_check",
         "type": "SET",
         "variable": "noop",
-        "value": "(function(d){var b=(d.bookings||[]).filter(function(x){return String(x.id)===String(value);})[0];if(!b){cargo.inputCheck={ok:false,quiet:true};return true;}var svc=((cargo.forms[form].data.settings||{}).services||{})[b.service]||{};d.booking=b;d.service=b.service;d.customer_leads=svc.leads==='customer';d.service_name=String(svc.name||b.service||'');d.service_name_es=String(svc.name_es||svc.name||b.service||'');cargo.inputCheck={ok:true,value:String(b.id)};return true;})(cargo.forms[form].data)"
+        "value": "(cargo.inputCheck=(function takeBooking(cargo, form, id) {\n   const d = cargo.forms[form].data, b = (d.bookings || []).filter(function (x) { return String(x.id) === String(id); })[0];\n   if (!b) return false;\n   const svc = ((d.settings || {}).services || {})[b.service] || {};\n   d.booking = b;\n   d.service = b.service;\n   d.customer_leads = svc.leads === 'customer';\n   d.service_name = String(svc.name || b.service || '');\n   d.service_name_es = String(svc.name_es || svc.name || b.service || '');\n   return true;\n})(cargo,form,value) ? {ok:true,value:String(value)} : {ok:false,quiet:true}, true)"
       }
     ],
     "variables": {
@@ -25277,7 +25359,7 @@
         "id": "sched_prepare",
         "type": "SET",
         "variable": "noop",
-        "value": "(function prepareData(cargo, form) {\n   const f = cargo.forms[form], d = f.data || {}, v = f.values || {}, cfg = cargo.forms[form].data.settings || {};\n   const svc = (cfg.services || {})[d.service] || {}, tz = (cfg.hours && cfg.hours.timezone) || 'UTC', today = todayIn(tz);\n   const cal = (cfg.calendars || []).filter(function (c) { return d.slot && c.key === d.slot.calendar; })[0];\n   const yn = {en: yesNoKeys('en', cargo), es: yesNoKeys('es', cargo)};\n   const name = {en: d.service_name || 'appointment', es: d.service_name_es || d.service_name || 'cita'};\n   // an address form's answer is kept as the line the customer confirmed\n   const customer = {};\n   Object.keys(v).forEach(function (k) { if (k.indexOf('sched_') !== 0) customer[k] = v[k] && v[k].resolved && v[k].resolved.line ? v[k].resolved.line : v[k]; });\n   if (d.op === 'cancel') {\n      cargo.actionRequest = {op: 'cancel', id: String(d.booking.id)};\n      cargo.schedulingConfirm = {\n         question: 'Would you like me to cancel your ' + name.en + ' ' + slotToWords(d.booking, 'en', today) + '? If you would rather move it to another time, just say so. ' + yn.en,\n         question_es: '¿Desea que cancele su cita de ' + name.es + ' ' + slotToWords(d.booking, 'es', today) + '? Si prefiere cambiarla a otra hora, solo dígalo. ' + yn.es};\n      return true;\n   }\n   const who = svc.who === 'later' ? '' : String(d.slot.calendar || '');\n   const withWhom = d.pick && cal ? {en: ' with ' + cal.name, es: ' con ' + (cal.name_es || cal.name)} : {en: '', es: ''};\n   if (d.op === 'move') {\n      cargo.actionRequest = {op: 'move', id: String(d.booking.id), service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window};\n      cargo.schedulingConfirm = {\n         question: 'To confirm: I will move your ' + name.en + ' from ' + slotToWords(d.booking, 'en', today) + ' to ' + slotToWords(d.slot, 'en', today) + '. Is that right? ' + yn.en,\n         question_es: 'Para confirmar: cambiaré su cita de ' + name.es + ' de ' + slotToWords(d.booking, 'es', today) + ' a ' + slotToWords(d.slot, 'es', today) + '. ¿Es correcto? ' + yn.es};\n      return true;\n   }\n   cargo.actionRequest = {op: 'book', service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window, zip: String(v.sched_zip || ''), customer: customer};\n   cargo.schedulingConfirm = {\n      question: 'To confirm: ' + name.en + ' ' + slotToWords(d.slot, 'en', today) + withWhom.en + '. Shall I book it? ' + yn.en,\n      question_es: 'Para confirmar: ' + name.es + ' ' + slotToWords(d.slot, 'es', today) + withWhom.es + '. ¿Reservo la cita? ' + yn.es};\n   return true;\n})(cargo,form)"
+        "value": "(function prepareData(cargo, form) {\n   const f = cargo.forms[form], d = f.data || {}, v = f.values || {}, cfg = cargo.forms[form].data.settings || {};\n   const svc = (cfg.services || {})[d.service] || {}, tz = (cfg.hours && cfg.hours.timezone) || 'UTC', today = todayIn(tz);\n   const cal = (cfg.calendars || []).filter(function (c) { return d.slot && c.key === d.slot.calendar; })[0];\n   const yn = {en: yesNoKeys('en', cargo), es: yesNoKeys('es', cargo)};\n   const name = {en: d.service_name || 'appointment', es: d.service_name_es || d.service_name || 'cita'};\n   const place = d.booking && d.booking.place ? {en: ' at ' + d.booking.place, es: ' en ' + d.booking.place} : {en: '', es: ''};\n   // an address form's answer is kept as the line the customer confirmed\n   const customer = {};\n   let address = '';\n   Object.keys(v).forEach(function (k) { if (k.indexOf('sched_') !== 0) { const line = v[k] && v[k].resolved && v[k].resolved.line; if (line) address = address || line; customer[k] = line || v[k]; } });\n   if (d.op === 'cancel') {\n      cargo.actionRequest = {op: 'cancel', id: String(d.booking.id)};\n      cargo.schedulingConfirm = {\n         question: 'Would you like me to cancel your ' + name.en + ' ' + slotToWords(d.booking, 'en', today) + place.en + '? If you would rather move it to another time, just say so. ' + yn.en,\n         question_es: '¿Desea que cancele su cita de ' + name.es + ' ' + slotToWords(d.booking, 'es', today) + place.es + '? Si prefiere cambiarla a otra hora, solo dígalo. ' + yn.es};\n      return true;\n   }\n   const who = svc.who === 'later' ? '' : String(d.slot.calendar || '');\n   const withWhom = d.pick && cal ? {en: ' with ' + cal.name, es: ' con ' + (cal.name_es || cal.name)} : {en: '', es: ''};\n   if (d.op === 'move') {\n      cargo.actionRequest = {op: 'move', id: String(d.booking.id), service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window};\n      cargo.schedulingConfirm = {\n         question: 'To confirm: I will move your ' + name.en + place.en + ' from ' + slotToWords(d.booking, 'en', today) + ' to ' + slotToWords(d.slot, 'en', today) + '. Is that right? ' + yn.en,\n         question_es: 'Para confirmar: cambiaré su cita de ' + name.es + place.es + ' de ' + slotToWords(d.booking, 'es', today) + ' a ' + slotToWords(d.slot, 'es', today) + '. ¿Es correcto? ' + yn.es};\n      return true;\n   }\n   // what the customer said about the job is read back, so a detail that is missing can be added before the YES (confirm_edit)\n   const job = {en: '', es: ''};\n   (f.specs || []).forEach(function (i) {\n      const said = i.accepts_more === true && typeof v[i.name] === 'string' ? v[i.name].trim().replace(/[\\s.]+$/, '') : '';\n      if (!said) return;\n      const line = function (label) { return ' ' + label.charAt(0).toUpperCase() + label.slice(1) + ': ' + said + '.'; };\n      job.en += line(String(i.label || i.name));\n      job.es += line(String(i.label_es || i.label || i.name));\n   });\n   cargo.actionRequest = {op: 'book', service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window, zip: String(v.sched_zip || ''), customer: customer, ...(address ? {address: address} : {})};\n   cargo.schedulingConfirm = {\n      question: 'To confirm: ' + name.en + ' ' + slotToWords(d.slot, 'en', today) + withWhom.en + '.' + job.en + ' Shall I book it? ' + yn.en,\n      question_es: 'Para confirmar: ' + name.es + ' ' + slotToWords(d.slot, 'es', today) + withWhom.es + '.' + job.es + ' ¿Reservo la cita? ' + yn.es};\n   return true;\n})(cargo,form)"
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"
@@ -25797,6 +25879,14 @@
         "type": "object",
         "value": null
       },
+      "adds": {
+        "type": "array",
+        "value": []
+      },
+      "added": {
+        "type": "array",
+        "value": []
+      },
       "contract": {
         "type": "object",
         "value": {
@@ -25845,10 +25935,16 @@
         "value": "(function(){var own=formInputChain(cargo.forms,form,cargo).filter(function(i){return i.form===form && i.name===input;})[0];return own && own.profile && own.profile.narrative!==true && own.profile.choices || [];})()"
       },
       {
+        "id": "gate_adds",
+        "type": "SET",
+        "variable": "adds",
+        "value": "formInputChain(cargo.forms,form,cargo).filter(function(i){var v=cargo.forms[i.form] && cargo.forms[i.form].values;return i.accepts_more===true && !(i.form===form && i.name===input) && i.profile && i.profile.kind==='text' && v && typeof v[i.name]==='string' && !!v[i.name].trim();}).map(function(i){return {key:'add:'+i.name,label:'add: a further detail about the '+(i.label || i.name)+(i.question ? ', asked earlier as \"'+i.question+'\"' : ', asked earlier'),owner:{form:i.form,name:i.name}};})"
+      },
+      {
         "id": "gate_ranked",
         "type": "SET",
         "variable": "ranked",
-        "value": "(choices.map(function(c){return {key:String(c.key),label:c.description && (formInputSpec(cargo,form,input))?.rank_descriptions===true ? c.description : (function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c)};})).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
+        "value": "(choices.map(function(c){return {key:String(c.key),label:c.description && (formInputSpec(cargo,form,input))?.rank_descriptions===true ? c.description : (function(c){var said=(Array.isArray(c.phrases) ? c.phrases : []).map(String).filter(function(p){return /[a-zà-ÿ]/i.test(p) && p!==String(c.key);}).slice(0,6);return String(c.label || (said.length ? c.key+' ('+said.join(', ')+')' : c.key));})(c)};}).concat(adds.map(function(c){return {key:c.key,label:c.label};}))).concat([{key:'__agent',label:'speak with a person (a live agent)'}])"
       },
       {
         "id": "gate_params",
@@ -25934,6 +26030,30 @@
           },
           "default": {
             "id": "gate_not_an_answer_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "gate_added",
+        "type": "SET",
+        "variable": "added",
+        "value": "(function(){var c=adds.filter(function(a){return reply && a.key===reply.key;})[0],said=String(cargo.choiceText || '').trim();if(!c || !said)return [];return enrichFormMatches(readArgument(String(cargo.forms[c.owner.form].values[c.owner.name]).trim().replace(/[\\s.]+$/,'')+'. '+said,said,formInputChain(cargo.forms,form,cargo),c.owner,''),formInputChain(cargo.forms,form,cargo),form,[c.owner.name],c.owner.name).hits;})()"
+      },
+      {
+        "id": "gate_added_take",
+        "type": "CASE",
+        "branches": {
+          "condition: added.length": {
+            "id": "gate_added_read",
+            "type": "SET",
+            "variable": "assignment_side_effect",
+            "value": "(cargo.inputCheck={readings:added,added:true},true)"
+          },
+          "default": {
+            "id": "gate_added_take_skip",
             "type": "SET",
             "variable": "noop",
             "value": "true"
@@ -26336,6 +26456,186 @@
         "type": "SET",
         "variable": "noop",
         "value": "(cargo.whenRead=pref||(function rankedDay(options, reply, value, zone, context) {\n   const picked = options.filter(function (o) { return reply && o.key === String(reply.key || ''); })[0];\n   const said = readWhen(String(value || ''), {timezone:zone,contextDates:context}) || {};\n   let out = picked && picked.preference;\n   if (picked && picked.key === 'date') out = readWhen(String((reply.arguments || {}).date || ''), {timezone:zone,whole:true});\n   if (!out || !Object.keys(out).length) {\n      if (!context.length) return picked ? {} : null;\n      // A partial read may suggest dates to clarify, never decide one on the caller's behalf.\n      const near = readWhen(String(value || ''), {timezone:zone}) || {};\n      const dates = (said.dates || []).concat(near.dates || [], said.next || []);\n      out = {dates:[],clarify:said.clarify || dates.filter(function (date, i) { return dates.indexOf(date) === i; }).sort()};\n   }\n   ['from','to','at'].forEach(function (k) { if (said[k]) out[k] = said[k]; });\n   if (said.next && out.dates && out.dates.length === 1 && said.dates && out.dates[0] === said.dates[0]) out.next = said.next;\n   return out;\n})(options,reply,value,zone,context),true)"
+      }
+    ],
+    "safetyRevision": "dispatch-intake-2026-10-22"
+  },
+  {
+    "scope": "isolated",
+    "version": "1.0.0",
+    "id": "sched-again-validate",
+    "name": "SchedAgainValidate",
+    "description": "A customer who already has this service booked: change that visit, or book another.",
+    "parameters": [
+      {
+        "name": "form",
+        "type": "string",
+        "description": "form"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "description": "value"
+      },
+      {
+        "name": "reading",
+        "type": "object",
+        "description": "reading"
+      }
+    ],
+    "variables": {
+      "noop": {
+        "type": "boolean",
+        "scope": "flow",
+        "value": false
+      },
+      "when_said": {
+        "type": "string",
+        "value": ""
+      },
+      "change_form": {
+        "type": "string",
+        "value": "reschedule-appointment"
+      },
+      "stop_message": {
+        "type": "string",
+        "value": ""
+      },
+      "stop_message_es": {
+        "type": "string",
+        "value": ""
+      },
+      "stop_outcome": {
+        "type": "string",
+        "value": ""
+      },
+      "stop_reason": {
+        "type": "string",
+        "value": ""
+      },
+      "contract": {
+        "type": "object",
+        "value": {
+          "version": 1,
+          "role": "worker",
+          "summary": "A customer who already has this service booked: change that visit, or book another.",
+          "result": {
+            "path": "cargo.inputCheck",
+            "type": "object"
+          },
+          "parametersFrom": "parameters",
+          "requires": [
+            "jsfe:continuation-safety:v1"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "sched-again-validate_continuation_safety_protocol",
+        "type": "SET",
+        "variable": "noop",
+        "value": "continuationSafetyProtocol() === 1",
+        "requireTrue": true
+      },
+      {
+        "id": "sched_again_change",
+        "type": "CASE",
+        "branches": {
+          "condition: String(value) === 'change'": {
+            "id": "sched_again_which",
+            "type": "SET",
+            "variable": "noop",
+            "value": "(cargo.schedulingChange=cargo.forms[form].data.again_id,cargo.forms[form].data.again_checked=false,true)"
+          },
+          "default": {
+            "id": "sched_again_change_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sched_again_when",
+        "type": "SET",
+        "variable": "when_said",
+        "value": "(function(said,zone){var w=said ? readWhen(said,{timezone:zone}) : null;return w && ((w.dates && w.dates.length) || w.at || w.from || w.to) ? said : '';})(String(value) === 'change' ? String((reading && reading.said) || '') : '',((cargo.forms[form].data.settings||{}).hours||{}).timezone||'UTC')"
+      },
+      {
+        "id": "sched_again_move",
+        "type": "CASE",
+        "branches": {
+          "condition: String(value) === 'change'": {
+            "id": "sched_again_flow",
+            "type": "FLOW",
+            "value": "{{change_form}}",
+            "callType": "reboot",
+            "parameters": {
+              "sched_when": "{{when_said}}"
+            }
+          },
+          "default": {
+            "id": "sched_again_move_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sched_again_stop_message",
+        "type": "SET",
+        "variable": "stop_message",
+        "value": "String(value) === 'none' ? 'Okay, your appointment stays as it is.' : 'To change that appointment, please call our office.'"
+      },
+      {
+        "id": "sched_again_stop_message_es",
+        "type": "SET",
+        "variable": "stop_message_es",
+        "value": "String(value) === 'none' ? 'De acuerdo, su cita queda como está.' : 'Para cambiar esa cita, por favor llame a nuestra oficina.'"
+      },
+      {
+        "id": "sched_again_stop_outcome",
+        "type": "SET",
+        "variable": "stop_outcome",
+        "value": "String(value) === 'none' ? 'resolved' : 'unresolved'"
+      },
+      {
+        "id": "sched_again_stop_reason",
+        "type": "SET",
+        "variable": "stop_reason",
+        "value": "String(value) === 'none' ? 'already_booked' : 'change_not_offered'"
+      },
+      {
+        "id": "sched_again_stop",
+        "type": "CASE",
+        "branches": {
+          "condition: ['change','none'].indexOf(String(value)) >= 0": {
+            "id": "sched_again_stop_flow",
+            "type": "FLOW",
+            "value": "sched-stop",
+            "callType": "reboot",
+            "parameters": {
+              "message": "{{stop_message}}",
+              "message_es": "{{stop_message_es}}",
+              "outcome": "{{stop_outcome}}",
+              "reason": "{{stop_reason}}"
+            }
+          },
+          "default": {
+            "id": "sched_again_stop_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "sched_again_check",
+        "type": "SET",
+        "variable": "noop",
+        "value": "(cargo.inputCheck={ok:true,value:String(value)},true)"
       }
     ],
     "safetyRevision": "dispatch-intake-2026-10-22"

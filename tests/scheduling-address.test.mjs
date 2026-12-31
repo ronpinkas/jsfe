@@ -32,17 +32,17 @@ const booked=h=>h.calls.filter(c=>c.op==='book').map(c=>c.request);
 
 // the call, as speech-to-text cut it
 {const h=start();await h.say('my AC is broken');await h.say('91325');await h.say('1');
- let r=await h.say('Ron Pincus.');check(/Northridge, CA\. What is the street/.test(r),`the zip code is not asked again [${r}]`);
+ let r=await h.say('Sam Porter.');check(r==='What is the street of your address in Northridge, CA?',`the zip code is not asked again, and nothing out of place is said [${r}]`);
  r=await h.say('1, 2, 3.');check(r==='What is the street name?',`a number alone asks for the street [${r}]`);
  r=await h.say('Main Road,');check(/apartment or unit/.test(r),`joined [${r}]`);
  r=await h.say('none');check(/^Your address is 123 Main Road, Northridge, CA 91325\. Is that correct\?/.test(r),`read back [${r}]`);
  r=await h.say('yes');check(/Shall I book it\?/.test(r),`then the booking [${r}]`);
  r=await h.say('yes');check(/^You are all set/.test(r),`booked [${r}]`);
- assert.deepEqual(booked(h).map(b=>[b.zip,b.customer]),[['91325',{name:'Ron Pincus.',address:'123 Main Road, Northridge, CA 91325'}]]);checks++;
+ assert.deepEqual(booked(h).map(b=>[b.zip,b.customer]),[['91325',{name:'Sam Porter.',address:'123 Main Road, Northridge, CA 91325'}]]);checks++;
  assert.deepEqual(h.warnings,[]);checks++;}
 // Spanish
 {const h=start({language:'es'});await h.say('mi aire no sirve');await h.say('91325');await h.say('1');
- let r=await h.say('Ana');check(/Northridge, CA\. ¿Cuál es la calle/.test(r),`es: zip kept [${r}]`);
+ let r=await h.say('Ana');check(r==='¿Cuál es la calle de su dirección en Northridge, CA?',`es: zip kept [${r}]`);
  await h.say('123 Main Road');r=await h.say('ninguno');check(/^Su dirección es 123 Main Road, Northridge, CA 91325\. ¿Es correcta\?/.test(r),`es: read back [${r}]`);
  await h.say('sí');await h.say('sí');check(booked(h)[0]?.customer.address==='123 Main Road, Northridge, CA 91325','es: booked');}
 // a service that needs no zip code: the address form asks for it itself
@@ -78,7 +78,7 @@ async function correctZip(zip){
   ['book-ac-repair','es',['mi aire no sirve','91325','1','Ana'],'De acuerdo, no la he reservado. ¿Hay algo más en lo que pueda ayudarle?'],
   ['reschedule-appointment','en',['I need to move my appointment','yes','2'],'Okay, your appointment stays as it was. Is there anything else I can help you with?'],
   ['cancel-appointment','en',['cancel my appointment','yes'],"Okay, I haven't cancelled it. Is there anything else I can help you with?"]];
- for(const [flow,language,turns,want] of cases){const h=harness('B',{bookings:[job]}).begin(flow,{language,voice:true});let r='';for(const t of turns)r=await h.say(t);
+ for(const [flow,language,turns,want] of cases){const h=harness('B',{bookings:flow.startsWith('book-')?[]:[job]}).begin(flow,{language,voice:true});let r='';for(const t of turns)r=await h.say(t);
   check(/YES|SÍ/.test(r),flow+': the read-back');
   const asked=r;r=await h.say('no');check(r===want,`${flow} ${language}: [${asked}] then [${r}]`);
   check(!h.calls.some(c=>['book','move','cancel'].includes(c.op)),flow+': nothing was written');}

@@ -1,7 +1,7 @@
 # System flows
 
 <!-- generated:start -->
-103 flows (3 entry points), 15 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
+104 flows (3 entry points), 15 tools. The graph shows each entry point and the flows it reaches directly; a dotted arrow is a flow named rather than called (a hook, a prepare or present step, a default target). Each flow page charts its declarations: a provider (gate, source, facts, menu), a form (inputs in order, then its after steps), a performer (prepare, present, action) and any step list.
 
 ```mermaid
 flowchart LR
@@ -81,7 +81,7 @@ flowchart LR
 | [address-zip-validate](address-zip-validate.md) | steps | Read city and state from geocoder evidence for the proposed ZIP; missing geocoder data requires an explicit city. |
 | [address-street-validate](address-street-validate.md) | steps | Validate a proposed street against its ZIP; retain unverified wording when geocoding is inconclusive. |
 | [address-zip-prompt](address-zip-prompt.md) | steps | Render the ZIP question from the owned address instance, naming the calling form's label. |
-| [address-street-prompt](address-street-prompt.md) | steps | Include the ZIP-derived location when asking for the street; no acknowledgement when no city is named yet. |
+| [address-street-prompt](address-street-prompt.md) | steps | Ask for the street, with the place the ZIP code names; no place when its city is not chosen yet. |
 | [collect-geocoded-address-declined](collect-geocoded-address-declined.md) | steps | Ask which part of the declined address is wrong, re-ask only that part, or start a fresh pass. |
 | [resume-identity-caller](resume-identity-caller.md) | steps | Resume the caller of an account recovery with its original FORM instance and gate policy. |
 | [provide-queued-data](provide-queued-data.md) | steps | Worker: answer the deduplicated private questions deferred during one owning task gate, checking each catalog before retrieval. |
@@ -131,6 +131,7 @@ flowchart LR
 | [speaker-choices](speaker-choices.md) | steps | The reply choices of a question that names the caller from an account, in cargo.speakerChoices: not that person, calling for them, or (once… |
 | [speaker-name](speaker-name.md) | steps | Take a picked speaker choice: call the caller by the name given, or put the name question in cargo.speakerQuestion for the caller's next qu… |
 | [sched-read-when](sched-read-when.md) | steps | Read when the customer would like to come: every word read, or the day, week or month the ranker picks. |
+| [sched-again-validate](sched-again-validate.md) | steps | A customer who already has this service booked: change that visit, or book another. |
 <!-- generated:end -->
 
 ## How to read these docs

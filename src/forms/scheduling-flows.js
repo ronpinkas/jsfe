@@ -15,9 +15,9 @@
  *
  * One host tool, iag:calendar ({ op, request, container: the cargo }), does everything that needs a tenant's data or credentials:
  *   busy   { calendars, days }        → [{ calendar, start, end }]
- *   find   {}                         → { bookings: [{ id, service, calendar, start, end, date, from, to, window }] }
+ *   find   {}                         → { bookings: [{ id, service, calendar, start, end, date, from, to, window, address? }] }
  *          the bookings of the verified customer: the caller's own number, or the contact a one-time code proved
- *   book   { service, calendar, start, end, window, zip, customer } → { status: 'booked'|'taken'|'failed', id? }
+ *   book   { service, calendar, start, end, window, zip, customer, address? } → { status: 'booked'|'taken'|'failed', id? }
  *   move   { id, service, calendar, start, end, window }           → { status: 'moved'|'taken'|'failed' } (the old time
  *          is kept until the new one is booked)
  *   cancel { id }                                                   → { status: 'cancelled'|'failed' }
@@ -51,7 +51,7 @@ const ANYTHING_ELSE_ES=" {{anythingElse('es')}}";
 function startData(cargo, form, service, op, settings) {
    const cfg = settings && typeof settings === 'object' ? settings : {}, svc = (cfg.services || {})[service] || null, cals = Array.isArray(cfg.calendars) ? cfg.calendars : [];
    // every flag a form's conditions read is set, false when it does not apply: an unset one blocks the form
-   const data = Object.assign({}, cargo.forms[form].data || {}, {settings: cfg, op: op, service: service, ok: op !== 'book' || !!svc, need_zip: false, pick: false, customer_leads: false});
+   const data = Object.assign({again: false}, cargo.forms[form].data || {}, {settings: cfg, op: op, service: service, ok: op !== 'book' || !!svc, need_zip: false, pick: false, customer_leads: false});
    if (svc) {
       data.service_name = String(svc.name || service);
       data.service_name_es = String(svc.name_es || svc.name || service);
@@ -148,11 +148,16 @@ function bookingData(data, bookings, services, timezone, voice) {
    const listed = function (items, or) { return items.length < 2 ? (items[0] || '') : items.slice(0, -1).join(', ') + ' ' + or + ' ' + items[items.length - 1]; };
    const today = todayIn(timezone);
    const name = function (b, es) { const s = services[b.service] || {}; return String((es ? s.name_es : '') || s.name || b.service || (es ? 'cita' : 'appointment')); };
-   const word = function (b, es) { return name(b, es) + (es ? ' ' : ' ') + slotToWords(b, es ? 'es' : 'en', today); };
+   const said = function (b, es) { return name(b, es) + ' ' + slotToWords(b, es ? 'es' : 'en', today); };
+   // two bookings said in the same words are told apart by their street (owner 2026-12-30)
+   const street = function (b) { return String(b.address || '').split(',')[0].trim(); };
+   const all = Array.isArray(bookings) ? bookings : [];
+   const at = function (b) { return street(b) && all.some(function (o) { return o !== b && said(o, false) === said(b, false) && street(o) !== street(b); }) ? street(b) : ''; };
+   const word = function (b, es) { return said(b, es) + (at(b) ? (es ? ', en ' : ', at ') + at(b) : ''); };
    const open = [], locked = [];
-   (Array.isArray(bookings) ? bookings : []).forEach(function (b) {
+   all.forEach(function (b) {
       const cutoff = Number((services[b.service] || {}).cutoff) || 0;
-      if (minutesUntil(b.start) < Math.max(0, cutoff)) { locked.push(b); } else { open.push(b); }
+      if (minutesUntil(b.start) < Math.max(0, cutoff)) { locked.push(b); } else { open.push(Object.assign({}, b, {place: at(b)})); }
    });
    data.bookings = open;
    data.booking_choices = open.map(function (b, i) { return {key: String(b.id), keys: [String(i + 1)], phrases: [word(b, false), word(b, true)].concat(open.length === 1 ? ['yes', 'sí', 'si', 'that one', 'esa'] : []), label: word(b, false), label_es: word(b, true), neutral: true}; });
@@ -173,14 +178,16 @@ function prepareData(cargo, form) {
    const cal = (cfg.calendars || []).filter(function (c) { return d.slot && c.key === d.slot.calendar; })[0];
    const yn = {en: yesNoKeys('en', cargo), es: yesNoKeys('es', cargo)};
    const name = {en: d.service_name || 'appointment', es: d.service_name_es || d.service_name || 'cita'};
+   const place = d.booking && d.booking.place ? {en: ' at ' + d.booking.place, es: ' en ' + d.booking.place} : {en: '', es: ''};
    // an address form's answer is kept as the line the customer confirmed
    const customer = {};
-   Object.keys(v).forEach(function (k) { if (k.indexOf('sched_') !== 0) customer[k] = v[k] && v[k].resolved && v[k].resolved.line ? v[k].resolved.line : v[k]; });
+   let address = '';
+   Object.keys(v).forEach(function (k) { if (k.indexOf('sched_') !== 0) { const line = v[k] && v[k].resolved && v[k].resolved.line; if (line) address = address || line; customer[k] = line || v[k]; } });
    if (d.op === 'cancel') {
       cargo.actionRequest = {op: 'cancel', id: String(d.booking.id)};
       cargo.schedulingConfirm = {
-         question: 'Would you like me to cancel your ' + name.en + ' ' + slotToWords(d.booking, 'en', today) + '? If you would rather move it to another time, just say so. ' + yn.en,
-         question_es: '¿Desea que cancele su cita de ' + name.es + ' ' + slotToWords(d.booking, 'es', today) + '? Si prefiere cambiarla a otra hora, solo dígalo. ' + yn.es};
+         question: 'Would you like me to cancel your ' + name.en + ' ' + slotToWords(d.booking, 'en', today) + place.en + '? If you would rather move it to another time, just say so. ' + yn.en,
+         question_es: '¿Desea que cancele su cita de ' + name.es + ' ' + slotToWords(d.booking, 'es', today) + place.es + '? Si prefiere cambiarla a otra hora, solo dígalo. ' + yn.es};
       return true;
    }
    const who = svc.who === 'later' ? '' : String(d.slot.calendar || '');
@@ -188,14 +195,23 @@ function prepareData(cargo, form) {
    if (d.op === 'move') {
       cargo.actionRequest = {op: 'move', id: String(d.booking.id), service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window};
       cargo.schedulingConfirm = {
-         question: 'To confirm: I will move your ' + name.en + ' from ' + slotToWords(d.booking, 'en', today) + ' to ' + slotToWords(d.slot, 'en', today) + '. Is that right? ' + yn.en,
-         question_es: 'Para confirmar: cambiaré su cita de ' + name.es + ' de ' + slotToWords(d.booking, 'es', today) + ' a ' + slotToWords(d.slot, 'es', today) + '. ¿Es correcto? ' + yn.es};
+         question: 'To confirm: I will move your ' + name.en + place.en + ' from ' + slotToWords(d.booking, 'en', today) + ' to ' + slotToWords(d.slot, 'en', today) + '. Is that right? ' + yn.en,
+         question_es: 'Para confirmar: cambiaré su cita de ' + name.es + place.es + ' de ' + slotToWords(d.booking, 'es', today) + ' a ' + slotToWords(d.slot, 'es', today) + '. ¿Es correcto? ' + yn.es};
       return true;
    }
-   cargo.actionRequest = {op: 'book', service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window, zip: String(v.sched_zip || ''), customer: customer};
+   // what the customer said about the job is read back, so a detail that is missing can be added before the YES (confirm_edit)
+   const job = {en: '', es: ''};
+   (f.specs || []).forEach(function (i) {
+      const said = i.accepts_more === true && typeof v[i.name] === 'string' ? v[i.name].trim().replace(/[\s.]+$/, '') : '';
+      if (!said) return;
+      const line = function (label) { return ' ' + label.charAt(0).toUpperCase() + label.slice(1) + ': ' + said + '.'; };
+      job.en += line(String(i.label || i.name));
+      job.es += line(String(i.label_es || i.label || i.name));
+   });
+   cargo.actionRequest = {op: 'book', service: d.service, calendar: who, start: d.slot.start, end: d.slot.end, window: !!d.slot.window, zip: String(v.sched_zip || ''), customer: customer, ...(address ? {address: address} : {})};
    cargo.schedulingConfirm = {
-      question: 'To confirm: ' + name.en + ' ' + slotToWords(d.slot, 'en', today) + withWhom.en + '. Shall I book it? ' + yn.en,
-      question_es: 'Para confirmar: ' + name.es + ' ' + slotToWords(d.slot, 'es', today) + withWhom.es + '. ¿Reservo la cita? ' + yn.es};
+      question: 'To confirm: ' + name.en + ' ' + slotToWords(d.slot, 'en', today) + withWhom.en + '.' + job.en + ' Shall I book it? ' + yn.en,
+      question_es: 'Para confirmar: ' + name.es + ' ' + slotToWords(d.slot, 'es', today) + withWhom.es + '.' + job.es + ' ¿Reservo la cita? ' + yn.es};
    return true;
 }
 
@@ -221,12 +237,52 @@ function presentLine(cargo, form, result, es) {
    }
 }
 
+// The customer's booking a change is about: the form holds it, its service and that service's words.
+function takeBooking(cargo, form, id) {
+   const d = cargo.forms[form].data, b = (d.bookings || []).filter(function (x) { return String(x.id) === String(id); })[0];
+   if (!b) return false;
+   const svc = ((d.settings || {}).services || {})[b.service] || {};
+   d.booking = b;
+   d.service = b.service;
+   d.customer_leads = svc.leads === 'customer';
+   d.service_name = String(svc.name || b.service || '');
+   d.service_name_es = String(svc.name_es || svc.name || b.service || '');
+   return true;
+}
+
+// A customer who already has this service booked is told, and asked whether to change it or book another (owner 2026-12-30: two
+// calls booked the same visit twice). A visit too close to change here can only be added to.
+function againData(cargo, form, bookings) {
+   const d = cargo.forms[form].data, cfg = d.settings || {}, svc = (cfg.services || {})[d.service] || {}, voice = cargo.voice === true;
+   const mine = (Array.isArray(bookings) ? bookings : []).filter(function (b) { return b.service === d.service; }).sort(function (a, b) { return a.start < b.start ? -1 : 1; });
+   const b = mine[0], today = todayIn((cfg.hours && cfg.hours.timezone) || 'UTC');
+   d.again_checked = true;
+   d.again = !!b;
+   d.again_id = b ? String(b.id) : '';
+   if (!b) return true;
+   const change = minutesUntil(b.start) >= Math.max(0, Number(svc.cutoff) || 0);
+   const another = {key: 'another', keys: [change ? '2' : '1'], phrases: ['another', 'another one', 'book another', 'book another one', 'a new one', 'otra', 'otra cita', 'reservar otra'].concat(change ? [] : ['yes', 'sí', 'si']), label: 'Book another visit besides the one they have', label_es: 'Reservar otra', form_client: {label: 'Book another', label_es: 'Reservar otra'}, neutral: true, exact: true};
+   d.again_choices = change ? [{key: 'change', keys: ['1'], phrases: ['change', 'change it', 'change that one', 'move it', 'cambiar', 'cambiarla', 'cambiar esa'], label: 'Change or move the visit they already have', label_es: 'Cambiar la que tiene', form_client: {label: 'Change that one', label_es: 'Cambiar esa'}, neutral: true, exact: true}, another]
+      : [another, {key: 'none', keys: ['2'], phrases: ['no', 'no thanks', 'no gracias'], label: 'No other visit: the one they have is enough', label_es: 'No reservar otra', form_client: {label: 'No', label_es: 'No'}, neutral: true, exact: true}];
+   const said = slotToWords(b, 'en', today), dicho = slotToWords(b, 'es', today), en = d.service_name, es = d.service_name_es;
+   d.again_question = 'You already have ' + en + ' booked ' + said + '. ' + (change ? 'Would you like to change that one, or book another?' : 'Would you like to book another?') + (voice ? '' : change ? ' Type 1 to change it, or 2 to book another.' : ' Type 1 or YES, or 2 or NO.');
+   d.again_question_es = 'Ya tiene una cita de ' + es + ' ' + dicho + '. ' + (change ? '¿Desea cambiar esa o reservar otra?' : '¿Desea reservar otra?') + (voice ? '' : change ? ' Escriba 1 para cambiarla o 2 para reservar otra.' : ' Escriba 1 o SÍ, o 2 o NO.');
+   return true;
+}
+
 // ---- workers ----
 
+const IDENTIFIED="(['voice','sms','whatsapp'].indexOf(cargo.channel) >= 0 || cargo.otpVerified === true)";
 const start=C('sched-start','Keep the settings the form passes and load the service it books; a service the tenant does not offer ends the form.',[
    S('sched_start','ok',E(startData,'cargo','form','service','op','settings')),
-   ...STOP('sched_start_stop','!ok',"'Sorry, I cannot book that here.'","'Lo siento, no puedo reservar eso aquí.'","'unresolved'","'scheduling_not_offered'")
-],{parameters:[P('form'),P('service'),P('op'),P('settings','object')],variables:V({ok:false,...STOP_VARS}),contract:{result:{path:'cargo.forms[form].data',type:'object'}}});
+   ...STOP('sched_start_stop','!ok',"'Sorry, I cannot book that here.'","'Lo siento, no puedo reservar eso aquí.'","'unresolved'","'scheduling_not_offered'"),
+   // the customer's own bookings, only when the channel or a code already says who they are: a booking asks about one of the same
+   // service (once), and a change sent from there (sched-again-validate) starts on that booking
+   S('sched_start_look','look',"ok && "+IDENTIFIED+" && (op === 'book' ? !cargo.forms[form].data.again_checked : op === 'move' && !!cargo.schedulingChange)"),
+   W('sched_start_find','look',CALENDAR('sched_start_find_tool','find',{},'found','null')),
+   W('sched_start_again',"look && op === 'book'",S('sched_start_again_data','noop',E(againData,'cargo','form','found && found.bookings'))),
+   W('sched_start_change',"look && op === 'move'",S('sched_start_change_data','noop',"("+E(bookingData,'cargo.forms[form].data','found && found.bookings',"(cargo.forms[form].data.settings||{}).services || {}","((cargo.forms[form].data.settings||{}).hours || {}).timezone || 'UTC'",'cargo.voice === true')+","+E(takeBooking,'cargo','form','cargo.schedulingChange')+" && acceptFormReadings(cargo,[{form:form,name:'sched_booking',value:String(cargo.schedulingChange),ok:true}]),cargo.schedulingChange=null,true)"))
+],{parameters:[P('form'),P('service'),P('op'),P('settings','object')],variables:V({ok:false,look:false,found:null,...STOP_VARS}),contract:{tools:['iag:calendar'],result:{path:'cargo.forms[form].data',type:'object'}}});
 
 // An accepted zip code is also what the address form of the same booking starts from (its `given`), so it is never asked twice.
 const zip=C('sched-zip-validate','A zip code no calendar covers is outside the service area.',[
@@ -321,8 +377,18 @@ const find=C('sched-find','Before the booking question: prove who the customer i
 ],{parameters:[P('form'),P('input')],variables:V({found:null,...STOP_VARS}),contract:{tools:['iag:calendar'],result:{path:'cargo.forms[form].data',type:'object'}}});
 
 const booking=C('sched-booking-validate','Take one of the customer\'s bookings; a move offers times for the same service, on the same calendar.',[
-   S('sched_booking_check','noop',"(function(d){var b=(d.bookings||[]).filter(function(x){return String(x.id)===String(value);})[0];if(!b){cargo.inputCheck={ok:false,quiet:true};return true;}var svc=((cargo.forms[form].data.settings||{}).services||{})[b.service]||{};d.booking=b;d.service=b.service;d.customer_leads=svc.leads==='customer';d.service_name=String(svc.name||b.service||'');d.service_name_es=String(svc.name_es||svc.name||b.service||'');cargo.inputCheck={ok:true,value:String(b.id)};return true;})(cargo.forms[form].data)")
+   S('sched_booking_check','noop',"(cargo.inputCheck="+E(takeBooking,'cargo','form','value')+" ? {ok:true,value:String(value)} : {ok:false,quiet:true}, true)")
 ],{parameters:[P('form'),P('value')],contract:{result:{path:'cargo.inputCheck',type:'object'}}});
+
+// CHANGE leaves the booking for the tenant's reschedule form, on the visit they have; a tenant without that form sends them to the office.
+const again=C('sched-again-validate','A customer who already has this service booked: change that visit, or book another.',[
+   W('sched_again_change',"String(value) === 'change'",S('sched_again_which','noop',"(cargo.schedulingChange=cargo.forms[form].data.again_id,cargo.forms[form].data.again_checked=false,true)")),
+   // a day or time said with it ("move that one to Wednesday") goes along
+   S('sched_again_when','when_said',"(function(said,zone){var w=said ? readWhen(said,{timezone:zone}) : null;return w && ((w.dates && w.dates.length) || w.at || w.from || w.to) ? said : '';})(String(value) === 'change' ? String((reading && reading.said) || '') : '',((cargo.forms[form].data.settings||{}).hours||{}).timezone||'UTC')"),
+   W('sched_again_move',"String(value) === 'change'",{id:'sched_again_flow',type:'FLOW',value:'{{change_form}}',callType:'reboot',parameters:{sched_when:'{{when_said}}'}}),
+   ...STOP('sched_again_stop',"['change','none'].indexOf(String(value)) >= 0","String(value) === 'none' ? 'Okay, your appointment stays as it is.' : 'To change that appointment, please call our office.'","String(value) === 'none' ? 'De acuerdo, su cita queda como está.' : 'Para cambiar esa cita, por favor llame a nuestra oficina.'","String(value) === 'none' ? 'resolved' : 'unresolved'","String(value) === 'none' ? 'already_booked' : 'change_not_offered'"),
+   S('sched_again_check','noop',"(cargo.inputCheck={ok:true,value:String(value)},true)")
+],{parameters:[P('form'),P('value'),P('reading','object')],variables:V({when_said:'',change_form:'reschedule-appointment',...STOP_VARS}),contract:{result:{path:'cargo.inputCheck',type:'object'}}});
 
 // The customer can correct the ZIP inside the address read-back, after choosing a time.
 // Reuse the service-area check and let sched_zip's dependencies discard the old calendar and slot.
@@ -382,6 +448,7 @@ const timing=description=>({
    sched_slot:{name:'sched_slot',label:'time',label_es:'hora',profile:{kind:'choice',choices:[]},choices_from:'slot_choices',refresh:'sched-offer',question_from:'slot_question',validator:'sched-slot-validate',max_attempts:8,rank_parameters:[{name:'sched_when',description,reads:'sched_when'}],question:'Which time works for you?',question_es:'¿Qué hora le funciona?'},
 });
 const INPUTS={
+   sched_again:{name:'sched_again',label:'visit they already have',label_es:'cita que ya tiene',profile:{kind:'choice',choices:[]},choices_from:'again_choices',question_from:'again_question',validator:'sched-again-validate',when:{'form.data.again':true},question:'Would you like to change the visit you have, or book another?',question_es:'¿Desea cambiar la cita que tiene o reservar otra?'},
    sched_zip:{name:'sched_zip',field:'zip',when:{'form.data.need_zip':true},validator:'sched-zip-validate',question:'What is the zip code where you need us?',question_es:'¿Cuál es el código postal donde nos necesita?'},
    sched_calendar:{name:'sched_calendar',label:'who',label_es:'con quién',profile:{kind:'choice',choices:[]},choices_from:'calendar_choices',refresh:'sched-calendar-prompt',question_from:'calendar_question',question:'Who would you like?',question_es:'¿Con quién desea?',when:{'form.data.pick':true},reset_on:['sched_zip']},
    sched_booking:{name:'sched_booking',label:'appointment',label_es:'cita',profile:{kind:'choice',choices:[]},choices_from:'booking_choices',refresh:'sched-find',question_from:'booking_question',validator:'sched-booking-validate',question:'Which appointment is it?',question_es:'¿Qué cita es?'},
@@ -399,6 +466,8 @@ const DECLINED={
    cancel:["Okay, I haven't cancelled it.",'De acuerdo, no la he cancelado.'],
 };
 const clone=value=>JSON.parse(JSON.stringify(value));
+// the tenant's own open questions about the job: a detail remembered later is added to the answer (a name is not added to)
+const describes=input=>!!input && input.profile && input.profile.kind==='text' && !input.field && !/\b(name|nombre)\b/i.test(input.name+' '+(input.label || ''));
 
 /**
  * The scheduling inputs, first step, read-back and action, attached to a form the tenant authored (its name, description
@@ -410,9 +479,9 @@ export function attachScheduling(declaration, {service = '', op = 'book', settin
    const flow=clone(declaration), form=flow.form=flow.form || {};
    // the address form starts from the booking's zip code, so another zip code asks for the address again
    const own=(form.inputs || []).filter(input=>!String(input && input.name || '').startsWith('sched_'))
-      .map(input=>op==='book' && input.form==='collect-geocoded-address' ? {...input,reset_on:[...new Set([...(input.reset_on || []),'sched_zip'])]} : input);
+      .map(input=>op==='book' && input.form==='collect-geocoded-address' ? {...input,reset_on:[...new Set([...(input.reset_on || []),'sched_zip'])]} : op==='book' && describes(input) ? {...input,accepts_more:true,confirm_edit:true} : input);
    const {sched_when,sched_slot}=timing(op==='move'?MOVE_WHEN_HINT:WHEN_HINT);
-   const fixed=op==='book'?[INPUTS.sched_zip,INPUTS.sched_calendar,sched_when,{...sched_slot,reset_on:['sched_zip','sched_calendar','sched_when']}]
+   const fixed=op==='book'?[INPUTS.sched_again,INPUTS.sched_zip,INPUTS.sched_calendar,sched_when,{...sched_slot,reset_on:['sched_zip','sched_calendar','sched_when']}]
       :op==='move'?[INPUTS.sched_booking,sched_when,{...sched_slot,depends_on:['sched_booking'],reset_on:['sched_when','sched_booking']}]
       :[INPUTS.sched_booking];
    form.inputs=[...clone(fixed),...own];
@@ -436,4 +505,4 @@ export function schedulingChangeForms(settings = {}) {
    ];
 }
 
-export const FLOWS=[stop,start,zip,calendarPrompt,readDay,when,offer,slot,find,booking,prepare,execute,present];
+export const FLOWS=[stop,start,again,zip,calendarPrompt,readDay,when,offer,slot,find,booking,prepare,execute,present];

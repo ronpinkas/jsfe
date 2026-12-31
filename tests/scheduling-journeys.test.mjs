@@ -22,10 +22,10 @@ const estimate={id:'BK3',service:'estimate',calendar:'',start:'2026-12-14T18:00:
 let h=harness('A').begin('book-new-patient');let r;
 r=await h.say('I need an appointment');check(r==='Who would you like: Dr. Lee or Dr. Patel? Or I can book whoever is first available. Type 1 to 3.',`A: the doctors by name [${r}]`);
 r=await h.say('Dr. Patel');check(r==='I have today at 2 PM, today at 2:15 PM or today at 2:30 PM. Which works for you? You can also ask for another day or time. Type 1 to 3.',`A: three times after the 4-hour notice [${r}]`);
-check(ops(h)==='busy'&&last(h).calendars.join()==='patel',`A: busy times read for the picked doctor only [${JSON.stringify(h.calls)}]`);
+check(ops(h)==='find,busy'&&last(h).calendars.join()==='patel',`A: busy times read for the picked doctor only [${JSON.stringify(h.calls)}]`);
 r=await h.say('2');check(r==='What is your name?',`A: a key picks the time [${r}]`);
 r=await h.say('Ana Ruiz');check(r==='To confirm: new patient visit today at 2:15 PM with Dr. Patel. Shall I book it? Type YES, or type NO.',`A: one read-back [${r}]`);
-check(ops(h)==='busy',`A: nothing is booked before YES [${ops(h)}]`);
+check(ops(h)==='find,busy',`A: nothing is booked before YES [${ops(h)}]`);
 r=await h.say('yes');check(r==='You are all set: new patient visit today at 2:15 PM. Is there anything else I can help you with?',`A: booked [${r}]`);
 assert.deepEqual(last(h),{op:'book',service:'new-patient',calendar:'patel',start:'2026-12-09T22:15:00.000Z',end:'2026-12-09T23:15:00.000Z',window:false,zip:'',customer:{name:'Ana Ruiz'}});checks++;quiet(h);
 
@@ -44,7 +44,7 @@ h=harness('B',{busy:full}).begin('book-ac-repair',{voice:true});
 r=await h.say('my AC is broken');check(r==='What is the zip code where you need us?',`B: the zip code first [${r}]`);
 r=await h.say('90210');check(/^Sorry, we do not serve zip code 90210\./.test(r),`B: outside every crew's area [${r}]`);
 r=await h.say('91325');check(r==='I have today between 12 PM and 4 PM, tomorrow between 12 PM and 4 PM or Friday, December 11, between 8 AM and 12 PM. Which works for you? You can also ask for another day or time.',`B: windows; tomorrow morning is full (3 jobs) [${r}]`);
-check(h.calls[0].request.calendars.join()==='north',`B: only the crew covering 91325 [${JSON.stringify(h.calls[0])}]`);
+check(h.calls.find(c=>c.op==='busy').request.calendars.join()==='north',`B: only the crew covering 91325 [${JSON.stringify(h.calls[0])}]`);
 r=await h.say('something later');check(/^I have Friday, December 11, between 12 PM and 4 PM, Monday, December 14, between 8 AM and 12 PM or Monday, December 14, between 12 PM and 4 PM\./.test(r),`B: later windows; Saturday's hours fit no window [${r}]`);
 await h.say('1');await h.say('Sam Lee');r=await h.say('yes');check(/^You are all set: AC repair Friday, December 11, between 12 PM and 4 PM\./.test(r),`B: booked [${r}]`);
 check(last(h).calendar==='north'&&last(h).window===true&&last(h).zip==='91325',`B: the crew, the window and the zip code [${JSON.stringify(last(h))}]`);quiet(h);
@@ -127,7 +127,7 @@ r=await h.say('91325');check(r==='When would be a good time for you?',`C: the cu
 r=await h.say('Saturday morning');check(/^I have Saturday, December 12 at 9 AM, Saturday, December 12 at 10 AM or Saturday, December 12 at 11 AM\./.test(r),`C: inside Saturday's hours [${r}]`);
 r=await h.say('10 am');check(r==='What is your name?',`C: the clock picks [${r}]`);
 await h.say('Kim');r=await h.say('yes');check(r==='You are all set: free in-home estimate Saturday, December 12 at 10 AM. Our office will let you know who is coming. Is there anything else I can help you with?',`C: booked, office assigns [${r}]`);
-check(ops(h)==='book'&&last(h).calendar===''&&last(h).zip==='91325',`C: no busy check, no calendar named [${JSON.stringify(h.calls)}]`);quiet(h);
+check(ops(h)==='find,book'&&last(h).calendar===''&&last(h).zip==='91325',`C: no busy check, no calendar named [${JSON.stringify(h.calls)}]`);quiet(h);
 
 h=harness('C').begin('book-estimate',{language:'es',voice:true});
 await h.say('quiero un estimado');await h.say('91325');
@@ -135,7 +135,7 @@ r=await h.say('mañana después de las 3 de la tarde');check(r==='Tengo mañana 
 r=await h.say('sí');await h.say('Kim');r=await h.say('sí');check(/^Listo, su cita de estimado gratis en casa quedó reservada para mañana a las 15:00\. Nuestra oficina le avisará quién irá\./.test(r),`C es: booked [${r}]`);quiet(h);
 
 h=harness('C').begin('book-estimate');await h.say('estimate please');
-r=await h.say('2 PM');check(r==='Please type your 5-digit ZIP code.'&&!h.calls.length,`C: a time is never taken as a zip code [${r}]`);
+r=await h.say('2 PM');check(r==='Please type your 5-digit ZIP code.'&&ops(h)==='find',`C: a time is never taken as a zip code [${r}]`);
 
 // ---- reschedule: the old time stays until the move is confirmed ----
 h=harness('B',{bookings:[crewJob]}).begin('reschedule-appointment',{voice:true});
@@ -190,7 +190,7 @@ r=await h.say('book');check(r==='Sorry, I cannot book that here. Is there anythi
 // ---- the host's Save: attaching again changes nothing; the tenant's fields and description stay as written ----
 const again=attachScheduling(FORMS.B,{service:'ac-repair',op:'book',settings:bookSettings('B')});
 assert.deepEqual(again,FORMS.B);checks++;
-check(FORMS.B.form.inputs.map(i=>i.name).join()==='sched_zip,sched_calendar,sched_when,sched_slot,name'&&FORMS.B.description==='Book an AC repair',`attach: fixed inputs first, then the tenant's [${FORMS.B.form.inputs.map(i=>i.name)}]`);
+check(FORMS.B.form.inputs.map(i=>i.name).join()==='sched_again,sched_zip,sched_calendar,sched_when,sched_slot,name'&&FORMS.B.description==='Book an AC repair',`attach: fixed inputs first, then the tenant's [${FORMS.B.form.inputs.map(i=>i.name)}]`);
 check(attachScheduling(FORMS.B,{service:'ac-repair',op:'cancel'}).performs[0].confirm.exact===true,'attach: a cancellation is confirmed exactly');
 assert.throws(()=>attachScheduling(FORMS.B,{op:'delete'}),/unknown op/);checks++;
 

@@ -18,7 +18,7 @@
 ```mermaid
 flowchart TD
    START(("start"))
-   n0["set gate, stay, choices, ranked, params, rank_params"]
+   n0["set gate, stay, choices, adds, ranked, params, rank_params"]
    START --> n0
    n1(["dispatch: intent detection"])
    class n1 endstep
@@ -36,30 +36,37 @@ flowchart TD
    c4 -- "else" --> c6
    b7["set assignment_side_effect"]
    c6 -- "!reply #124;#124; !reply.asks && (!!reply.key #124;#124; reply.irrelevant === true #124;#124;…" --> b7
-   c8{"case"}
-   b7 --> c8
-   c6 -- "else" --> c8
-   b9["set assignment_side_effect"]
-   c8 -- "contact && reply && !reply.asks && !reply.key && reply.irrelevant !==…" --> b9
-   c10{"case"}
-   b9 --> c10
-   c8 -- "else" --> c10
-   b11["set chain"]
-   c10 -- "params.length && reply && !reply.asks && !reply.key && reply.irreleva…" --> b11
-   c12{"case"}
-   b11 --> c12
-   c10 -- "else" --> c12
-   b13["set args"]
-   c12 -- "chain" --> b13
-   c14{"case"}
-   b13 --> c14
-   c12 -- "else" --> c14
-   b15["set assignment_side_effect"]
-   c14 -- "args && args.hits.length" --> b15
+   n8["set added"]
+   b7 --> n8
+   c6 -- "else" --> n8
+   c9{"case"}
+   n8 --> c9
+   b10["set assignment_side_effect"]
+   c9 -- "added.length" --> b10
+   c11{"case"}
+   b10 --> c11
+   c9 -- "else" --> c11
+   b12["set assignment_side_effect"]
+   c11 -- "contact && reply && !reply.asks && !reply.key && reply.irrelevant !==…" --> b12
+   c13{"case"}
+   b12 --> c13
+   c11 -- "else" --> c13
+   b14["set chain"]
+   c13 -- "params.length && reply && !reply.asks && !reply.key && reply.irreleva…" --> b14
+   c15{"case"}
+   b14 --> c15
+   c13 -- "else" --> c15
+   b16["set args"]
+   c15 -- "chain" --> b16
+   c17{"case"}
+   b16 --> c17
+   c15 -- "else" --> c17
+   b18["set assignment_side_effect"]
+   c17 -- "args && args.hits.length" --> b18
    DONE(["end (back to caller)"])
    class DONE endstep
-   b15 --> DONE
-   c14 -- "else" --> DONE
+   b18 --> DONE
+   c17 -- "else" --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

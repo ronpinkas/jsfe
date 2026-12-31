@@ -43,10 +43,10 @@ assert.equal(projectChoices(session),null,'a new label alone does not enable but
 const steps = FLOWS.flatMap(f => f.steps);
 for (const id of ['rc_choices','choice_ranked','provider_reply_ranked','gate_ranked']) {
   const step = steps.find(s => s.id===id);
-  const rank = new Function('formInputSpec','cargo','form','input','choices','firm','rc_stay','others','return '+step.value);
+  const rank = new Function('formInputSpec','cargo','form','input','choices','firm','rc_stay','others','adds','return '+step.value);
   for (const enabled of [false,true]) {
     state.specs = [{...field,rank_descriptions:enabled}];
-    const read = options => rank(formInputSpec,session.cargo,state.id,field.name,options,false,false,[]);
+    const read = options => rank(formInputSpec,session.cargo,state.id,field.name,options,false,false,[],[]);
     assert.deepEqual(read(choices),read(legacy),id);
     if (id==='choice_ranked'||id==='gate_ranked') assert.equal(read(choices)[0].label,enabled ? choices[0].description : choices[0].label,id);
   }
