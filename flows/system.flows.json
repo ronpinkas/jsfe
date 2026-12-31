@@ -2870,7 +2870,7 @@
           },
           {
             "key": "cannot_find",
-            "label": "looked for the code and cannot find or see it"
+            "label": "has the phone or email the code went to, looked there, and cannot find or see the code. Should NOT be selected when they do not have, or cannot get into, that phone or email"
           },
           {
             "key": "another_way",
@@ -2878,7 +2878,7 @@
           },
           {
             "key": "resend",
-            "label": "says they have not received the code, or asks for it to be sent again"
+            "label": "says the code has not arrived, or asks for it to be sent again. Should NOT be selected when they do not have, or cannot get into, that phone or email"
           },
           {
             "key": "has_code",
@@ -2886,7 +2886,7 @@
           },
           {
             "key": "no_phone",
-            "label": "does not have that phone or cannot use it now (no longer has it, lost it, it is off or out of battery)"
+            "label": "does not have that phone or number, or cannot use it now (no longer has it, has a new line, lost it, it is off or out of battery). Should NOT be selected when they say they do not have the email either"
           },
           {
             "key": "no_contact",
@@ -2896,7 +2896,7 @@
           {
             "key": "no_contact",
             "phone_lost": true,
-            "label": "no longer has the email the code went to, or has neither the phone nor the email (cannot receive the code anywhere)"
+            "label": "does not have the email either, or cannot get into it ('neither that email', 'not that one either', 'ese correo tampoco'): no code can reach them"
           },
           {
             "key": "later",

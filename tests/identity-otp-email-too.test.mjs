@@ -121,7 +121,9 @@ for(const lang of ['en','es'])for(const said of [NO_PHONE[lang][0],{en:'I lost m
 }
 // Losing the email means losing both only after the phone was said to be unavailable: an email code also follows a text that is only
 // late, or an email the caller asked for, and the text may still arrive (Codex review 2026-12-27).
-const lostEmail=()=>/no longer has the email/.test(offered.find(c=>c.key==='no_contact')?.label||'');
+const lostEmail=()=>/does not have the email either/.test(offered.find(c=>c.key==='no_contact')?.label||'');
+// an unreachable phone or email is none of these (owner 2026-12-31; prod 12-30: "Neither that email" was read as not finding the code)
+const excludes=()=>[['no_phone',/Should NOT be selected when they say they do not have the email either/],['cannot_find',/Should NOT be selected when they do not have, or cannot get into, that phone or email/],['resend',/Should NOT be selected when they do not have, or cannot get into, that phone or email/]].every(([k,re])=>re.test(offered.find(c=>c.key===k)?.label||''));
 for(const lang of ['en','es'])for(const voice of [false,true]){
    const tag=`${lang} ${voice?'call':'text'}`;
    for(const [why,key] of [['the text is late','resend'],['the email was asked for','email']]){
@@ -133,6 +135,7 @@ for(const lang of ['en','es'])for(const voice of [false,true]){
    for(const said of ['TEST the phone is lost',{en:'I lost my phone',es:'perdí mi teléfono'}[lang]]){
       rankOption='choice:no_phone';await begin(lang,voice);await say(said);rankOption='choice:no_contact';
       const r=await say('TEST the email is lost');ok(lostEmail()&&CLOSED[lang].test(r),`${tag}: "${said}", then the email: neither one, a person offered [${r}]`);
+      ok(excludes(),`${tag}: the phone, not-found and resend options exclude having neither contact`);
    }
 }
 rankOption='answers';
