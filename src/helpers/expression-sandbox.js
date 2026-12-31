@@ -218,6 +218,7 @@ export class ExpressionSandbox {
       this.objs = []; this.objId = new Map();   // host objects: per evaluation
       this.namespaces = new WeakMap();          // a named-function namespace -> its guest object
       this.namespaceCache = new Map();          // compiled once per source (see defineNamespace)
+      this.words = new Map();   // expression source -> the words in it, so a context name is looked up, never searched for
       const self = new WeakRef(this);
       rt.setInterruptHandler(() => { const s = self.deref(); if (!s) { return true; } else if (s.steps < 0) { return false; } else { s.steps++; return s.steps > s.stepLimit; } });
       const ctx = rt.newContext();
@@ -430,11 +431,16 @@ export class ExpressionSandbox {
    // ── the engine's entry points ────────────────────────────────────────────────────────────────────────────────────
    /** Evaluates one expression. Only the names it mentions are passed in; the standard built-ins are the sandbox's own. */
    evaluate(expression, names, values, approvedFunctions) {
+      let words = this.words.get(expression);
+      if (!words) {
+         words = new Set(expression.match(/[\w$]+/g));
+         if (this.words.size >= COMPILED_CACHE) this.words.clear();
+         this.words.set(expression, words);
+      }
       const keep = [], keepValues = [];
       for (let i = 0; i < names.length; i++) {
          const n = names[i];
-         if (BUILTINS.has(n) || !identifier.test(n)) continue;
-         if (!new RegExp(`(^|[^\\w$])${n.replace(/\$/g, '\\$')}([^\\w$]|$)`).test(expression)) continue;
+         if (!words.has(n) || BUILTINS.has(n) || !identifier.test(n)) continue;
          keep.push(n); keepValues.push(values[i]);
       }
       return this.scope(() => {
