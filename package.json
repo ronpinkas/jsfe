@@ -48,9 +48,9 @@
     "docs/development-release.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/bundle-quickjs.mjs && node scripts/stamp-runtime.mjs",
+    "build": "node scripts/check-names.mjs && tsc -p tsconfig.json && node scripts/bundle-quickjs.mjs && node scripts/stamp-runtime.mjs",
     "clean": "rm -rf dist",
-    "test": "for t in tests/*.test.mjs; do node \"$t\" || exit 1; done",
+    "test": "node scripts/run-tests.mjs",
     "prepublishOnly": "npm run clean && npm run build",
     "verify:runtime": "node scripts/stamp-runtime.mjs --check"
   },
