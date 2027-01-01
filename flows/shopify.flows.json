@@ -2373,7 +2373,7 @@
           },
           {
             "key": "other",
-            "label": "asks something about a shown product that its name, price, stock and stores cannot answer (such as what it does, its size, color or version, what comes with it, its warranty, whether it is authentic, or a sale); never a request for another product, color or size; never about returns, delivery or paying"
+            "label": "asks any other question about the shown products themselves, one whose answer is none of these facts: whether it is in stock online, its price, which one is the cheapest, which stores have it, or its link; never a request for another product, color or size; never about returns, delivery or paying"
           },
           {
             "key": "search",
@@ -2477,7 +2477,7 @@
             "responseChoices": "pd_choices",
             "responseRules": {
               "heard": "{{(language === 'es' ? 'Productos mostrados: ' : 'Products shown: ') + cargo.shopifyShown.map(function(p){return p.label;}).join('; ') + '. ' + (language === 'es' ? 'Puede preguntar por disponibilidad, precios o el producto más barato. Para consultar tiendas cercanas, diga el número del producto. Diga TEXTO para recibir los enlaces. O diga LISTO.' : 'You can ask about stock, prices, or the cheapest shown product. To check nearby stores, say the product number. Say TEXT to get the links. Or say DONE.')}}",
-              "answers": "asks for a fact about one or more of the shown products, exactly as shown (whether in stock, a price, which is cheapest, nearby stores, details of the one with a given number), or picks one of them by number or name, also to buy it",
+              "answers": "picks one of the shown products by number or name, also to buy it, or asks for one of these facts about them, the only ones we have: whether it is in stock online, its price, which one is the cheapest, which stores have it, or its link. Should NOT be selected for any other question about a shown product",
               "none": "a general request for non-specific products (something cheaper, something else, other products, export products, algo más barato)",
               "new_request": "clearly asks for something other than products (a payment, an order, an account, a person to speak to, an unrelated question)"
             }
@@ -7576,7 +7576,7 @@
           },
           {
             "key": "other",
-            "label": "asks something about an order that its status, delivery date, tracking or items cannot answer (such as a refund or money back); never a problem with the order; never a request to speak to a person (agent, human, representative) or to open a case, ticket or complaint"
+            "label": "asks any other question about these orders, their pickup or their delivery, one whose answer is none of these facts: which orders they have, an order's status or where its package is now, its tracking number, the estimated day of arrival or the day it was delivered, its total, the items in it, its shipping address, whether it is a store pickup, whether that pickup is ready now, the pickup store and its address, the store that sends it, or its delivery option; or asks for a refund or money back; never a problem with the order; never a request to speak to a person (agent, human, representative) or to open a case, ticket or complaint"
           }
         ]
       },
@@ -7746,7 +7746,7 @@
             "responseChoices": "order_other",
             "responseRules": {
               "heard": "{{(cargo.orderOffer ? cargo.orderOffer.question + ' ' : '') + 'Orders shown: ' + shown.map(function(o,i){var s={UNFULFILLED:'not shipped yet',OPEN:'not shipped yet',PARTIALLY_FULFILLED:'partly shipped',FULFILLED:'shipped',IN_PROGRESS:'being prepared',PENDING_FULFILLMENT:'being prepared',ON_HOLD:'on hold',SCHEDULED:'scheduled',REQUEST_DECLINED:'delayed'}[o.fulfillmentStatus] || 'processing';return (i+1)+'. Order '+o.orderNumber+', '+(o.createdAt?new Date(o.createdAt).toLocaleDateString('en-CA',{timeZone:cargo.timeZone || 'UTC'}):'')+', '+(o.cancelled?'cancelled':s)+', $'+((o.total || {}).amount || '')+', items: '+(o.items || []).map(function(x){return x.title;}).join(' / ');}).join('; ') + '. Say its number in the list, or ask what you would like to know: where it is, when it arrives, or what is in it. If a package is not in the list, say or enter its tracking number.'}}",
-              "answers": "picks one of the shown orders (by its number in the list, its order number, date, total or an item in it), or asks where an order is, when it arrives, what is in it, its status or details, about picking it up, or about which store sends it or its delivery option, or gives a tracking number",
+              "answers": "picks one of the shown orders (by its number in the list, its order number, date, total or an item in it), gives a tracking number, or asks for one of these facts, the only ones we have: which orders they have, an order's status or where its package is now, its tracking number, the estimated day of arrival or the day it was delivered, its total, the items in it, its shipping address, whether it is a store pickup, whether that pickup is ready now, the pickup store and its address, the store that sends it, or its delivery option. Should NOT be selected for any other question about an order, its pickup or its delivery",
               "new_request": "{{cargo.orderOffer ? 'says no and then asks for something else (no, cancel the order; no, I want a person), or ' : ''}}asks to cancel or change an order, or clearly asks for something other than these orders (a payment, an account, a product to buy, a person to speak to, an unrelated question)"
             }
           },
