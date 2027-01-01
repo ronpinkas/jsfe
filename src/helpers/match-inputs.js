@@ -9,7 +9,7 @@
  * the flows. Part of jsfe/helpers; imports only siblings.
  */
 import { matchesChoice, answerCore } from './matches-choice.js';
-import { pickChoice, amountInAnswer, isAmountAnswer, isReaderFiller, isDeferralInSentence, isAnswer, ANSWER_WORDS, CONFIRM_WORDS } from './answer.js';
+import { pickChoice, amountInAnswer, isAmountAnswer, isReaderFiller, isAnswer, ANSWER_WORDS, CONFIRM_WORDS } from './answer.js';
 import { readEmail, readPhone, readInternationalPhone, readIdentifier, emailSpans } from './contact.js';
 import { readSpokenMoney, wordsMaySay, isNumberWord, plainWord } from './spoken-money.js';
 import {readMoneyAmount,isPartialMoneyAnswer} from './money.js';
@@ -146,11 +146,11 @@ export function readInputProfile(profile, answer, isCurrent = true) {
          if (c.exact !== true || profile.whole_phrases !== true || !(profile.template_words || []).length || /[?¿\d]/.test(raw)) return false; else { /* read the phrase */ }
          return (c.phrases ?? []).filter(w => /\p{L}/u.test(w) && !isAnswer(w,'yes') && matchesChoice(raw,[w])).some(w => choiceSpans(raw,[w]).some(([a,b]) => isReaderFiller(raw.slice(0,a)+' '+raw.slice(b), profile.template_words)));
       };
-      const base = pickChoice(raw, choices, false);
+      const base = pickChoice(raw, choices, false, profile.whole_phrases === true);
       const negative = c => ['no','decline','done','cancel'].includes(c.key) || c.negative === true;
       const picked = choices.find(c => c.key === base);
       const pool = picked && negative(picked) ? [picked] : choices.filter(c => !negative(c));
-      let readings = pool.filter(c => pickChoice(raw, [c], false) === c.key || numericSpans(c).length || templated(c)).map(c => {
+      let readings = pool.filter(c => pickChoice(raw, [c], false, profile.whole_phrases === true) === c.key || numericSpans(c).length || templated(c)).map(c => {
          const words = (c.phrases ?? c.words ?? []).filter(w => matchesChoice(raw,[w]));
          const spans = [...choiceSpans(raw,words),...numericSpans(c)].filter((span,index,all)=>all.findIndex(other=>other[0]===span[0]&&other[1]===span[1])===index);
          return { value:c.key, ...(spans.length?{}:{unlocated:true}), ...(isCurrent && (c.keys || []).length && !isAmountAnswer(raw) && pickChoice(raw,[{key:c.key,phrases:c.keys,exact:true}],false)===c.key ? {keypad:true} : {}), spans:spans.length?spans:[[0,raw.length]], option_label:c.label || (c.phrases ?? c.words ?? []).find(w=>!/^\d+$/.test(w)) || c.key, option_label_es:c.label_es || c.label || (c.phrases ?? c.words ?? []).find(w=>!/^\d+$/.test(w)) || c.key };
@@ -496,7 +496,9 @@ export function matchInputs(answer, candidates, current, choiceKey) {
       const splitInput = split && c.form === own.form && !c.confirmation && (NUMBER_KINDS.includes(c.field) || c.profile.kind === 'digits');
       let r = splitInput ? (split[c.name] ? { value: split[c.name].value, spans: split[c.name].spans, evidence: [`split:${c.field || c.profile.kind}`] } : null) : readInputProfile(profile, raw, isCur(c) || invitedInput.has(c.name) && c.confirmation === undefined);
       // A semantic choice supplied by ask-choice (e.g. spoken keypad keys) is a reading, not an early return.
-      if (!r && c === own && choiceKey && c.profile.kind === 'choice' && (c.profile.choices || []).some(x => x.key === choiceKey)) {
+      // At a whole_phrases question that pick is held to the same rule: "later" inside a sentence is not a NO.
+      const deferredPick = () => c.profile.whole_phrases === true && pickChoice(raw, c.profile.choices, false) === choiceKey && pickChoice(raw, c.profile.choices, false, true) !== choiceKey;
+      if (!r && c === own && choiceKey && c.profile.kind === 'choice' && (c.profile.choices || []).some(x => x.key === choiceKey) && !deferredPick()) {
          r = { ...(r || {}), value: choiceKey, spans: r?.spans?.length ? r.spans : [[0, raw.length]] };
       }
       // A choice that takes a YES (choice.takes_yes, an offer worded as help): a whole-answer YES of the soft vocabulary
@@ -653,18 +655,12 @@ export function matchInputs(answer, candidates, current, choiceKey) {
    const wordChoice = (reading) => { const profile = fieldOf(reading).profile; return ['choice', 'pattern'].includes(profile.kind) && profile.whole_phrases === true && !reading.keypad && !/\d/.test(spanText(reading)); };
    const wholeAnswer = (reading) => {
       const choice = (fieldOf(reading).profile.choices || []).find((c) => c.key === reading.value);
-      return !!choice && (reading.value === 'yes' && reading.unlocated === true || pickChoice(raw, [{ ...choice, exact: true }], false) === reading.value);
-   };
-   // A NO read only from "tomorrow" or "later" inside a sentence decides nothing (2027-01-01: "when will it post if I pay tomorrow?" ended the payment).
-   const deferredInSentence = (reading) => {
-      const choice = (fieldOf(reading).profile.choices || []).find((c) => c.key === reading.value);
-      return !!choice && reading.value !== 'yes' && isDeferralInSentence(raw, fieldOf(reading).profile.template_words || [])
-         && pickChoice(raw, [{ key: 'own', phrases: choice.phrases ?? choice.words, exact: true }], false) !== 'own';
+      return !!choice && (reading.value === 'yes' && reading.unlocated === true || pickChoice(raw, [{ ...choice, exact: true }], false, true) === reading.value);
    };
    const located = readings.filter((reading) => !reading.fallback && reading.unlocated !== true);
    const leftover = unclaimedSpans(raw, located).map(([a, b]) => raw.slice(a, b)).join(' ');
    readings = readings.filter((reading) => {
-      if (!wordChoice(reading) || !deferredInSentence(reading) && (wholeAnswer(reading) || reading.unlocated !== true && isReaderFiller(leftover, fieldOf(reading).profile.template_words || []))) {
+      if (!wordChoice(reading) || wholeAnswer(reading) || reading.unlocated !== true && isReaderFiller(leftover, fieldOf(reading).profile.template_words || [])) {
          return true;
       } else {
          refused.push({ form: reading.form, name: reading.name, value: reading.value, rule: 'unaccounted_words', spans: reading.spans });
