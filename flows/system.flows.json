@@ -10441,7 +10441,7 @@
         "id": "collect-address_pass_reset",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={}), true)"
+        "value": "(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={},delete cargo.forms[form_instance].replyRepeats), true)"
       },
       {
         "id": "collect-address_arguments",
@@ -10839,7 +10839,7 @@
         "id": "collect-credit-card_pass_reset",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={}), true)"
+        "value": "(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={},delete cargo.forms[form_instance].replyRepeats), true)"
       },
       {
         "id": "collect-credit-card_arguments",
@@ -11528,6 +11528,12 @@
         },
         "outcome": "{{pd_keys.length > 0 ? 'resolved' : ''}}",
         "reason": "fact_answered"
+      },
+      {
+        "id": "pd_counts",
+        "type": "SET",
+        "variable": "assignment_side_effect",
+        "value": "(form && cargo.forms && cargo.forms[form] ? delete cargo.forms[form].replyRepeats : true, true)"
       },
       {
         "id": "pd_deferred_more",
@@ -15233,7 +15239,7 @@
         "id": "collect-service-answer_pass_reset",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={}), true)"
+        "value": "(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={},delete cargo.forms[form_instance].replyRepeats), true)"
       },
       {
         "id": "collect-service-answer_arguments",
@@ -16178,7 +16184,7 @@
         "id": "collect-geocoded-address_pass_reset",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={}), true)"
+        "value": "(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={},delete cargo.forms[form_instance].replyRepeats), true)"
       },
       {
         "id": "collect-geocoded-address_arguments",
@@ -18050,7 +18056,7 @@
         "id": "confirm-input-proposal_pass_reset",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={}), true)"
+        "value": "(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={},delete cargo.forms[form_instance].replyRepeats), true)"
       },
       {
         "id": "confirm-input-proposal_arguments",
@@ -18988,7 +18994,7 @@
         "id": "collect-contextual-answer_pass_reset",
         "type": "SET",
         "variable": "assignment_side_effect",
-        "value": "(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={}), true)"
+        "value": "(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={},delete cargo.forms[form_instance].replyRepeats), true)"
       },
       {
         "id": "collect-contextual-answer_arguments",
@@ -20175,7 +20181,7 @@
             "id": "confirm_group_batch",
             "type": "SET",
             "variable": "batch",
-            "value": "(function groupedReadings(cargo, form, chain, others, shape, reply, partial, collector, input, classExit) {\n   const hits=[], ask=[];\n   const state=cargo.forms[form], groups=reply.groups, args=reply.arguments || {};\n   // Another way of agreeing the form declares (agreements: {key:{label,settles:[fields]}}): as a YES the ranker read, and the\n   // fields it settles are not asked again when the reply named nothing readable for them (owner 2027-01-01).\n   const agreed=Object.prototype.hasOwnProperty.call(shape.agreements || {},groups.agreement) ? shape.agreements[groups.agreement] : null;\n   // A plain decline belongs to the menu that asked. A correction or a question still takes precedence over a NO.\n   if(shape.decline && (groups.route==='abort' || (groups.agreement==='no' && groups.question==='keep' && shape.groups.every(g=>groups[g.field]==='keep')))){\n      const menu=formInputChain(cargo.forms,collector,cargo);\n      const members=formInputSpec(cargo,collector,input).any_of;\n      const name=members?.find(m=>m.profile?.choices?.some(c=>c.key===shape.decline))?.name || input;\n      const read=readFormAnswer(shape.decline,menu,{form:collector,name},shape.decline,[]);\n      return {hits:enrichFormMatches(read,menu,collector,[name],input).hits,clarify:[],outcome:'changed'};\n   }\n   const add=(hit)=>{\n      if(!hits.some(h=>h.form===hit.form && h.name===hit.name && h.value===hit.value)) hits.push(hit);\n   };\n   // A numeric choice cannot also supply an argument unless the number was said twice.\n   const used=shape.groups.map(g=>groups[g.field]).filter(k=>/^\\d+$/.test(k));\n   // A numeric choice before an argument (\"70, 50 dollars\") is already spoken for.\n   // Otherwise the digit reader can join them as 7050. Keep decimal separators intact.\n   const argumentText=used.length ? cargo.choiceText.replace(/(?<![\\d.,])\\d+(?=,?\\s+\\d)/g,n=>used.includes(n)?' ':n) : cargo.choiceText;\n   for (const field of shape.groups) {\n      const key=groups[field.field];\n      // A partial choice cannot authorize a correction. If a second correction\n      // would discard it, clarify before offering the revised transaction.\n      if(key==='keep' && (partial || []).includes(field.field) && shape.groups.some(g=>groups[g.field]!=='keep')) ask.push(field.field);\n      if(key==='keep') continue;\n      if(key==='unclear'){ if(!agreed?.settles?.includes(field.field)) ask.push(field.field); continue; }\n      const pick=others.find(c=>c.key===key);\n      if(!pick) throw new Error('Grouped reply missing a declared choice');\n      const owner=pick.owner;\n      const own=enrichFormMatches(readFormAnswer(key,chain,owner,key,[]),chain,form,[owner.name],owner.name);\n      const extra=[];\n      for (const p of pick.parameters || []) {\n         const value=String(args[p.name] ?? '').trim();\n         if(!value) continue;\n         if(used.some(k=>Number(k)===Number(value)) && findNumbers(cargo.choiceText).filter(n=>Number(n.value)===Number(value)).length<2) continue;\n         const read=readArgument(value,argumentText,chain,{form,name:p.reads || p.name},'');\n         for (const h of enrichFormMatches(read,chain,form).hits) {\n            if((p.said_only && h.absent) || h.form!==form || h.name!==(p.reads || p.name)) continue;\n            extra.push({...h,origin:'rank_argument',argument:p.name});\n         }\n      }\n      // As for a single ranked correction, a stated argument wins over an\n      // inferred choice from the same exclusive input.\n      const spec=state.specs.find(s=>s.exclusive && s.any_of?.some(i=>i.name===owner.name));\n      if(!extra.some(a=>spec && spec.any_of.some(i=>i.name===a.name))) {\n         for(const h of own.hits) add(h);\n      }\n      for(const h of extra) add(h);\n      if(!own.hits.length && !extra.length) ask.push(field.field);\n   }\n   // Acknowledge an out-of-order value when also collecting another field.\n   // A correction on its own is read back immediately.\n   for(const h of hits) {\n      const asked=hits.length===1 && collector===form && input && state.specs.find(s=>s.name===input);\n      // A single edit to a different field leaves this question open. Acknowledge it like the ordinary reader.\n      if(asked && asked.name!==h.name && !asked.any_of?.some(i=>i.name===h.name))\n         Object.assign(h,{current:false,asked:input,out_of_order:true});\n      else if(hits.length===1 || h.origin!=='rank_argument') h.silent=true;\n   }\n   const question=groups.question;\n   let answer=(state.data.replyGroups.questions || {})[question];\n   // A question no fact answers stays here as often as the form says (replyGroups.exits.unknown), in the form's own `ask` words when\n   // it has them; then it is the host's.\n   const exits=state.data.replyGroups.exits;\n   if(question==='ask' && exits?.unknown){\n      const exit=classExit('unknown',exits,state.replyRepeats);\n      if(exit.again){ state.replyRepeats=exit.repeats; answer=answer || {en:exit.say,es:exit.say_es}; }\n      else answer=null;\n   }\n   else if(answer || hits.length) state.replyRepeats={};\n   const clarify=ask.map(name=>state.specs.find(s=>s.name===name || (s.any_of||[]).some(i=>i.name===name)).name);\n   return {hits,clarify,answer:answer || null,provides:answer?.fact ? state.providers : null,handoff:question==='ask' && !answer,   // a form that answers `ask` itself keeps the turn\n      outcome:hits.length || clarify.length || question!=='keep' ? 'changed' : groups.agreement==='no' ? 'no' : groups.agreement==='yes' || agreed ? 'soft_yes' : 'none'};\n})(cargo,form,chain,others,groupShape,reply,partial,collector,input,(function (cls, exits, repeats, lang) {\n   var group = cls === 'unknown' || cls === 'unrelated' ? cls : 'not_understood';\n   var said = {\n      unknown: ['I do not have that information. ', 'No tengo esa información. '], unrelated: [\"First, let's finish this. \", 'Primero terminemos esto. '],\n      stalling: ['Take your time. ', 'Tómese su tiempo. '], doubt: ['No problem. ', 'No hay problema. '], unclear: [sorryNotCaught('en', cargo), sorryNotCaught('es', cargo)] }[cls];\n   var d = Object.assign({ repeat: group === 'not_understood' ? 3 : 0 }, (exits || {})[group]);\n   var done = Number((repeats || {})[group] || 0), next = Object.assign({}, repeats);\n   if (cls !== 'stalling') { next[group] = done + 1; } else { /* waiting is not a miss */ }\n   return { again: cls === 'stalling' || d.repeat === true || done < Number(d.repeat), repeats: next, flow: d.flow || '', say: d.say ? d.say + ' ' : said[0], say_es: d.say_es || d.say ? (d.say_es || d.say) + ' ' : said[1] };\n}))"
+            "value": "(function groupedReadings(cargo, form, chain, others, shape, reply, partial, collector, input, classExit) {\n   const hits=[], ask=[];\n   const state=cargo.forms[form], groups=reply.groups, args=reply.arguments || {};\n   // Another way of agreeing the form declares (agreements: {key:{label,settles:[fields]}}): as a YES the ranker read, and the\n   // fields it settles are not asked again when the reply named nothing readable for them (owner 2027-01-01).\n   const agreed=Object.prototype.hasOwnProperty.call(shape.agreements || {},groups.agreement) ? shape.agreements[groups.agreement] : null;\n   // A plain decline belongs to the menu that asked. A correction or a question still takes precedence over a NO.\n   if(shape.decline && (groups.route==='abort' || (groups.agreement==='no' && groups.question==='keep' && shape.groups.every(g=>groups[g.field]==='keep')))){\n      const menu=formInputChain(cargo.forms,collector,cargo);\n      const members=formInputSpec(cargo,collector,input).any_of;\n      const name=members?.find(m=>m.profile?.choices?.some(c=>c.key===shape.decline))?.name || input;\n      const read=readFormAnswer(shape.decline,menu,{form:collector,name},shape.decline,[]);\n      return {hits:enrichFormMatches(read,menu,collector,[name],input).hits,clarify:[],outcome:'changed'};\n   }\n   const add=(hit)=>{\n      if(!hits.some(h=>h.form===hit.form && h.name===hit.name && h.value===hit.value)) hits.push(hit);\n   };\n   // A numeric choice cannot also supply an argument unless the number was said twice.\n   const used=shape.groups.map(g=>groups[g.field]).filter(k=>/^\\d+$/.test(k));\n   // A numeric choice before an argument (\"70, 50 dollars\") is already spoken for.\n   // Otherwise the digit reader can join them as 7050. Keep decimal separators intact.\n   const argumentText=used.length ? cargo.choiceText.replace(/(?<![\\d.,])\\d+(?=,?\\s+\\d)/g,n=>used.includes(n)?' ':n) : cargo.choiceText;\n   for (const field of shape.groups) {\n      const key=groups[field.field];\n      // A partial choice cannot authorize a correction. If a second correction\n      // would discard it, clarify before offering the revised transaction.\n      if(key==='keep' && (partial || []).includes(field.field) && shape.groups.some(g=>groups[g.field]!=='keep')) ask.push(field.field);\n      if(key==='keep') continue;\n      if(key==='unclear'){ if(!agreed?.settles?.includes(field.field)) ask.push(field.field); continue; }\n      const pick=others.find(c=>c.key===key);\n      if(!pick) throw new Error('Grouped reply missing a declared choice');\n      const owner=pick.owner;\n      const own=enrichFormMatches(readFormAnswer(key,chain,owner,key,[]),chain,form,[owner.name],owner.name);\n      const extra=[];\n      for (const p of pick.parameters || []) {\n         const value=String(args[p.name] ?? '').trim();\n         if(!value) continue;\n         if(used.some(k=>Number(k)===Number(value)) && findNumbers(cargo.choiceText).filter(n=>Number(n.value)===Number(value)).length<2) continue;\n         const read=readArgument(value,argumentText,chain,{form,name:p.reads || p.name},'');\n         for (const h of enrichFormMatches(read,chain,form).hits) {\n            if((p.said_only && h.absent) || h.form!==form || h.name!==(p.reads || p.name)) continue;\n            extra.push({...h,origin:'rank_argument',argument:p.name});\n         }\n      }\n      // As for a single ranked correction, a stated argument wins over an\n      // inferred choice from the same exclusive input.\n      const spec=state.specs.find(s=>s.exclusive && s.any_of?.some(i=>i.name===owner.name));\n      if(!extra.some(a=>spec && spec.any_of.some(i=>i.name===a.name))) {\n         for(const h of own.hits) add(h);\n      }\n      for(const h of extra) add(h);\n      if(!own.hits.length && !extra.length) ask.push(field.field);\n   }\n   // Acknowledge an out-of-order value when also collecting another field.\n   // A correction on its own is read back immediately.\n   for(const h of hits) {\n      const asked=hits.length===1 && collector===form && input && state.specs.find(s=>s.name===input);\n      // A single edit to a different field leaves this question open. Acknowledge it like the ordinary reader.\n      if(asked && asked.name!==h.name && !asked.any_of?.some(i=>i.name===h.name))\n         Object.assign(h,{current:false,asked:input,out_of_order:true});\n      else if(hits.length===1 || h.origin!=='rank_argument') h.silent=true;\n   }\n   const question=groups.question;\n   let answer=(state.data.replyGroups.questions || {})[question];\n   // A question no fact answers stays here as often as the form says (replyGroups.exits.unknown), in the form's own `ask` words when\n   // it has them; then it is the host's.\n   const exits=state.data.replyGroups.exits;\n   if(question==='ask' && exits?.unknown){\n      const exit=classExit('unknown',exits,state.replyRepeats);\n      if(exit.again){ state.replyRepeats=exit.repeats; answer=answer || {en:exit.say,es:exit.say_es}; }\n      else answer=null;\n   }\n   else if(answer) state.replyRepeats={};   // an accepted reading resets them in acceptFormReadings\n   const clarify=ask.map(name=>state.specs.find(s=>s.name===name || (s.any_of||[]).some(i=>i.name===name)).name);\n   return {hits,clarify,answer:answer || null,provides:answer?.fact ? state.providers : null,handoff:question==='ask' && !answer,   // a form that answers `ask` itself keeps the turn\n      outcome:hits.length || clarify.length || question!=='keep' ? 'changed' : groups.agreement==='no' ? 'no' : groups.agreement==='yes' || agreed ? 'soft_yes' : 'none'};\n})(cargo,form,chain,others,groupShape,reply,partial,collector,input,(function (cls, exits, repeats, lang) {\n   var group = cls === 'unknown' || cls === 'unrelated' ? cls : 'not_understood';\n   var said = {\n      unknown: ['I do not have that information. ', 'No tengo esa información. '], unrelated: [\"First, let's finish this. \", 'Primero terminemos esto. '],\n      stalling: ['Take your time. ', 'Tómese su tiempo. '], doubt: ['No problem. ', 'No hay problema. '], unclear: [sorryNotCaught('en', cargo), sorryNotCaught('es', cargo)] }[cls];\n   var d = Object.assign({ repeat: group === 'not_understood' ? 3 : 0 }, (exits || {})[group]);\n   var done = Number((repeats || {})[group] || 0), next = Object.assign({}, repeats);\n   if (cls !== 'stalling') { next[group] = done + 1; } else { /* waiting is not a miss */ }\n   return { again: cls === 'stalling' || d.repeat === true || done < Number(d.repeat), repeats: next, flow: d.flow || '', say: d.say ? d.say + ' ' : said[0], say_es: d.say_es || d.say ? (d.say_es || d.say) + ' ' : said[1] };\n}))"
           },
           "default": {
             "id": "confirm_group_read_skip",
@@ -21467,7 +21473,7 @@
         "name": "item",
         "type": "string",
         "enum_from": "sendables",
-        "description": "What the user asks to have sent: the reply or document they name or point to. 'That', 'it', 'this', 'eso' or 'lo que me dijo' is the latest reply; the whole chat, conversation or transcript ('toda la conversación') is the whole conversation; continuing on the web, a computer or another device is the link to continue on the web. A named document that is none of these values is no value."
+        "description": "What the user asks to have sent: the reply or document they name or point to. 'That', 'it', 'this', 'eso' or 'lo que me dijo' is the latest reply; the whole chat, conversation or transcript ('toda la conversación') is the whole conversation; continuing on the web, a computer or another device is the link to continue on the web. When they ask for a receipt, statement, contract or other document, only a document value fits, never a reply that talks about it; with no such document, no value."
       },
       {
         "name": "medium",
@@ -21486,7 +21492,7 @@
       {
         "name": "unavailable",
         "type": "boolean",
-        "description": "true when what the user asks for, also when they only name it ('receipt of purchase', 'mi contrato'), is none of item's values: a document this conversation did not produce. false when they point to something said ('that', 'it') or it is one of item's values."
+        "description": "true when the user asks for a document (a receipt, contract, statement, invoice or form), also when they only name it ('receipt of purchase', 'mi contrato'), and no value of item is that document; a reply that only mentions it is not it. false for anything else: what was said ('that', 'it'), information such as a balance, an address or a case, or a document that is one of item's values."
       },
       {
         "name": "asked",
@@ -21785,7 +21791,7 @@
         "id": "sc_request",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true') && !!cargo.documentRequestFlow": {
+          "condition: (!sc_item || sc_item.kind === 'reply') && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true') && !!cargo.documentRequestFlow": {
             "id": "sc_request_call",
             "type": "FLOW",
             "value": "{{cargo.documentRequestFlow}}",
@@ -21808,7 +21814,7 @@
         "id": "sc_request_end",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true') && !!cargo.documentRequestFlow": {
+          "condition: (!sc_item || sc_item.kind === 'reply') && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true') && !!cargo.documentRequestFlow": {
             "id": "sc_request_done",
             "type": "END"
           },
@@ -21824,7 +21830,7 @@
         "id": "sc_offered",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
+          "condition: (!sc_item || sc_item.kind === 'reply') && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
             "id": "sc_offered_set",
             "type": "SET",
             "variable": "sc_offered",
@@ -21842,7 +21848,7 @@
         "id": "sc_unavailable",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
+          "condition: (!sc_item || sc_item.kind === 'reply') && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
             "id": "sc_unavailable_say",
             "type": "SAY",
             "value": "I can't send that from here.{{sc_offered ? ' I can send you ' + sc_offered + '.' : ''}}{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
@@ -21860,7 +21866,7 @@
         "id": "sc_unavailable_end",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
+          "condition: (!sc_item || sc_item.kind === 'reply') && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
             "id": "sc_unavailable_done",
             "type": "END",
             "outcome": "unresolved",

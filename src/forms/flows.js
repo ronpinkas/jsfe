@@ -332,7 +332,7 @@ export function formFlow({ id, name, version, description, inputs, after = [], e
          SET(`${id}_open`, 'form_instance', `openFormInstance(cargo, ${JSON.stringify(id)}, inputs, { parent: parent_form || null, input: result_input || '', context:!!parent_form && !result_input, resume_on_parent_change: ${resume_on_parent_change===true}, resume: form_instance || (!parent_form ? (cargo.formTasks || {})[${JSON.stringify(id)}] || '' : ''), providers: provides, questions: questions, incomplete_outcome: ${incompleteExpression}, on_exhausted: form_on_exhausted, on_no: form_on_no, must_complete: form_must_complete${first_task ? `, first_task: ${JSON.stringify(first_task)}` : ''}${first_task_es ? `, first_task_es: ${JSON.stringify(first_task_es)}` : ''}${user_description ? ', user_description: form_user_description' : ''}${user_description_es ? ', user_description_es: form_user_description_es' : ''}${process ? ', process: form_process' : ''}${rank_answers ? '' : ', rank_answers: false'}${acknowledge === 'data' ? ", acknowledge: 'data'" : ''} })`),
          SIDE(`${id}_task`, `(!parent_form ? (cargo.formTasks = cargo.formTasks || {}, cargo.formTasks[${JSON.stringify(id)}] = form_instance) : true, true)`),
          SIDE(`${id}_provider_reset`, '(delete cargo.forms[form_instance].providerRequests, delete cargo.forms[form_instance].activeGates, delete cargo.forms[form_instance].afterRunning, delete cargo.forms[form_instance].providerGateActive, true)'),
-         SIDE(`${id}_pass_reset`, '(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={}), true)'),
+         SIDE(`${id}_pass_reset`, '(cargo.forms[form_instance].replays = 0, form_internal_resume ? true : (cargo.forms[form_instance].attempts = {},cargo.forms[form_instance].misses={},cargo.forms[form_instance].feedback={},delete cargo.forms[form_instance].replyRepeats), true)'),
          SET(`${id}_arguments`,'form_arguments',`rememberFormArguments(cargo.forms[form_instance], currentContext, ${JSON.stringify(parameters.filter(p=>!p.internal&&!/^internal\b/i.test(p.description || '')).map(p=>p.name))}, form_internal_resume)`),
          ...parameters.filter(p=>!p.internal&&!/^internal\b/i.test(p.description || '')).map(p=>SET(`${id}_restore_${p.name}`,p.name,`form_internal_resume ? form_arguments[${JSON.stringify(p.name)}] : currentContext[${JSON.stringify(p.name)}]`)),
          // The introduction is said once for an instance, before anything the form does; a card shows it itself (projectForm).
@@ -919,7 +919,7 @@ function groupedReadings(cargo, form, chain, others, shape, reply, partial, coll
       if(exit.again){ state.replyRepeats=exit.repeats; answer=answer || {en:exit.say,es:exit.say_es}; }
       else answer=null;
    }
-   else if(answer || hits.length) state.replyRepeats={};
+   else if(answer) state.replyRepeats={};   // an accepted reading resets them in acceptFormReadings
    const clarify=ask.map(name=>state.specs.find(s=>s.name===name || (s.any_of||[]).some(i=>i.name===name)).name);
    return {hits,clarify,answer:answer || null,provides:answer?.fact ? state.providers : null,handoff:question==='ask' && !answer,   // a form that answers `ask` itself keeps the turn
       outcome:hits.length || clarify.length || question!=='keep' ? 'changed' : groups.agreement==='no' ? 'no' : groups.agreement==='yes' || agreed ? 'soft_yes' : 'none'};
@@ -1379,6 +1379,8 @@ const provideData = {
       WHEN('pd_load', 'provides.source && provides.source.flow', FLOW('pd_load_flow', 'load-source', 'call', { source: '{{provides.source}}' })),
       // the asked facts answered: this flow achieved its objective (flows read it as $outcome; a later step may replace it)
       { ...FLOW('pd_answer', 'answer-facts', 'call', { provides: '{{provides}}', keys: '{{pd_keys}}' }), outcome: "{{pd_keys.length > 0 ? 'resolved' : ''}}", reason: 'fact_answered' },
+      // an answered question starts the form's reply counts again, as an accepted answer does
+      SIDE('pd_counts', '(form && cargo.forms && cargo.forms[form] ? delete cargo.forms[form].replyRepeats : true, true)'),
       WHEN('pd_deferred_more','pd_deferred.remaining.length > 0',FLOW('pd_answer_deferred','provide-queued-data','call',{form:'{{form}}',requests:'{{pd_deferred.remaining}}'})),
       SET('pd_ready','pd_ready',`(${takeReadyProviderRequests.toString()})(cargo,form)`),
       WHEN('pd_ready_more','pd_ready.length > 0',FLOW('pd_answer_ready','provide-queued-data','call',{form:'{{form}}',requests:'{{pd_ready}}'})),

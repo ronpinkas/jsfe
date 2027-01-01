@@ -34,7 +34,7 @@ await check('a document the conversation does not hold is its own question on bo
    assert.deepEqual(item.enum, ['receipt-1', 'conversation', 'reply-2', 'reply-4']);
    assert.equal(missing.type, 'boolean');
    assert.ok(!missing.internal && req.systemOne.index.some(q => q.param === 'unavailable'));
-   assert.ok(req.llm.system.includes('a document this conversation did not produce'));
+   assert.ok(req.llm.system.includes('a reply that only mentions it is not it'));
 });
 await check('a receipt it does not hold: names what it can send, offers no reply, sends nothing (prod 12-11)', async () => {
    sent.length = 0;
@@ -62,6 +62,25 @@ await check('a picked item outranks unavailable: the receipt it holds is sent an
    const r = await t.say('yes');
    assert.match(r, /^Done\. I emailed your payment receipt to ana@example\.com\./, r);
    assert.deepEqual(sent.map((x) => x.message), ['Paid $10.00']);
+});
+await check('a reply picked beside unavailable is never sent as the document, in either language, with or without a request flow', async () => {
+   for (const [language, receipt, unavailable, said] of [['en', false, true, /^I can't send that from here\. I can send you the whole conversation\./], ['en', true, 'true', /^I can't send that from here\. I can send you your payment receipt or the whole conversation\./], ['es', true, true, /^No puedo enviarle eso desde aquí\. Puedo enviarle su recibo de pago o toda nuestra conversación\./]]) {
+      sent.length = 0;
+      const t = engineFor({receipt, language});
+      const r = await t.say('email me the receipt of my TV', {flow: 'SendCopy', arguments: {item: 'reply-2', medium: 'email', destination: 'ana@example.com', unavailable}});
+      assert.match(r, said, r);
+      assert.deepEqual(sent, []);
+   }
+});
+await check('a reply picked with unavailable false or unset, and the whole conversation, are sent as before', async () => {
+   for (const [item, extra, message] of [['reply-2', {unavailable: false}, /^Your balance is \$10\.$/], ['reply-2', {}, /^Your balance is \$10\.$/], ['conversation', {unavailable: true}, /Your balance is \$10\./]]) {
+      sent.length = 0;
+      const t = engineFor({receipt: true});
+      await t.say('email me that', {flow: 'SendCopy', arguments: {item, medium: 'email', destination: 'ana@example.com', ...extra}});
+      await t.say('yes');
+      assert.equal(sent.length, 1, `${item} ${JSON.stringify(extra)}`);
+      assert.match(sent[0].message, message);
+   }
 });
 await check('a label opening with an acronym keeps its case in the confirmation', async () => {
    const t = engineFor();

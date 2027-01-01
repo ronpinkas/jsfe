@@ -707,6 +707,8 @@ export function acceptFormReadings(cargo, hits, additionalCandidates=[]) {
    }
    for (const [id, readings] of groups) {
       const state = cargo.forms[id];
+      // An accepted answer or correction, however it was read, starts the reply classes' counts again (data.replyGroups.exits).
+      delete state.replyRepeats;
       const cleared=[];
       // A conflict kept from the request (deferFormClarification) is settled once any input it names, or a member of that input's
       // exclusive group, takes a value: it is never asked later, even if the input is reset.

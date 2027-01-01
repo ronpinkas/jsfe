@@ -81,36 +81,38 @@ flowchart TD
    class n22 flowstep
    b21 --> n22
    c20 -- "else" --> n22
-   c23{"case"}
-   n22 --> c23
-   b24[["call provide-queued-data"]]
-   class b24 flowstep
-   c23 -- "pd_deferred.remaining.length #gt; 0" --> b24
-   n25["set pd_ready"]
-   b24 --> n25
-   c23 -- "else" --> n25
-   c26{"case"}
-   n25 --> c26
-   b27[["call provide-queued-data"]]
-   class b27 flowstep
-   c26 -- "pd_ready.length #gt; 0" --> b27
-   n28["set pd_close, pd_who"]
-   b27 --> n28
-   c26 -- "else" --> n28
-   c29{"case"}
-   n28 --> c29
-   b30["say: #123;#123;anythingElse('en', pd_who)#125;#125;"]
-   c29 -- "pd_close" --> b30
-   c31{"case"}
-   b30 --> c31
-   c29 -- "else" --> c31
-   b32[["call provider-menu"]]
-   class b32 flowstep
-   c31 -- "provides.menu && no_menu !== 'true' && !pd_close" --> b32
+   n23["set assignment_side_effect"]
+   n22 --> n23
+   c24{"case"}
+   n23 --> c24
+   b25[["call provide-queued-data"]]
+   class b25 flowstep
+   c24 -- "pd_deferred.remaining.length #gt; 0" --> b25
+   n26["set pd_ready"]
+   b25 --> n26
+   c24 -- "else" --> n26
+   c27{"case"}
+   n26 --> c27
+   b28[["call provide-queued-data"]]
+   class b28 flowstep
+   c27 -- "pd_ready.length #gt; 0" --> b28
+   n29["set pd_close, pd_who"]
+   b28 --> n29
+   c27 -- "else" --> n29
+   c30{"case"}
+   n29 --> c30
+   b31["say: #123;#123;anythingElse('en', pd_who)#125;#125;"]
+   c30 -- "pd_close" --> b31
+   c32{"case"}
+   b31 --> c32
+   c30 -- "else" --> c32
+   b33[["call provider-menu"]]
+   class b33 flowstep
+   c32 -- "provides.menu && no_menu !== 'true' && !pd_close" --> b33
    DONE(["end (back to caller)"])
    class DONE endstep
-   b32 --> DONE
-   c31 -- "else" --> DONE
+   b33 --> DONE
+   c32 -- "else" --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80
