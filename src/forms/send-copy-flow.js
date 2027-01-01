@@ -3,7 +3,7 @@
  * registered, by text or email. Tenant-agnostic; built into the system set by AIDevelopment forms/system-forms.mjs.
  *
  * Intent detection picks the item, the medium and any destination in one stage-2 request: `item` is enum_from
- * 'sendable_requests', the current sendables plus a separate outcome for a document outside the catalog.
+ * 'sendables' (jsfe 1.60.0), so its values are this session's sendables(cargo) keys with their labels.
  * - The whole conversation (once the assistant has replied) is conversationCopy(cargo.chatTurns, language): the turns
  *   before this request, in the caller's language.
  * - A content item (a reply, a text document, the conversation) is sent as is: text through text-destination's number
@@ -42,8 +42,9 @@ const ANYTHING_ELSE_ES = "{{typeof no_closing !== 'undefined' && (no_closing ===
 const TEXT_WORDS = ['1', 'text', 'texto', 'sms', 'message', 'text message', 'mensaje', 'mensaje de texto'];
 // A text message is one message: Twilio rejects a body over 1,600 characters (error 21617), so longer content goes by email.
 const TEXT_MAX = 1600;
-// Direct callers may already know a document is missing. Opening extraction chooses it in the item decision.
-const MISSING_DOCUMENT = "!sc_item && (sc_key === 'reply-unavailable' || (typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')))";
+// A document this conversation does not hold is its own question, never one more entry beside the replies: merged (12-30), a reply that
+// only mentions a receipt was sent as the receipt (prod 2026-12-31, web).
+const MISSING_DOCUMENT = "!sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')";
 // The first email address in a text, without trailing punctuation ('' when none).
 const EMAIL_IN_JS = "(function (t) { return (String(t || '').match(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/) || [''])[0].replace(/[.,;:]+$/, ''); })";
 const EMAIL_WORDS = ['2', 'email', 'e-mail', 'mail', 'correo', 'correo electrónico', 'correo electronico', 'email address'];
@@ -58,11 +59,11 @@ const sendCopy = defineWorker({
    prompt_es: 'Enviar una copia',
    description: "Asks to be sent something by text or email, whatever it is ('email me that', 'text me the case number', 'send me the receipt', 'can I have that emailed to me', 'send me a copy of this chat', 'mándame eso por mensaje', 'me lo puede mandar por correo'), or asks to continue this conversation on the web or another device ('can I continue this on my computer?', 'send me a link to continue on the web', '¿puedo seguir esto en mi computadora?'). Not: continuing the conversation by text (SwitchToText).",
    parameters: [
-      { name: 'item', type: 'string', enum_from: 'sendable_requests', description: 'Identify the requested content from this catalog. For a reference to the last answer, use the latest reply listed here. For a topic, match the answer by content, regardless of recency. A document requires a request for that kind of document.' },
+      { name: 'item', type: 'string', enum_from: 'sendables', description: "What the user asks to have sent: the reply or document they name or point to. 'That', 'it', 'this', 'eso' or 'lo que me dijo' is the latest reply; the whole chat, conversation or transcript ('toda la conversación') is the whole conversation; continuing on the web, a computer or another device is the link to continue on the web. A named document that is none of these values is no value." },
       { name: 'medium', type: 'string', enum: ['text', 'email'], description: "How the user asks to have it sent: text for a text message or SMS ('mensaje', 'texto'), email for an email ('correo')." },
       { name: 'destination', type: 'string', description: 'The phone number or email address the user gave to send it to, as given.' },
-      { name: 'unavailable', type: 'boolean', internal: true, description: 'Calling flow has already identified a document outside the catalog.' },
-      { name: 'asked', type: 'string', description: 'The specific document the user asks for, in their own words, whether available or missing. Leave empty for a reply, transcript or web link.' },
+      { name: 'unavailable', type: 'boolean', description: "true when what the user asks for, also when they only name it ('receipt of purchase', 'mi contrato'), is none of item's values: a document this conversation did not produce. false when they point to something said ('that', 'it') or it is one of item's values." },
+      { name: 'asked', type: 'string', description: "When unavailable is true: the document the user asks for, in their words ('the receipt of my purchase', 'mi contrato'); empty otherwise." },
       { name: 'no_closing', type: 'boolean', internal: true, description: 'Internal: true when the calling flow continues the conversation itself, so no closing question is asked.' },
       { name: 'other_destination', type: 'boolean', description: "true when the user asks to send it to a different, new or other phone number or email than their own, without saying what it is ('another number', 'a different email', 'otro número', 'a mi otro correo'); false when they give the number or email, or name none." },
    ],

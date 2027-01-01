@@ -21289,8 +21289,8 @@
       {
         "name": "item",
         "type": "string",
-        "enum_from": "sendable_requests",
-        "description": "Identify the requested content from this catalog. For a reference to the last answer, use the latest reply listed here. For a topic, match the answer by content, regardless of recency. A document requires a request for that kind of document."
+        "enum_from": "sendables",
+        "description": "What the user asks to have sent: the reply or document they name or point to. 'That', 'it', 'this', 'eso' or 'lo que me dijo' is the latest reply; the whole chat, conversation or transcript ('toda la conversación') is the whole conversation; continuing on the web, a computer or another device is the link to continue on the web. A named document that is none of these values is no value."
       },
       {
         "name": "medium",
@@ -21309,13 +21309,12 @@
       {
         "name": "unavailable",
         "type": "boolean",
-        "internal": true,
-        "description": "Calling flow has already identified a document outside the catalog."
+        "description": "true when what the user asks for, also when they only name it ('receipt of purchase', 'mi contrato'), is none of item's values: a document this conversation did not produce. false when they point to something said ('that', 'it') or it is one of item's values."
       },
       {
         "name": "asked",
         "type": "string",
-        "description": "The specific document the user asks for, in their own words, whether available or missing. Leave empty for a reply, transcript or web link."
+        "description": "When unavailable is true: the document the user asks for, in their words ('the receipt of my purchase', 'mi contrato'); empty otherwise."
       },
       {
         "name": "no_closing",
@@ -21609,7 +21608,7 @@
         "id": "sc_request",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && (sc_key === 'reply-unavailable' || (typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true'))) && !!cargo.documentRequestFlow": {
+          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true') && !!cargo.documentRequestFlow": {
             "id": "sc_request_call",
             "type": "FLOW",
             "value": "{{cargo.documentRequestFlow}}",
@@ -21632,7 +21631,7 @@
         "id": "sc_request_end",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && (sc_key === 'reply-unavailable' || (typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true'))) && !!cargo.documentRequestFlow": {
+          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true') && !!cargo.documentRequestFlow": {
             "id": "sc_request_done",
             "type": "END"
           },
@@ -21648,7 +21647,7 @@
         "id": "sc_offered",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && (sc_key === 'reply-unavailable' || (typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')))": {
+          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
             "id": "sc_offered_set",
             "type": "SET",
             "variable": "sc_offered",
@@ -21666,7 +21665,7 @@
         "id": "sc_unavailable",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && (sc_key === 'reply-unavailable' || (typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')))": {
+          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
             "id": "sc_unavailable_say",
             "type": "SAY",
             "value": "I can't send that from here.{{sc_offered ? ' I can send you ' + sc_offered + '.' : ''}}{{typeof no_closing !== 'undefined' && (no_closing === true || no_closing === 'true') ? '' : ' Is there anything else I can help you with?'}}",
@@ -21684,7 +21683,7 @@
         "id": "sc_unavailable_end",
         "type": "CASE",
         "branches": {
-          "condition: !sc_item && (sc_key === 'reply-unavailable' || (typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')))": {
+          "condition: !sc_item && typeof unavailable !== 'undefined' && (unavailable === true || unavailable === 'true')": {
             "id": "sc_unavailable_done",
             "type": "END",
             "outcome": "unresolved",

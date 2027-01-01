@@ -6,11 +6,11 @@
 > Asks to be sent something by text or email, whatever it is ('email me that', 'text me the case number', 'send me the receipt', 'can I have that emailed to me', 'send me a copy of this chat', 'mándame eso por mensaje', 'me lo puede mandar por correo'), or asks to continue this conversation on the web or another device ('can I continue this on my computer?', 'send me a link to continue on the web', '¿puedo seguir esto en mi computadora?'). Not: continuing the conversation by text (SwitchToText).
 
 - **Parameters:** 
-  - `item`: Identify the requested content from this catalog. For a reference to the last answer, use the latest reply listed here. For a topic, match the answer by content, regardless of recency. A document requires a request for that kind of document.
+  - `item`: What the user asks to have sent: the reply or document they name or point to. 'That', 'it', 'this', 'eso' or 'lo que me dijo' is the latest reply; the whole chat, conversation or transcript ('toda la conversación') is the whole conversation; continuing on the web, a computer or another device is the link to continue on the web. A named document that is none of these values is no value.
   - `medium` (text / email): How the user asks to have it sent: text for a text message or SMS ('mensaje', 'texto'), email for an email ('correo').
   - `destination`: The phone number or email address the user gave to send it to, as given.
-  - `unavailable`: Calling flow has already identified a document outside the catalog.
-  - `asked`: The specific document the user asks for, in their own words, whether available or missing. Leave empty for a reply, transcript or web link.
+  - `unavailable`: true when what the user asks for, also when they only name it ('receipt of purchase', 'mi contrato'), is none of item's values: a document this conversation did not produce. false when they point to something said ('that', 'it') or it is one of item's values.
+  - `asked`: When unavailable is true: the document the user asks for, in their words ('the receipt of my purchase', 'mi contrato'); empty otherwise.
   - `no_closing`: Internal: true when the calling flow continues the conversation itself, so no closing question is asked.
   - `other_destination`: true when the user asks to send it to a different, new or other phone number or email than their own, without saying what it is ('another number', 'a different email', 'otro número', 'a mi otro correo'); false when they give the number or email, or name none.
 - **Calls:** {{cargo.documentRequestFlow}} (call), [ask-choice](ask-choice.md) (call), [send-copy-destination-answer](send-copy-destination-answer.md) (answer_precheck of ask-choice, answer_precheck), [ask-email](ask-email.md) (call), {{sc_item.sender}} (call), [send-copy](send-copy.md) (replace), [send-text](send-text.md) (call), [send-email-message](send-email-message.md) (call)
@@ -40,28 +40,28 @@ flowchart TD
    n5 --> c6
    b7[["call #123;#123;cargo.documentRequestFlow#125;#125;"]]
    class b7 flowstep
-   c6 -- "!sc_item && (sc_key === 'reply-unavailable' #124;#124; (typeof unavailable !=…" --> b7
+   c6 -- "!sc_item && typeof unavailable !== 'undefined' && (unavailable === tr…" --> b7
    c8{"case"}
    b7 --> c8
    c6 -- "else" --> c8
    b9(["end (back to caller)"])
    class b9 endstep
-   c8 -- "!sc_item && (sc_key === 'reply-unavailable' #124;#124; (typeof unavailable !=…" --> b9
+   c8 -- "!sc_item && typeof unavailable !== 'undefined' && (unavailable === tr…" --> b9
    c10{"case"}
    c8 -- "else" --> c10
    b11["set sc_offered"]
-   c10 -- "!sc_item && (sc_key === 'reply-unavailable' #124;#124; (typeof unavailable !=…" --> b11
+   c10 -- "!sc_item && typeof unavailable !== 'undefined' && (unavailable === tr…" --> b11
    c12{"case"}
    b11 --> c12
    c10 -- "else" --> c12
    b13["say: I can't send that from here.#123;#123;sc_offered ? ' I can send you…"]
-   c12 -- "!sc_item && (sc_key === 'reply-unavailable' #124;#124; (typeof unavailable !=…" --> b13
+   c12 -- "!sc_item && typeof unavailable !== 'undefined' && (unavailable === tr…" --> b13
    c14{"case"}
    b13 --> c14
    c12 -- "else" --> c14
    b15(["end (back to caller)"])
    class b15 endstep
-   c14 -- "!sc_item && (sc_key === 'reply-unavailable' #124;#124; (typeof unavailable !=…" --> b15
+   c14 -- "!sc_item && typeof unavailable !== 'undefined' && (unavailable === tr…" --> b15
    c16{"case"}
    c14 -- "else" --> c16
    b17["say: I can send you: #123;#123;sc_doc_list#125;#125;. Tell me which one, and whe…"]

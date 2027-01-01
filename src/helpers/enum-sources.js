@@ -10,6 +10,7 @@ import {sendables} from './sendables.js';
 
 export const ENUM_SOURCES = Object.freeze({
    sendables: (cargo) => sendables(cargo),
+   // Read by no flow since jsfe 1.152.0; kept one release for a deployed SendCopy that still names it (an unknown source throws).
    // Only SendCopy asks for a request, which may include a document outside the catalog.
    // Keep this outcome in the reserved reply- namespace and out of the actual sendables.
    sendable_requests: (cargo) => {

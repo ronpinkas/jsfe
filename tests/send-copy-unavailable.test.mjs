@@ -24,29 +24,17 @@ function engineFor({receipt = false, language = 'en'} = {}) {
    if (receipt) registerSendable(session.cargo, {key: 'receipt-1', label: 'Your payment receipt', label_es: 'Su recibo de pago', content: 'Paid $10.00'});
    return {get cargo() { return session.cargo; }, async say(content, start) { session = JSON.parse(JSON.stringify(await engine.updateActivity({role: 'user', content, ...(start ? {start} : {})}, JSON.parse(JSON.stringify(session))))); return String(session.response || ''); }};
 }
-await check('one request choice on both executors, distinct from an unclear request', async () => {
+await check('a document the conversation does not hold is its own question on both executors, never an entry beside the replies', async () => {
    const {resolveEnumSources} = await import('../dist/helpers/enum-sources.js');
    const {buildParameterStage} = await import('../dist/host/index.js');
-   const flow = FLOWS.find(f => f.id === 'send-copy');
    const t = engineFor({receipt: true});
-   t.cargo.chatTurns.push({n: 4, role: 'assistant', text: 'Tomorrow.'});
-   const request = cargo => buildParameterStage('email me that', [], resolveEnumSources(flow, cargo));
-   const req = request(t.cargo);
-   const item = req.flow.parameters.find(p => p.name === 'item');
-   assert.deepEqual(item.enum, ['receipt-1', 'conversation', 'reply-2', 'reply-4', 'reply-unavailable']);
-   const [q] = req.systemOne.index.filter(q => q.param === 'item');
-   assert.equal(q.kind, 'choice');
-   assert.deepEqual(req.systemOne.questions[q.id].criteria, {...item.enumLabels, none: item.enumNone});
-   assert.match(item.enumLabels['reply-4'], /Latest reply/);
-   assert.match(item.enumLabels['reply-2'], /Earlier reply/);
-   for (const k of item.enum) assert.ok(req.llm.system.includes(JSON.stringify(item.enumLabels[k])));
-   assert.equal(req.flow.parameters.some(p => p.name === 'unavailable'), false);
-   assert.equal(request({}).flow.parameters.some(p => p.name === 'item'), false);
-   sent.length = 0;
-   const r = await t.say('send me the lease', {flow: 'SendCopy', arguments: {item: 'reply-unavailable', medium: 'text'}});
-   assert.match(r, /^I can't send that from here/);
-   assert.doesNotMatch(r, /last answer/);
-   assert.deepEqual(sent, []);
+   t.cargo.chatTurns.push({n: 4, role: 'assistant', text: 'Before I submit it: a request about a copy of a document: receipt.'});
+   const req = buildParameterStage('I need the receipt for my watch', [], resolveEnumSources(FLOWS.find(f => f.id === 'send-copy'), t.cargo));
+   const item = req.flow.parameters.find(p => p.name === 'item'), missing = req.flow.parameters.find(p => p.name === 'unavailable');
+   assert.deepEqual(item.enum, ['receipt-1', 'conversation', 'reply-2', 'reply-4']);
+   assert.equal(missing.type, 'boolean');
+   assert.ok(!missing.internal && req.systemOne.index.some(q => q.param === 'unavailable'));
+   assert.ok(req.llm.system.includes('a document this conversation did not produce'));
 });
 await check('a receipt it does not hold: names what it can send, offers no reply, sends nothing (prod 12-11)', async () => {
    sent.length = 0;
