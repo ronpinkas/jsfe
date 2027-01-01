@@ -32,11 +32,12 @@ async function talk(turns,{exits,language='en',cargo={}}={}){
  return {said,session};
 }
 await test('the request: one exclusive choice, the facts of the class under one option, and one yes/no per fact',async()=>{
- const r=buildReplyClasses('hi',[],'q',{about:'their account'},[{key:'fact:balance',label:'the balance owed',fact:true},{key:'act:copy',label:'asks for a copy'}]);
+ const r=buildReplyClasses('hi',[],'q',{about:'their account',acknowledged:true},[{key:'fact:balance',label:'the balance owed',fact:true},{key:'act:copy',label:'asks for a copy'}]);
  assert.equal(r.systemOne.questions.pick.type,'choice');assert.match(r.systemOne.questions.pick.criteria.o0,/the balance owed/);
  assert.deepEqual(Object.keys(r.systemOne.questions),['pick','f0']);
- assert.deepEqual(r.options,['choice:fact:balance','choice:act:copy','unknown','new_request','abort','stalling','doubt','unclear']);
+ assert.deepEqual(r.options,['choice:fact:balance','choice:act:copy','unknown','new_request','abort','acknowledged','stalling','doubt','unclear']);
  for(const o of r.options)assert.equal(decodeReplyRankLlm(JSON.stringify({option:o}),r).option,o,'a text model names it');
+ assert.ok(!buildReplyClasses('hi',[],'q',{about:'their account'},[]).options.includes('acknowledged'),'a flow set with no exit for it is never given it');
  assert.throws(()=>buildReplyClasses('hi',[],'q',{about:' '},[]),/names what it is about/);
 });
 await test('a fact the menu knows is answered and the menu comes back; two asked together are both answered',async()=>{
@@ -53,6 +54,12 @@ await test('any other question of the class returns to the host: no flow is star
 });
 await test('something unrelated leaves through intent detection',async()=>{
  const t=await talk([['where is my order','new_request']]);assert.ok(t.said[0].calls.length>1);assert.equal(t.session.cargo.other,true);
+});
+await test('an acknowledgement is understood: the menu closes and asks for nothing twice',async()=>{
+ for(const [words,language,line] of [['okay','en',/anything else/i],['está bien','es',/algo más/i]]){
+  const t=await talk([['the blue','unclear'],[words,'acknowledged']],{language});
+  assert.match(t.said[1].text,line);assert.doesNotMatch(t.said[1].text,/didn't catch|no le entend|What next|Qué más\?$/);assert.equal(t.said[1].open,false);assert.deepEqual(t.said[1].calls,['rank_reply']);
+ }
 });
 await test('not understood asks again three times, then leaves',async()=>{
  const t=await talk([['the blue','unclear'],['from','unclear'],['ah so','unclear'],['the blue','unclear']]);

@@ -51,32 +51,35 @@ flowchart TD
    b11(["replace → #123;#123;pm_exit.flow#125;#125;"])
    class b11 endstep
    c6 -- "pm_exit && pm_exit.flow" --> b11
-   b12(["return to host / AI"])
-   class b12 endstep
-   c6 -- "pm_class === 'unknown'" --> b12
-   b13(["dispatch: intent detection"])
+   b12["say: #123;#123;anythingElse('en', pm_who)#125;#125;"]
+   c6 -- "pm_class === 'acknowledged'" --> b12
+   b13(["return to host / AI"])
    class b13 endstep
-   c6 -- "/[a-záéíóúüñ]/i.test(String(cargo.choiceText #124;#124; ''))" --> b13
-   b14(["replace → provider-menu"])
+   c6 -- "pm_class === 'unknown'" --> b13
+   b14(["dispatch: intent detection"])
    class b14 endstep
-   c6 -- "retry !== '1'" --> b14
-   b15["say: #123;#123;pm_sorry#125;#125;"]
-   c6 -- "else" --> b15
-   c16{"case"}
-   b7 --> c16
-   b9 --> c16
-   b15 --> c16
-   b17["say: #123;#123;anythingElse('en', pm_who)#125;#125;"]
-   c16 -- "pm_close" --> b17
-   c18{"case"}
-   b17 --> c18
-   c16 -- "else" --> c18
-   b19(["replace → provider-menu"])
-   class b19 endstep
-   c18 -- "pm_keys.length #gt; 0 && !pm_close" --> b19
+   c6 -- "/[a-záéíóúüñ]/i.test(String(cargo.choiceText #124;#124; ''))" --> b14
+   b15(["replace → provider-menu"])
+   class b15 endstep
+   c6 -- "retry !== '1'" --> b15
+   b16["say: #123;#123;pm_sorry#125;#125;"]
+   c6 -- "else" --> b16
+   c17{"case"}
+   b7 --> c17
+   b9 --> c17
+   b12 --> c17
+   b16 --> c17
+   b18["say: #123;#123;anythingElse('en', pm_who)#125;#125;"]
+   c17 -- "pm_close" --> b18
+   c19{"case"}
+   b18 --> c19
+   c17 -- "else" --> c19
+   b20(["replace → provider-menu"])
+   class b20 endstep
+   c19 -- "pm_keys.length #gt; 0 && !pm_close" --> b20
    DONE(["end (back to caller)"])
    class DONE endstep
-   c18 -- "else" --> DONE
+   c19 -- "else" --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

@@ -403,6 +403,7 @@ Set `menu.rank_descriptions: true` to require and rank by a description for each
 | a question one of the facts answers | answered (two asked together are both answered) |
 | `unknown`: any other question about this class | RETURN: the host answers |
 | `unrelated`: anything else | DISPATCH: intent detection |
+| `acknowledged`: only acknowledges the answer ("okay", "yes", "I see") | the menu closes with "Is there anything else I can help you with?" |
 | `not_understood`: unclear, in doubt, or asking to wait | the question again, three times, then DISPATCH; waiting is never counted |
 
 List only what the menu can answer, never what it cannot. `provides.exits: {unknown|unrelated|not_understood: {repeat, say?, say_es?, flow?}}` changes an exit: `repeat` asks again that many times first (`true`: always), `say` is the line before the question, and `flow` (only on `unknown`) runs instead of the RETURN. A choice that stands for something the flow can answer another way declares `fact: true`, and `route: 'new_request'` when intent detection should read it again.

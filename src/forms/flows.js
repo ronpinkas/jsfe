@@ -674,7 +674,7 @@ const readProviderReply={
  variables:vars({question:'',question_es:'',choices:[],asked:'',ranked:[],reply:null,about:'',stay:false,shape:''}),
  steps:[SET('provider_reply_asked','asked',"language === 'es' && question_es ? question_es : question"),
   rankedChoices('provider_reply_ranked',`(choices || []).map(function(c){return Object.assign({key:String(c.key),label:c.rank_description || (${RANK_LABEL_JS})(c)},c.parameters_of ? {parameters_of:c.parameters_of} : {},c.fact ? {fact:true} : {},c.route ? {route:c.route} : {});})`),
-  SET('provider_reply_shape','shape',"about ? {classes:{about:String(about)}} : ''"),
+  SET('provider_reply_shape','shape',"about ? {classes:{about:String(about),acknowledged:true}} : ''"),
   {id:'provider_reply_dispatch',type:'DISPATCH',onResponse:'continue',responseContext:'Current question: {{asked}}',responseChoices:'ranked',responseShape:'shape',responseStay:'stay',responseVariable:'reply'},
   ...escapeRoutes('provider_reply_escape'),
   SIDE('provider_reply_take',"(cargo.providerReply=reply || {},true)")]
@@ -1467,7 +1467,7 @@ const providerMenu = {
       WHEN('pm_rank', 'pm_contained', FLOW('pm_read_reply', 'read-provider-reply', 'call', { question: '{{pm_context.en}}', question_es: '{{pm_context.es}}', choices: '{{pm_choices}}', about: '{{provides.about}}', stay: '{{pm_stay}}' })),
       // The class of a reply that picked nothing, and the exit this catalog declares for it (provides.exits).
       SET('pm_ranked_class', 'pm_class', "pm_contained && provides.about ? String((cargo.providerReply || {}).class || ((cargo.providerReply || {}).stayed ? 'unrelated' : '')) : ''"),
-      SET('pm_ranked_exit', 'pm_exit', `pm_class ? (${CLASS_EXIT_JS})(pm_class, provides.exits, repeats, language) : null`),
+      SET('pm_ranked_exit', 'pm_exit', `pm_class && pm_class !== 'acknowledged' ? (${CLASS_EXIT_JS})(pm_class, provides.exits, repeats, language) : null`),
       SET('pm_ranked_also', 'pm_also', "pm_contained ? ((cargo.providerReply || {}).also || []) : []"),
       SET('pm_ranked_key', 'pm_key', "pm_contained ? String((cargo.providerReply || {}).key || '') : pm_key"),
       // read_arguments: what the reply says for the flow the pick starts ("pay the past due", "pay 100 on the loan"), marked as extracted from the
@@ -1488,6 +1488,8 @@ const providerMenu = {
          "condition: pm_key === 'done'": { id: 'pm_done', type: 'SAY', value: '{{pm_bye}}', value_es: '{{pm_bye_es}}', outcome: 'resolved' },
          'condition: pm_exit && pm_exit.again': FLOW('pm_repeat', 'provider-menu', 'replace', { provides: '{{provides}}', repeats: '{{pm_exit.repeats}}', lead: '{{pm_exit.say}}', lead_es: '{{pm_exit.say_es}}' }),
          'condition: pm_exit && pm_exit.flow': FLOW('pm_exit_flow', '{{pm_exit.flow}}', 'replace'),
+         // "Okay", "yes" after an answer picks and asks nothing: it was understood (prod 2027-01-01: "Está bien" was told "no le entendí").
+         "condition: pm_class === 'acknowledged'": { id: 'pm_acknowledged', type: 'SAY', value: "{{anythingElse('en', pm_who)}}", value_es: "{{anythingElse('es', pm_who)}}", outcome: 'resolved', reason: 'acknowledged' },
          "condition: pm_class === 'unknown'": { id: 'pm_unknown', type: 'RETURN', value: "''", outcome: 'resolved', reason: 'question_for_host' },
          "condition: /[a-záéíóúüñ]/i.test(String(cargo.choiceText || ''))": { id: 'pm_elsewhere', type: 'DISPATCH' },
          "condition: retry !== '1'": FLOW('pm_reask', 'provider-menu', 'replace', { provides: '{{provides}}', retry: '1' }),

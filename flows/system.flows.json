@@ -13244,7 +13244,7 @@
         "id": "pm_ranked_exit",
         "type": "SET",
         "variable": "pm_exit",
-        "value": "pm_class ? ((function (cls, exits, repeats, lang) {\n   var group = cls === 'unknown' || cls === 'unrelated' ? cls : 'not_understood';\n   var said = {\n      unknown: ['I do not have that information. ', 'No tengo esa información. '], unrelated: [\"First, let's finish this. \", 'Primero terminemos esto. '],\n      stalling: ['Take your time. ', 'Tómese su tiempo. '], doubt: ['No problem. ', 'No hay problema. '], unclear: [sorryNotCaught('en', cargo), sorryNotCaught('es', cargo)] }[cls];\n   var d = Object.assign({ repeat: group === 'not_understood' ? 3 : 0 }, (exits || {})[group]);\n   var done = Number((repeats || {})[group] || 0), next = Object.assign({}, repeats);\n   if (cls !== 'stalling') { next[group] = done + 1; } else { /* waiting is not a miss */ }\n   return { again: cls === 'stalling' || d.repeat === true || done < Number(d.repeat), repeats: next, flow: d.flow || '', say: d.say ? d.say + ' ' : said[0], say_es: d.say_es || d.say ? (d.say_es || d.say) + ' ' : said[1] };\n}))(pm_class, provides.exits, repeats, language) : null"
+        "value": "pm_class && pm_class !== 'acknowledged' ? ((function (cls, exits, repeats, lang) {\n   var group = cls === 'unknown' || cls === 'unrelated' ? cls : 'not_understood';\n   var said = {\n      unknown: ['I do not have that information. ', 'No tengo esa información. '], unrelated: [\"First, let's finish this. \", 'Primero terminemos esto. '],\n      stalling: ['Take your time. ', 'Tómese su tiempo. '], doubt: ['No problem. ', 'No hay problema. '], unclear: [sorryNotCaught('en', cargo), sorryNotCaught('es', cargo)] }[cls];\n   var d = Object.assign({ repeat: group === 'not_understood' ? 3 : 0 }, (exits || {})[group]);\n   var done = Number((repeats || {})[group] || 0), next = Object.assign({}, repeats);\n   if (cls !== 'stalling') { next[group] = done + 1; } else { /* waiting is not a miss */ }\n   return { again: cls === 'stalling' || d.repeat === true || done < Number(d.repeat), repeats: next, flow: d.flow || '', say: d.say ? d.say + ' ' : said[0], say_es: d.say_es || d.say ? (d.say_es || d.say) + ' ' : said[1] };\n}))(pm_class, provides.exits, repeats, language) : null"
       },
       {
         "id": "pm_ranked_also",
@@ -13362,6 +13362,14 @@
             "value": "{{pm_exit.flow}}",
             "callType": "replace",
             "initializeDefaults": true
+          },
+          "condition: pm_class === 'acknowledged'": {
+            "id": "pm_acknowledged",
+            "type": "SAY",
+            "value": "{{anythingElse('en', pm_who)}}",
+            "value_es": "{{anythingElse('es', pm_who)}}",
+            "outcome": "resolved",
+            "reason": "acknowledged"
           },
           "condition: pm_class === 'unknown'": {
             "id": "pm_unknown",
@@ -21067,7 +21075,7 @@
         "id": "provider_reply_shape",
         "type": "SET",
         "variable": "shape",
-        "value": "about ? {classes:{about:String(about)}} : ''"
+        "value": "about ? {classes:{about:String(about),acknowledged:true}} : ''"
       },
       {
         "id": "provider_reply_dispatch",

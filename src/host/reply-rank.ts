@@ -13,7 +13,7 @@
  *                user_description, passed as `concern`): the form says what it does and how to cancel, then asks again
  *   asks         the reply is about the question itself (why it is asked, which one is meant); offered at a field's own
  *                question (DISPATCH responseGate) and returned to the flow, which answers it or asks again
- *   unknown, stalling, doubt, unclear   a classes question's own verdicts (buildReplyClasses), returned to the flow
+ *   unknown, acknowledged, stalling, doubt, unclear   a classes question's own verdicts (buildReplyClasses), returned to the flow
  *   choice:<key> the reply picks one of the question's declared choices (only when the step declares them); `answers`
  *                is then a reply that picks none of them
  *
@@ -23,7 +23,7 @@
 
 export const REPLY_OPTIONS = ['answers', 'abort', 'new_request', 'irrelevant'] as const;
 /** The fixed options, or `choice:<key>` for a declared choice. */
-export type ReplyOption = typeof REPLY_OPTIONS[number] | 'concern' | 'none' | 'asks' | 'unknown' | 'stalling' | 'doubt' | 'unclear' | `choice:${string}`;
+export type ReplyOption = typeof REPLY_OPTIONS[number] | 'concern' | 'none' | 'asks' | 'unknown' | 'acknowledged' | 'stalling' | 'doubt' | 'unclear' | `choice:${string}`;
 /** A rules question's result when its message fits no rule, or no rule clears its cut: the host answers (owner 2026-12-16). */
 export const NONE_OPTION = 'none' as const;
 /** Offered when the question names what its process does (DISPATCH responseConcern, from a form's user_description). */
@@ -334,12 +334,14 @@ export function buildReplyGate(input: string, gate: ReplyGate, choices: ReplyCho
 /**
  * A classes question (owner design 2027-01-01): a question that answers questions names its class (`about`, "the charges listed on
  * their statement") and the facts it can answer (the choices marked `fact`). A reply is ONE of: a question one of those facts answers,
- * any other question about the class (`unknown`), something unrelated (new_request), not understood (`stalling`, `doubt`, `unclear`),
+ * any other question about the class (`unknown`), something unrelated (new_request), an acknowledgement that asks nothing (`acknowledged`),
+ * not understood (`stalling`, `doubt`, `unclear`),
  * a choice, or a withdrawal. What we cannot answer is never listed: it is every other question of the class.
  * Which facts is asked separately, one yes/no each, so a reply may ask for two. Measured 2027-01-01 on four live menus, 117
  * messages in English and Spanish, 3 runs each: 342 of 351 in the right class, against about 253 for one yes/no per option.
  */
-export interface ReplyClasses { about: string }
+// acknowledged: offered only when the flow that asks has an exit for it, so a flow set older than this engine is never given it.
+export interface ReplyClasses { about: string; acknowledged?: boolean }
 export const UNDERSTOOD_NOTHING: ReplyOption[] = ['stalling', 'doubt', 'unclear'];
 const KNOWN = 'known';
 /** The best fact is the one asked for at or above this: the class is already decided, so this only tells the facts apart. */
@@ -356,6 +358,7 @@ export function buildReplyClasses(input: string, conversation: ReplyTurn[], ques
     ['unknown', `The latest message asks any other question whose subject is ${about}, one that none of the options above answers.`],
     ['new_request', 'The latest message asks a question with any other subject, or asks to have something done or changed that no option above offers.'],
     ['abort', 'The latest message only withdraws the current request (never mind, forget it) and asks for nothing else.'],
+    ...(classes.acknowledged === true ? [['acknowledged', 'The latest message only acknowledges what was said (okay, yes, I see), without thanking, and asks for nothing.'] as [ReplyOption, string]] : []),
     ['stalling', 'The latest message asks the assistant to wait, or is the caller thinking aloud.'],
     ['doubt', 'The latest message says the caller is not sure or does not know what to answer, and asks for nothing.'],
     ['unclear', 'The latest message is a stray word, an unfinished sentence or noise, and does not say what the caller means.'],

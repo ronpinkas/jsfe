@@ -7891,7 +7891,7 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
         frame.variables[declaration!.variable] = declaration!.parameters.length ? { asks: true } : { key: '', asks: true };
         logger.info(`Contextual DISPATCH in '${frame.flowName}': the reply asks about the question; the flow continues`);
         return false;
-      } else if (option === 'unknown' || option === 'stalling' || option === 'doubt' || option === 'unclear') {
+      } else if (option === 'unknown' || option === 'acknowledged' || option === 'stalling' || option === 'doubt' || option === 'unclear') {
         // A classes question: the flow reads the class and takes the exit it declares for it. No flow moves here.
         ranked = 'answers';
         frame.variables[declaration!.variable] = { key: '', class: option };
