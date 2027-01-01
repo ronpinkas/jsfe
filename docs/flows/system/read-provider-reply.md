@@ -9,6 +9,8 @@
   - `question`: 
   - `question_es`: 
   - `choices`: 
+  - `about`: The class of questions answered here (provides.about): the reply is one exclusive class
+  - `stay`: An unrelated request stays
 - **Calls:** [live-agent-requested](live-agent-requested.md) (reboot)
 - **Tools:** none
 - **Called by:** [provider-menu](provider-menu.md)
@@ -18,7 +20,7 @@
 ```mermaid
 flowchart TD
    START(("start"))
-   n0["set asked, ranked"]
+   n0["set asked, ranked, shape"]
    START --> n0
    n1(["dispatch: intent detection"])
    class n1 endstep

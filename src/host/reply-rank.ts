@@ -13,6 +13,7 @@
  *                user_description, passed as `concern`): the form says what it does and how to cancel, then asks again
  *   asks         the reply is about the question itself (why it is asked, which one is meant); offered at a field's own
  *                question (DISPATCH responseGate) and returned to the flow, which answers it or asks again
+ *   unknown, stalling, doubt, unclear   a classes question's own verdicts (buildReplyClasses), returned to the flow
  *   choice:<key> the reply picks one of the question's declared choices (only when the step declares them); `answers`
  *                is then a reply that picks none of them
  *
@@ -22,7 +23,7 @@
 
 export const REPLY_OPTIONS = ['answers', 'abort', 'new_request', 'irrelevant'] as const;
 /** The fixed options, or `choice:<key>` for a declared choice. */
-export type ReplyOption = typeof REPLY_OPTIONS[number] | 'concern' | 'none' | 'asks' | `choice:${string}`;
+export type ReplyOption = typeof REPLY_OPTIONS[number] | 'concern' | 'none' | 'asks' | 'unknown' | 'stalling' | 'doubt' | 'unclear' | `choice:${string}`;
 /** A rules question's result when its message fits no rule, or no rule clears its cut: the host answers (owner 2026-12-16). */
 export const NONE_OPTION = 'none' as const;
 /** Offered when the question names what its process does (DISPATCH responseConcern, from a form's user_description). */
@@ -32,8 +33,9 @@ export const CONCERN_OPTION = 'concern' as const;
 // parameters: a pick of this choice also extracts these from the reply (intent stage 2), read as { key, arguments }.
 export interface ReplyChoiceParameter { name: string; type: string; description: string; enum?: string[]; enumDescriptions?: Record<string,string>; enumNone?: string }
 // after_answers: in a rules question, this choice's rule follows the `answers` rule (a fact about what was shown wins over it).
+// fact: what this choice stands for is a fact the flow can answer (a classes question groups them, buildReplyClasses).
 // parameters_of: a flow (id or name): a pick reads the reply for that flow's own parameters, as intent detection does when it starts it.
-export interface ReplyChoice { key: string; label: string; route?: 'new_request'; parameters?: ReplyChoiceParameter[]; parameters_of?: string; after_answers?: boolean }
+export interface ReplyChoice { key: string; label: string; route?: 'new_request'; parameters?: ReplyChoiceParameter[]; parameters_of?: string; after_answers?: boolean; fact?: boolean }
 export const CHOICE_PREFIX = 'choice:';
 /** An open question's reply that clears no option is its answer (owner decision 2026-10-26). */
 export const REPLY_DEFAULT: ReplyOption = 'answers';
@@ -78,7 +80,7 @@ export interface ReplyRankRequest {
   /** what the process does (the step's responseConcern): offers `concern` */
   concern?: string;
   /** 'rules': instructions in order, one selection; `none` when nothing fits (buildReplyRankRules) */
-  mode?: 'rules' | 'gate' | 'groups';
+  mode?: 'rules' | 'gate' | 'groups' | 'classes';
   groups?: ReplyGroup[];
   llm: { system: string; user: string; schema: Record<string, unknown> };
   systemOne: { state: Record<string, unknown>; questions: Record<string, unknown>; index: { id: string; option: ReplyOption; value?: string }[] };
@@ -329,6 +331,58 @@ export function buildReplyGate(input: string, gate: ReplyGate, choices: ReplyCho
   };
 }
 
+/**
+ * A classes question (owner design 2027-01-01): a question that answers questions names its class (`about`, "the charges listed on
+ * their statement") and the facts it can answer (the choices marked `fact`). A reply is ONE of: a question one of those facts answers,
+ * any other question about the class (`unknown`), something unrelated (new_request), not understood (`stalling`, `doubt`, `unclear`),
+ * a choice, or a withdrawal. What we cannot answer is never listed: it is every other question of the class.
+ * Which facts is asked separately, one yes/no each, so a reply may ask for two. Measured 2027-01-01 on four live menus, 117
+ * messages in English and Spanish, 3 runs each: 342 of 351 in the right class, against about 253 for one yes/no per option.
+ */
+export interface ReplyClasses { about: string }
+export const UNDERSTOOD_NOTHING: ReplyOption[] = ['stalling', 'doubt', 'unclear'];
+const KNOWN = 'known';
+/** The best fact is the one asked for at or above this: the class is already decided, so this only tells the facts apart. */
+export const REPLY_FACT_CUT = 0.3;
+const CLASSES_TASK = 'What does the latest message do with the current question? Weigh every option against the others.';
+export function buildReplyClasses(input: string, conversation: ReplyTurn[], question: string, classes: ReplyClasses, choices: ReplyChoice[] = []): ReplyRankRequest {
+  const about = String(classes?.about || '').trim();
+  if (!about) throw new Error('rank_reply: a classes question names what it is about');
+  const facts = choices.filter(c => c.fact), others = choices.filter(c => !c.fact);
+  const choice = (c: ReplyChoice) => `${CHOICE_PREFIX}${c.key}` as ReplyOption;
+  const ordered: [ReplyOption | typeof KNOWN, string][] = [
+    ...(facts.length ? [[KNOWN, `The latest message asks about ${about}, and one of these answers it:\n${facts.map(f => '- ' + f.label).join('\n')}`] as [typeof KNOWN, string]] : []),
+    ...others.map(c => [choice(c), `The latest message picks the option "${c.label}", in any words.`] as [ReplyOption, string]),
+    ['unknown', `The latest message asks any other question whose subject is ${about}, one that none of the options above answers.`],
+    ['new_request', 'The latest message asks a question with any other subject, or asks to have something done or changed that no option above offers.'],
+    ['abort', 'The latest message only withdraws the current request (never mind, forget it) and asks for nothing else.'],
+    ['stalling', 'The latest message asks the assistant to wait, or is the caller thinking aloud.'],
+    ['doubt', 'The latest message says the caller is not sure or does not know what to answer, and asks for nothing.'],
+    ['unclear', 'The latest message is a stray word, an unfinished sentence or noise, and does not say what the caller means.'],
+  ];
+  const criteria: Record<string, string> = {};
+  const index: { id: string; option: ReplyOption; value?: string }[] = [];
+  const questions: Record<string, unknown> = { pick: { type: 'choice', criteria, instructions: CLASSES_TASK } };
+  ordered.forEach(([option, text], i) => { criteria[`o${i}`] = text; index.push({ id: 'pick', option: option as ReplyOption, value: `o${i}` }); });
+  facts.forEach((f, i) => {
+    questions[`f${i}`] = { type: 'noul', criteria: { true: `The latest message asks for: ${f.label}`, false: 'It does not ask for that.' }, instructions: 'Does the latest message ask for this fact?' };
+    index.push({ id: `f${i}`, option: choice(f) });
+  });
+  // A text model names the fact itself: one selection among every option.
+  const named: [ReplyOption, string][] = [...facts.map(f => [choice(f), `The latest message asks for: ${f.label}`] as [ReplyOption, string]), ...ordered.filter(o => o[0] !== KNOWN) as [ReplyOption, string][]];
+  const options = named.map(o => o[0]);
+  const schema = { type: 'object', additionalProperties: false, required: ['option'], properties: { option: { type: 'string', enum: options } } };
+  const system = [TASK, '', '<current-question>', question, '</current-question>', '', CLASSES_TASK, ...named.map(([o, text]) => `- ${o}: ${text}`), '', '<json-schema>', JSON.stringify(schema), '</json-schema>', '', 'Respond ONLY with valid JSON matching the schema. No other text.'].join('\n');
+  return {
+    task: 'rank_reply', mode: 'classes', input, conversation, question, options, ...(choices.length ? { choices } : {}),
+    llm: { system, user: conversationText(conversation, input), schema },
+    systemOne: {
+      state: { assistant_instructions: `${TASK}\n\nThe current question:\n${question}`, conversation: conversation.map(t => ({ role: t.role, content: t.content })), latest_message: input },
+      questions, index,
+    },
+  };
+}
+
 // Multiple corrections to a single offer. Routing is exclusive, a question can accompany any corrections.
 // Each executor gets the same closed sets. A partial answer is an executor failure, never consent.
 export interface ReplyGroup { field: string; label: string; keys: string[] }
@@ -420,6 +474,24 @@ export function decodeReplyRankSystemOne(
       }
     }
     return {...groupedResult(request,values),scores,fallback:false};
+  }
+  if (request.mode === 'classes') {
+    // The classes exclude each other and cover every reply: the best one is the verdict, with no cut. The facts it names follow.
+    for (const q of request.systemOne.index) {
+      const p = q.value !== undefined ? answers?.[q.id]?.probabilities?.[q.value] : answers?.[q.id]?.noul;
+      if (typeof p !== 'number' || !(p >= 0 && p <= 1)) throw new Error(`System One: question ${q.id} unanswered`);
+      scores[q.option] = p;
+    }
+    const classes = request.systemOne.index.filter(q => q.value !== undefined).map(q => q.option as string);
+    const best = classes.reduce((a, b) => (scores[b] > scores[a] ? b : a));
+    if (!(scores[best] > 0)) throw new Error('System One: no class has any weight');
+    if (best !== KNOWN) return { option: best as ReplyOption, scores, fallback: false };
+    const facts = request.systemOne.index.filter(q => q.value === undefined).map(q => q.option).sort((a, b) => scores[b] - scores[a]);
+    // a question of the class that no single fact clearly takes is one we cannot answer
+    if (scores[facts[0]] < REPLY_FACT_CUT) return { option: 'unknown', scores, fallback: false };
+    const routed = (o: ReplyOption) => request.choices?.find(c => CHOICE_PREFIX + c.key === o)?.route;
+    const also = routed(facts[0]) ? [] : facts.slice(1).filter(o => scores[o] >= REPLY_ALSO_CUT && !routed(o)).map(o => o.slice(CHOICE_PREFIX.length));
+    return { option: facts[0], ...(also.length ? { also } : {}), scores, fallback: false };
   }
   if (request.mode === 'rules' || request.mode === 'gate') {
     // One selection: the highest-rated option, if it clears its own cut; otherwise none (the host answers).

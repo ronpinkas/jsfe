@@ -645,6 +645,20 @@ const fieldLabelJS=meaningJS('formInputSpec(cargo,form,input)');
 // An input whose `when` is undecided (when_open: its gate not yet answered) is not offered unless it declares `activate`: a
 // pick of it could fill nothing, and the same question would repeat (prod 2026-12-06: refund types at the case menu; owner 2026-12-07).
 const otherChoicesJS=(asked,taken,scope=`i.form===form && i.name!==${asked}`,label=`(${RANK_LABEL_JS})(c)`)=>`(function(){var seen=(${taken}).map(function(c){return String(c.key);}).concat(['yes','no']);return (chain || []).filter(function(i){return ${scope} && (i.when_open!==true || i.activation) && !i.confirmation && i.profile && i.profile.kind==='choice' && Array.isArray(i.profile.choices);}).reduce(function(all,i){return all.concat(i.profile.choices.filter(function(c){var k=String(c.key);if(c.current_only===true||seen.indexOf(k)>=0)return false;seen.push(k);return true;}).map(function(c){return Object.assign({key:String(c.key),label:${label},owner:{form:i.form,name:i.name}},Array.isArray(c.parameters) && c.parameters.length ? {parameters:c.parameters} : {});}));},[]);})()`;
+// The exit of a reply class (owner 2027-01-01): `unknown` (another question of the class) RETURNs to the host, `unrelated` DISPATCHes, and
+// what was not understood (`unclear`, `doubt`, `stalling`) asks again three times, then DISPATCHes. A catalog changes one with
+// provides.exits: { unknown|unrelated|not_understood: { repeat: n, say, say_es, flow } }: REPEAT n times first (true: always), then the exit
+// (`flow` runs instead of it). A grouped question declares its own as data.replyGroups.exits (unknown, unrelated). Each class has its own count; a caller who asks to wait uses none.
+const CLASS_EXIT_JS = `(function (cls, exits, repeats, lang) {
+   var group = cls === 'unknown' || cls === 'unrelated' ? cls : 'not_understood';
+   var said = {
+      unknown: ['I do not have that information. ', 'No tengo esa información. '], unrelated: ["First, let's finish this. ", 'Primero terminemos esto. '],
+      stalling: ['Take your time. ', 'Tómese su tiempo. '], doubt: ['No problem. ', 'No hay problema. '], unclear: [sorryNotCaught('en', cargo), sorryNotCaught('es', cargo)] }[cls];
+   var d = Object.assign({ repeat: group === 'not_understood' ? 3 : 0 }, (exits || {})[group]);
+   var done = Number((repeats || {})[group] || 0), next = Object.assign({}, repeats);
+   if (cls !== 'stalling') { next[group] = done + 1; } else { /* waiting is not a miss */ }
+   return { again: cls === 'stalling' || d.repeat === true || done < Number(d.repeat), repeats: next, flow: d.flow || '', say: d.say ? d.say + ' ' : said[0], say_es: d.say_es || d.say ? (d.say_es || d.say) + ' ' : said[1] };
+})`;
 const escapeRoutes=(id)=>[WHEN(`${id}_agent`,"reply && reply.key === '__agent'",FLOW(`${id}_agent_flow`,'live-agent-requested','reboot'))];
 const rankedDispatch=(id,reason,stay=false,parameters='',shape='')=>({...yieldDispatch(id,'form',`'${reason}'`),onResponse:'continue',responseContext:'Current question: {{asked}}',responseChoices:'ranked',responseVariable:'reply',responseConcernForm:'{{form}}',...(parameters?{responseParameters:parameters}:{}),...(stay?{responseStay:'stay'}:{}),...(shape?{responseShape:shape}:{})});
 // CONCERN (owner 2026-11-11): the nearest form in the chain that declares user_description says what its process does
@@ -656,11 +670,12 @@ const concernRoute=(id,input)=>[WHEN(id,'reply && reply.concern === true',SIDE(`
 // choice was picked (the menu then hands the turn to the host, which holds the account in its user context).
 const readProviderReply={
  id:'read-provider-reply',name:'ReadProviderReply',version:'1.0.0',scope:'isolated',description:'Rank a menu reply its phrases do not settle: a fact or action it picks, the other facts it also asks for, or a request for a person; a withdrawal or a new request leaves.',
- parameters:[{name:'question',type:'string'},{name:'question_es',type:'string'},{name:'choices',type:'array'}],
- variables:vars({question:'',question_es:'',choices:[],asked:'',ranked:[],reply:null}),
+ parameters:[{name:'question',type:'string'},{name:'question_es',type:'string'},{name:'choices',type:'array'},{name:'about',type:'string',description:'The class of questions answered here (provides.about): the reply is one exclusive class'},{name:'stay',type:'boolean',description:'An unrelated request stays'}],
+ variables:vars({question:'',question_es:'',choices:[],asked:'',ranked:[],reply:null,about:'',stay:false,shape:''}),
  steps:[SET('provider_reply_asked','asked',"language === 'es' && question_es ? question_es : question"),
-  rankedChoices('provider_reply_ranked',`(choices || []).map(function(c){return Object.assign({key:String(c.key),label:c.rank_description || (${RANK_LABEL_JS})(c)},c.parameters_of ? {parameters_of:c.parameters_of} : {});})`),
-  {id:'provider_reply_dispatch',type:'DISPATCH',onResponse:'continue',responseContext:'Current question: {{asked}}',responseChoices:'ranked',responseVariable:'reply'},
+  rankedChoices('provider_reply_ranked',`(choices || []).map(function(c){return Object.assign({key:String(c.key),label:c.rank_description || (${RANK_LABEL_JS})(c)},c.parameters_of ? {parameters_of:c.parameters_of} : {},c.fact ? {fact:true} : {},c.route ? {route:c.route} : {});})`),
+  SET('provider_reply_shape','shape',"about ? {classes:{about:String(about)}} : ''"),
+  {id:'provider_reply_dispatch',type:'DISPATCH',onResponse:'continue',responseContext:'Current question: {{asked}}',responseChoices:'ranked',responseShape:'shape',responseStay:'stay',responseVariable:'reply'},
   ...escapeRoutes('provider_reply_escape'),
   SIDE('provider_reply_take',"(cargo.providerReply=reply || {},true)")]
 };
@@ -832,7 +847,7 @@ function confirmationGroups(config, others, decline) {
    return {decline,groups:fields.filter(g=>g.keys.length),questions:config.questions || {},agreements:config.agreements || {},numericParameters:config.numericParameters || null};
 }
 
-function groupedReadings(cargo, form, chain, others, shape, reply, partial, collector, input) {
+function groupedReadings(cargo, form, chain, others, shape, reply, partial, collector, input, classExit) {
    const hits=[], ask=[];
    const state=cargo.forms[form], groups=reply.groups, args=reply.arguments || {};
    // Another way of agreeing the form declares (agreements: {key:{label,settles:[fields]}}): as a YES the ranker read, and the
@@ -895,7 +910,16 @@ function groupedReadings(cargo, form, chain, others, shape, reply, partial, coll
       else if(hits.length===1 || h.origin!=='rank_argument') h.silent=true;
    }
    const question=groups.question;
-   const answer=(state.data.replyGroups.questions || {})[question];
+   let answer=(state.data.replyGroups.questions || {})[question];
+   // A question no fact answers stays here as often as the form says (replyGroups.exits.unknown), in the form's own `ask` words when
+   // it has them; then it is the host's.
+   const exits=state.data.replyGroups.exits;
+   if(question==='ask' && exits?.unknown){
+      const exit=classExit('unknown',exits,state.replyRepeats);
+      if(exit.again){ state.replyRepeats=exit.repeats; answer=answer || {en:exit.say,es:exit.say_es}; }
+      else answer=null;
+   }
+   else if(answer || hits.length) state.replyRepeats={};
    const clarify=ask.map(name=>state.specs.find(s=>s.name===name || (s.any_of||[]).some(i=>i.name===name)).name);
    return {hits,clarify,answer:answer || null,provides:answer?.fact ? state.providers : null,handoff:question==='ask' && !answer,   // a form that answers `ask` itself keeps the turn
       outcome:hits.length || clarify.length || question!=='keep' ? 'changed' : groups.agreement==='no' ? 'no' : groups.agreement==='yes' || agreed ? 'soft_yes' : 'none'};
@@ -904,12 +928,13 @@ function groupedReadings(cargo, form, chain, others, shape, reply, partial, coll
 const readConfirmReply={
  id:'read-confirm-reply',name:'ReadConfirmReply',version:'1.6.0',scope:'isolated',description:'Rank an unreadable answer to a confirmation: it declines (NO), picks another of the form\'s choices (a correction, read as that input\'s answer), says a named field read back is wrong (confirm.named_fields: that input is asked again), asks for a person, or is asked again; a withdrawal or a new request leaves with saved form progress. A soft confirmation is also offered YES, which confirms; a firm one never is.',
  parameters:[{name:'form',type:'string'},{name:'collector',type:'string',description:'The form collecting an input instead of a confirmation'},{name:'input',type:'string',description:'The input being collected'},{name:'confirmation',type:'string'},{name:'question',type:'string'},{name:'question_es',type:'string'},{name:'named_fields',type:'boolean'},{name:'reply_context',type:'string'},{name:'rank_parameters',type:'array'},{name:'invites',type:'array'},{name:'partial',type:'array',description:'Fields recognized in an incomplete reply that may need clarification.'}],
- variables:vars({collector:'',input:'',decline:null,partial:[],confirmation:'',question:'',question_es:'',asked:'',ranked:[],reply:null,chain:null,others:[],fields:[],field:null,picked:null,reading:null,named_fields:false,prompt:null,field_arguments:[],corrections:[],reply_context:'',stay:false,rank_parameters:[],invites:[],rank_params:[],edits:[],edit:null,edit_hits:[],args:null,groupShape:null,batch:null,askField:''}),
+ variables:vars({collector:'',input:'',decline:null,partial:[],confirmation:'',question:'',question_es:'',asked:'',ranked:[],reply:null,chain:null,others:[],fields:[],field:null,picked:null,reading:null,named_fields:false,prompt:null,field_arguments:[],corrections:[],reply_context:'',stay:false,rank_parameters:[],invites:[],rank_params:[],edits:[],edit:null,edit_hits:[],args:null,groupShape:null,batch:null,askField:'',unrelated:null}),
  steps:[// confirm.reply_context: what the form says a reply may contain, for the ranker and the extraction (never spoken)
   // A decline belongs to the question that offers it, including a member of an any_of input.
   SET('confirm_decline','decline',"(function(){if(!collector)return null;const spec=formInputSpec(cargo,collector,input),data=cargo.forms[collector].data,key=(collector===form?data.replyGroups?.decline:data.replyToParent)?.[input];return key && (spec.any_of || [spec]).flatMap(s=>s.profile?.choices || []).find(c=>c.key===key) || null;})()"),
   SET('confirm_asked','asked',"(language === 'es' && question_es ? question_es : question)+(reply_context ? ' '+reply_context : '')+(decline ? ' NO means '+decline.label+'. Declining or postponing the transaction answers NO. A change to this transaction is still a correction.' : collector ? ' This asks for a field. A refusal to proceed with the transaction is a withdrawal (abort).' : '')"),
-  SET('confirm_stay','stay',"formMustComplete(cargo,collector || form,input || '__confirm')"),
+  SET('confirm_unrelated','unrelated',`(function(){var s=cargo.forms[form],x=s && s.data && s.data.replyGroups && s.data.replyGroups.exits;var e=x && !formMustComplete(cargo,collector || form,input || '__confirm') ? (${CLASS_EXIT_JS})('unrelated',x,s.replyRepeats) : null;return e && e.again ? e : null;})()`),
+  SET('confirm_stay','stay',"!!unrelated || formMustComplete(cargo,collector || form,input || '__confirm')"),
   SET('confirm_chain','chain','formInputChain(cargo.forms, form, cargo)'),
   // a proposal's confirmation belongs to its parent's input: a correction names another of that input's choices
   SET('confirm_prompt','prompt',"cargo.forms[form] && cargo.forms[form].proposalPrompt ? {form:cargo.forms[form].parent,name:cargo.forms[form].proposalPrompt.input} : null"),
@@ -930,7 +955,11 @@ const readConfirmReply={
   SET('confirm_groups','groupShape',`(${confirmationGroups})(cargo.forms[form].data && cargo.forms[form].data.replyGroups,others,decline?.key)`),
   rankedDispatch('confirm_dispatch','confirmation_not_matched',true,'rank_params','groupShape'),
   ...escapeRoutes('confirm_escape'),
-  WHEN('confirm_group_read','reply && reply.groups',SET('confirm_group_batch','batch',`(${groupedReadings})(cargo,form,chain,others,groupShape,reply,partial,collector,input)`)),
+  // An unrelated request stays as often as the form says (replyGroups.exits.unrelated): its line, and the question again.
+  WHEN('confirm_unrelated_line','unrelated && reply && reply.stayed',SAY('confirm_unrelated_say','{{unrelated.say}}','{{unrelated.say_es}}')),
+  WHEN('confirm_unrelated_record','unrelated && reply && reply.stayed',SIDE('confirm_unrelated_count',"(cargo.forms[form].replyRepeats=unrelated.repeats,collector || (cargo.confirmRanked='changed'),true)")),
+  WHEN('confirm_unrelated_end','unrelated && reply && reply.stayed',END('confirm_unrelated_done')),
+  WHEN('confirm_group_read','reply && reply.groups',SET('confirm_group_batch','batch',`(${groupedReadings})(cargo,form,chain,others,groupShape,reply,partial,collector,input,${CLASS_EXIT_JS})`)),
   WHEN('confirm_group_accept','batch && batch.hits.length',FLOW('confirm_group_apply','collect-input-accept','call',{hits:'{{batch.hits}}'})),
   // A field answer cannot authorize or decline the transaction. Its owner resumes after validation.
   WHEN('confirm_group_missed',"collector && (!batch || batch.outcome!=='changed')",SIDE('confirm_group_miss','(missFormInput(cargo,collector,input),true)')),
@@ -1409,13 +1438,13 @@ const providerMeaning = choice => `provides.menu.rank_descriptions === true ? { 
 const providerMenu = {
    id: 'provider-menu', name: 'ProviderMenu', version: '1.2.0', scope: 'isolated',
    description: "Worker: after a provider answered, offer its menu (provides.menu: question(_voice)(_es) with {verb} / {name}; choices [{ key, phrases, flow, exact, set }]; done { phrases, say(_es) }). A fact or set named by its words is answered and the menu comes back (only when the phrase is the whole reply, unless menu.whole_phrases is false; a phrase inside a sentence goes to the reply ranker, whose no-pick is the host's); an action runs its flow (replace) after setting its `set` cargo fields; done says goodbye. Other phrases: DISPATCH. No phrases: asked once more, then 'anything else?'. Params: provides, retry.",
-   parameters: [{ name: 'provides', type: 'object', description: 'The provider catalog' }, { name: 'retry', type: 'string', description: "'1' on the re-ask" }],
-   variables: vars({ retry: '', pm_q: '', pm_q_es: '', pm_context: null, pm_choices: [], pm_key: '', pm_keys: [], pm_contained:false, pm_also: [], pm_args: {}, pm_close:false, pm_flow: '', pm_bye: '', pm_bye_es: '', pm_who: '', pm_sorry: '', pm_sorry_es: '' }),
+   parameters: [{ name: 'provides', type: 'object', description: 'The provider catalog' }, { name: 'retry', type: 'string', description: "'1' on the re-ask" }, { name: 'repeats', type: 'object', description: 'How often each class of reply was already answered by asking again' }, { name: 'lead', type: 'string', description: 'Said before the question asked again' }, { name: 'lead_es', type: 'string' }],
+   variables: vars({ retry: '', repeats: {}, lead: '', lead_es: '', pm_stay: false, pm_class: '', pm_exit: null, pm_q: '', pm_q_es: '', pm_context: null, pm_choices: [], pm_key: '', pm_keys: [], pm_contained:false, pm_also: [], pm_args: {}, pm_close:false, pm_flow: '', pm_bye: '', pm_bye_es: '', pm_who: '', pm_sorry: '', pm_sorry_es: '' }),
    steps: [
       SET('pm_name', 'pm_who', NAME_JS),
-      SET('pm_question', 'pm_q', `(function () { ${RENDER_JS} var m = provides.menu; var t = cargo.voice && m.question_voice ? m.question_voice : m.question; return (retry === '1' ? sorryNotCaught('en', cargo) : '') + fill(t, {}, null, 'en', { name: pm_who, verb: cargo.verb || (cargo.voice ? 'say' : 'type') }); })()`),
-      SET('pm_question_es', 'pm_q_es', `(function () { ${RENDER_JS} var m = provides.menu; var t = cargo.voice && (m.question_voice_es || m.question_voice) ? (m.question_voice_es || m.question_voice) : (m.question_es || m.question); return (retry === '1' ? sorryNotCaught('es', cargo) : '') + fill(t, {}, null, 'es', { name: pm_who, verb: cargo.verb_es || (cargo.voice ? 'diga' : 'escriba') }); })()`),
-      SET('pm_build', 'pm_choices', `provides.facts.concat(provides.sets || []).filter(function (f) { return Array.isArray(f.phrases ?? f.words) && (f.phrases ?? f.words).length; }).map(function (f) { return Object.assign({ key: 'fact:' + f.key, phrases: f.phrases ?? f.words }, f.description ? { label: provides.menu.rank_descriptions === true && f.label || f.description } : {}, ${providerMeaning('f')}); }).concat((provides.menu.choices || []).map(function (c) { return Object.assign({ key: 'act:' + c.key, phrases: c.phrases ?? c.words, exact: c.exact === true }, c.label ? { label: c.label } : {}, ${providerMeaning('c')}, c.read_arguments === true ? { parameters_of: c.flow } : {}); })).concat(provides.menu.done ? [Object.assign({ key: 'done', phrases: provides.menu.done.phrases ?? provides.menu.done.words, exact: true }, provides.menu.done.label ? { label: provides.menu.done.label } : {}, ${providerMeaning('provides.menu.done')})] : [])`),
+      SET('pm_question', 'pm_q', `(function () { ${RENDER_JS} var m = provides.menu; var t = cargo.voice && m.question_voice ? m.question_voice : m.question; return (lead || (retry === '1' ? sorryNotCaught('en', cargo) : '')) + fill(t, {}, null, 'en', { name: pm_who, verb: cargo.verb || (cargo.voice ? 'say' : 'type') }); })()`),
+      SET('pm_question_es', 'pm_q_es', `(function () { ${RENDER_JS} var m = provides.menu; var t = cargo.voice && (m.question_voice_es || m.question_voice) ? (m.question_voice_es || m.question_voice) : (m.question_es || m.question); return (lead_es || lead || (retry === '1' ? sorryNotCaught('es', cargo) : '')) + fill(t, {}, null, 'es', { name: pm_who, verb: cargo.verb_es || (cargo.voice ? 'diga' : 'escriba') }); })()`),
+      SET('pm_build', 'pm_choices', `provides.facts.concat(provides.sets || []).filter(function (f) { return Array.isArray(f.phrases ?? f.words) && (f.phrases ?? f.words).length; }).map(function (f) { return Object.assign({ key: 'fact:' + f.key, phrases: f.phrases ?? f.words, fact: true }, f.description ? { label: provides.menu.rank_descriptions === true && f.label || f.description } : {}, ${providerMeaning('f')}); }).concat((provides.menu.choices || []).map(function (c) { return Object.assign({ key: 'act:' + c.key, phrases: c.phrases ?? c.words, exact: c.exact === true }, c.fact === true ? { fact: true } : {}, c.route ? { route: c.route } : {}, c.label ? { label: c.label } : {}, ${providerMeaning('c')}, c.read_arguments === true ? { parameters_of: c.flow } : {}); })).concat(provides.menu.done ? [Object.assign({ key: 'done', phrases: provides.menu.done.phrases ?? provides.menu.done.words, exact: true }, provides.menu.done.label ? { label: provides.menu.done.label } : {}, ${providerMeaning('provides.menu.done')})] : [])`),
       FLOW('pm_ask', 'ask-choice', 'call', { question: '{{pm_q}}', question_es: '{{pm_q_es}}', choices: '{{pm_choices}}', accept_other: true, digits: { min: 1, max: 1 }, exit_context: '{{provides.subject}}', exit_context_es: '{{provides.subject_es}}' }),
       // A declared terminal phrase (for example "no thanks") may also fit a shorter action
       // after courtesy stripping ("no"). Resolve only that overlap; fact ownership and the
@@ -1432,7 +1461,11 @@ const providerMenu = {
       SIDE('pm_mark_reply', "(provides.menu.unanswered ? cargo.providerAsked = { subject: String(provides.subject || ''), input: String(cargo.choiceText || ''), ranked: pm_contained && pm_key !== 'other' } : null, true)"),
       // A provider can speak the offer inside the answer. Only the ranker needs the question again.
       SET('pm_rank_context','pm_context',`(function(){var from=provides.menu.rank_question_from;var read=${PATH_JS};return {en:from && read(provides.source.result+'.'+from) || pm_q,es:from && read(provides.source.result+'.'+from+'_es') || pm_q_es};})()`),
-      WHEN('pm_rank', 'pm_contained', FLOW('pm_read_reply', 'read-provider-reply', 'call', { question: '{{pm_context.en}}', question_es: '{{pm_context.es}}', choices: '{{pm_choices}}' })),
+      SET('pm_may_stay', 'pm_stay', `!!provides.about && (${CLASS_EXIT_JS})('unrelated', provides.exits, repeats, language).again`),
+      WHEN('pm_rank', 'pm_contained', FLOW('pm_read_reply', 'read-provider-reply', 'call', { question: '{{pm_context.en}}', question_es: '{{pm_context.es}}', choices: '{{pm_choices}}', about: '{{provides.about}}', stay: '{{pm_stay}}' })),
+      // The class of a reply that picked nothing, and the exit this catalog declares for it (provides.exits).
+      SET('pm_ranked_class', 'pm_class', "pm_contained && provides.about ? String((cargo.providerReply || {}).class || ((cargo.providerReply || {}).stayed ? 'unrelated' : '')) : ''"),
+      SET('pm_ranked_exit', 'pm_exit', `pm_class ? (${CLASS_EXIT_JS})(pm_class, provides.exits, repeats, language) : null`),
       SET('pm_ranked_also', 'pm_also', "pm_contained ? ((cargo.providerReply || {}).also || []) : []"),
       SET('pm_ranked_key', 'pm_key', "pm_contained ? String((cargo.providerReply || {}).key || '') : pm_key"),
       // read_arguments: what the reply says for the flow the pick starts ("pay the past due", "pay 100 on the loan"), marked as extracted from the
@@ -1451,6 +1484,9 @@ const providerMenu = {
          'condition: pm_keys.length > 0': { ...FLOW('pm_answer', 'answer-facts', 'call', { provides: '{{provides}}', keys: '{{pm_keys}}' }), outcome: 'resolved', reason: 'fact_answered' },
          'condition: pm_flow': FLOW('pm_act', '{{pm_flow}}', 'replace', '{{pm_args}}'),
          "condition: pm_key === 'done'": { id: 'pm_done', type: 'SAY', value: '{{pm_bye}}', value_es: '{{pm_bye_es}}', outcome: 'resolved' },
+         'condition: pm_exit && pm_exit.again': FLOW('pm_repeat', 'provider-menu', 'replace', { provides: '{{provides}}', repeats: '{{pm_exit.repeats}}', lead: '{{pm_exit.say}}', lead_es: '{{pm_exit.say_es}}' }),
+         'condition: pm_exit && pm_exit.flow': FLOW('pm_exit_flow', '{{pm_exit.flow}}', 'replace'),
+         "condition: pm_class === 'unknown'": { id: 'pm_unknown', type: 'RETURN', value: "''", outcome: 'resolved', reason: 'question_for_host' },
          "condition: /[a-záéíóúüñ]/i.test(String(cargo.choiceText || ''))": { id: 'pm_elsewhere', type: 'DISPATCH' },
          "condition: retry !== '1'": FLOW('pm_reask', 'provider-menu', 'replace', { provides: '{{provides}}', retry: '1' }),
          default: { id: 'pm_give_back', type: 'SAY', value: '{{pm_sorry}}', value_es: '{{pm_sorry_es}}' } } },

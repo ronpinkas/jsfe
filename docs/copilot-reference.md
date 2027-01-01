@@ -334,6 +334,7 @@ The host must preserve the decoded groups. See [the host example](../README.md).
 | `meanings` | Override a key's ranking text for this offer. A null value excludes that key from the ranking. |
 | `questions` | Map topic keys to objects with a `label` and optional `fact` for a provider answer. |
 | `agreements` | Other ways of agreeing, as `{key: {label, settles?: [fields]}}`. A pick counts as a YES read by the ranker: a firm confirmation still asks for the exact one. A field in `settles` is not asked again when the reply named nothing readable for it. |
+| `exits` | How often a reply of a class keeps the question, as `{unknown?: {repeat, say?, say_es?}, unrelated?: {repeat, say?, say_es?}}`. `unknown` is the `ask` topic: after `repeat` times it goes to the host. `unrelated` is a new request: after `repeat` times it leaves. Each has its own count. |
 | `numericParameters` | Map a parameter name to the choice key requesting it directly. On other selected choices, extract that parameter only if a number remains after matching numeric keys. |
 | `decline` | Map a question to its own refusal choice as described below. |
 
@@ -394,6 +395,17 @@ Supported simple `format` names include `money`, `money_nonzero`, `date`, `date_
 `menu` supports `question`, `question_es`, optional voice variants, and `choices:[{key,phrases,exact?,flow?,set?}]`. `set` applies declared cargo assignments before an action route. `menu.unanswered: {asked:[catch-all keys],choice,question,question_es}` (off by default): a reply from this menu that intent detection sends back to this provider, when the ranker found no fact or `asked` is a listed catch-all, gets that question instead of the facts again, followed by `yesNoKeys` (so `question` must not word the keys); YES runs the named menu choice, NO returns to the menu, anything else is DISPATCHed. `menu.whole_phrases: true` (off by default): a fact's phrase answers only as the whole reply; a phrase inside a longer sentence goes to the reply ranker, offered every fact, action and `done` (each by its `label` or a fact's `description`, else its key and phrases) and a person. A pick is taken, and every other fact the reply clears at 0.6 is answered with it. A reply that picks nothing goes to the host, without intent detection, so the Guru answers from the account in its user context; `new_request` goes to intent detection. A reply with no phrase is a plain DISPATCH, as before. `done` supports `phrases`, `say`, `say_es`. Keep whole-answer terminal phrases such as “no thanks” separate from a neutral “no” that offers further help. Facts take priority; a declared terminal answer must not be shortened into a different action. Test following-turn choices and facts, not just direct `asked` activations.
 
 Set `menu.rank_descriptions: true` to require and rank by a description for each offered fact, set, action and done option. When a provider already speaks its offer inside a fact, `menu.rank_question_from` can name the offer string relative to the source result (for example `charge.close`, with `charge.close_es` in Spanish). Supply only the question shown to the customer. The ranker falls back to the menu question if the field is empty. The customer hears the offer once.
+
+**A menu that answers questions names its class.** Set `provides.about` to what its questions are about, in a few words ("the charges listed on the customer's statement"; needs `menu.rank_descriptions: true`). A reply is then exactly one of:
+
+| Class | Default exit |
+|---|---|
+| a question one of the facts answers | answered (two asked together are both answered) |
+| `unknown`: any other question about this class | RETURN: the host answers |
+| `unrelated`: anything else | DISPATCH: intent detection |
+| `not_understood`: unclear, in doubt, or asking to wait | the question again, three times, then DISPATCH; waiting is never counted |
+
+List only what the menu can answer, never what it cannot. `provides.exits: {unknown|unrelated|not_understood: {repeat, say?, say_es?, flow?}}` changes an exit: `repeat` asks again that many times first (`true`: always), `say` is the line before the question, and `flow` (only on `unknown`) runs instead of the RETURN. A choice that stands for something the flow can answer another way declares `fact: true`, and `route: 'new_request'` when intent detection should read it again.
 
 The shared `provide-data`, `load-source`, `answer-facts` and provider-menu workers gate, load and answer only the requested facts. Top-level `gateParameters` may pass literal data or whole-expression templates to the gate. Refresh clears old results before loading and records freshness only on success. `no_gate` may avoid rerunning a gate only while all declared verification paths still hold. It cannot grant access. Mid-form provider questions preserve the owner and pending verification instead of stacking repeated authentication tasks.
 

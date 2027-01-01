@@ -39,8 +39,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 **/
 import { buildFlowStage, buildParameterStage, hasStageParameters } from './host/intent-stages.js';
 import type { IntentStageRequest } from './host/intent-stages.js';
-import { buildGroupedReply, groupedResult, buildReplyRank, buildReplyRankRules, buildReplyGate, withTodaysDate, CHOICE_PREFIX } from './host/reply-rank.js';
-import type { ReplyGroup, ReplyRankRequest, ReplyOption, ReplyChoice, ReplyRules, ReplyGate } from './host/reply-rank.js';
+import { buildReplyClasses, buildGroupedReply, groupedResult, buildReplyRank, buildReplyRankRules, buildReplyGate, withTodaysDate, CHOICE_PREFIX } from './host/reply-rank.js';
+import type { ReplyClasses, ReplyGroup, ReplyRankRequest, ReplyOption, ReplyChoice, ReplyRules, ReplyGate } from './host/reply-rank.js';
 
 /*
   // Deploy new version to NPM:
@@ -3879,9 +3879,9 @@ async function detectFlowInTwoStages(input: string, engine: Engine, flows: FlowD
  * when the host says `answers` is the default because no option cleared its cut (`fallback: true`); an answer
  * without that flag (a text model's pick, or a host that does not send it) is a confident one.
  */
-async function rankReply(input: string, engine: Engine, question: string, choices: ReplyChoice[] = [], reasonFor = '', concern = '', shape: 'noul' | 'choice' = 'noul', rules: ReplyRules | null = null, gate: ReplyGate | null = null, groups?: ReplyGroup[], questions?:Record<string,{label:string}>, agreements?:Record<string,{label:string}>): Promise<{ option: ReplyOption, confident: boolean, also: string[], picks?:Record<string,string> }> {
+async function rankReply(input: string, engine: Engine, question: string, choices: ReplyChoice[] = [], reasonFor = '', concern = '', shape: 'noul' | 'choice' = 'noul', rules: ReplyRules | null = null, gate: ReplyGate | null = null, groups?: ReplyGroup[], questions?:Record<string,{label:string}>, agreements?:Record<string,{label:string}>, classes?: ReplyClasses): Promise<{ option: ReplyOption, confident: boolean, also: string[], picks?:Record<string,string> }> {
   const { input: cleanInput, conversation } = buildDetectFlowRequest(input, engine.lastChatTurn, []);
-  const built = groups ? buildGroupedReply(cleanInput, conversation, question, choices, groups, questions, agreements) : gate ? buildReplyGate(cleanInput, gate, choices) : rules ? buildReplyRankRules(cleanInput, conversation, rules, choices) : buildReplyRank(cleanInput, conversation, question, choices, { reasonFor, concern, shape });
+  const built = classes ? buildReplyClasses(cleanInput, conversation, question, classes, choices) : groups ? buildGroupedReply(cleanInput, conversation, question, choices, groups, questions, agreements) : gate ? buildReplyGate(cleanInput, gate, choices) : rules ? buildReplyRankRules(cleanInput, conversation, rules, choices) : buildReplyRank(cleanInput, conversation, question, choices, { reasonFor, concern, shape });
   const request = withTodaysDate(built, engine.todaysDate);
   const reply = parseStageReply(await fetchAiResponse(request.llm.system, request.llm.user, engine.aiCallback, engine.aiTimeOut, stageSchema('rank_reply', request.llm.schema), request));
   if (groups) {
@@ -3915,7 +3915,7 @@ function readResponseChoices(value: unknown): ReplyChoice[] {
     keys.add(key);
     if (choice?.parameters !== undefined && (!Array.isArray(choice.parameters) || !choice.parameters.length || choice.parameters.some((p: any) => !String(p?.name ?? '').trim() || !String(p?.description ?? '').trim()))) throw new Error(`Contextual response choice '${key}': parameters need a name and a description`);
     if (choice?.parameters_of !== undefined && (typeof choice.parameters_of !== 'string' || !choice.parameters_of.trim() || choice.parameters !== undefined)) throw new Error(`Contextual response choice '${key}': parameters_of names one flow, without parameters`);
-    return { key, label: String(choice?.label ?? '').trim() || key, ...(choice?.route === 'new_request' ? { route: 'new_request' as const } : {}), ...(choice?.after_answers === true ? { after_answers: true } : {}), ...(choice?.parameters ? { parameters: choice.parameters.map((p: any) => ({
+    return { key, label: String(choice?.label ?? '').trim() || key, ...(choice?.route === 'new_request' ? { route: 'new_request' as const } : {}), ...(choice?.after_answers === true ? { after_answers: true } : {}), ...(choice?.fact === true ? { fact: true } : {}), ...(choice?.parameters ? { parameters: choice.parameters.map((p: any) => ({
       name: String(p.name), type: String(p.type || 'string'), description: String(p.description),
       ...(p.enumNone && p.enumDescriptions ? { enum: Object.keys(p.enumDescriptions), enumDescriptions: p.enumDescriptions, enumNone: p.enumNone } : {})
     })) } : {}), ...(choice?.parameters_of ? { parameters_of: String(choice.parameters_of) } : {}) };
@@ -7755,9 +7755,11 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
         // the generic reply ranker, or a rules question
       }
       const shape = declaration?.shape ? frame.variables[declaration.shape] : undefined;
-      const grouped = shape && typeof shape === 'object' ? shape as { groups: ReplyGroup[], decline?: string, numericParameters?: Record<string,string>, questions?: Record<string,{label:string}>, agreements?: Record<string,{label:string}> } : undefined;
+      // { classes: { about } }: the reply is one of the exclusive classes (buildReplyClasses)
+      const classes = shape && typeof shape === 'object' && 'classes' in shape ? (shape as { classes: ReplyClasses }).classes : undefined;
+      const grouped = shape && typeof shape === 'object' && !classes ? shape as { groups: ReplyGroup[], decline?: string, numericParameters?: Record<string,string>, questions?: Record<string,{label:string}>, agreements?: Record<string,{label:string}> } : undefined;
       let picks: Record<string,string> | undefined;
-      try { ({ option, confident, also, picks } = await rankReply(reply,engine,question,choices,reasonFor,concern,shape === 'choice' ? 'choice' : 'noul',rules,gate,grouped?.groups,grouped?.questions,grouped?.agreements)); } catch (error) {
+      try { ({ option, confident, also, picks } = await rankReply(reply,engine,question,choices,reasonFor,concern,shape === 'choice' ? 'choice' : 'noul',rules,gate,grouped?.groups,grouped?.questions,grouped?.agreements,classes)); } catch (error) {
         // A field's own question fails open (owner 2026-12-22): with no verdict the reply is an answer, and the field's validator still reads it.
         if (gate) {
           logger.warn(`Contextual DISPATCH in '${frame.flowName}': no verdict (${(error as Error)?.message}); the reply is taken as an answer`);
@@ -7778,7 +7780,7 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
       if (option === 'new_request' && step.responseStay && frame.variables[step.responseStay] === true) {
         logger.info(`Contextual DISPATCH in '${frame.flowName}': a new request, and the question must be completed; the flow continues`);
         ranked = 'answers';
-        frame.variables[declaration!.variable] = declaration!.parameters.length ? (step.responseGate ? { stayed: true } : {}) : { key: '', stayed: true };
+        frame.variables[declaration!.variable] = declaration!.parameters.length ? (step.responseGate || (frame.variables[declaration!.shape!] as any)?.groups ? { stayed: true } : {}) : { key: '', stayed: true };
         return false;
       } else {
         // the reply may leave, or it did not ask to
@@ -7888,6 +7890,12 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
         ranked = 'answers';
         frame.variables[declaration!.variable] = declaration!.parameters.length ? { asks: true } : { key: '', asks: true };
         logger.info(`Contextual DISPATCH in '${frame.flowName}': the reply asks about the question; the flow continues`);
+        return false;
+      } else if (option === 'unknown' || option === 'stalling' || option === 'doubt' || option === 'unclear') {
+        // A classes question: the flow reads the class and takes the exit it declares for it. No flow moves here.
+        ranked = 'answers';
+        frame.variables[declaration!.variable] = { key: '', class: option };
+        logger.info(`Contextual DISPATCH in '${frame.flowName}': the reply is '${option}'; the flow takes its exit`);
         return false;
       } else if (option === 'irrelevant') {
         // The reply means nothing here: nothing is extracted, so the flow asks again, and no flow moves.

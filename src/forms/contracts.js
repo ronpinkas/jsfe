@@ -258,6 +258,15 @@ export function validateFlowContracts(flows, tools=[], {externalFlows=[],require
          if(provides.facts.some(f=>!f.public)&&(!provides.gate?.flow||![].concat(provides.gate.verified||[]).filter(Boolean).length))fail(flow.id,'private provider needs an explicit gate and verification condition');
          for(const reference of [provides.gate?.flow,provides.source?.flow])if(reference&&!ids.has(reference))fail(flow.id,`unknown provider worker ${reference}`);
          const menu=provides.menu;
+         if(provides.about!==undefined&&(typeof provides.about!=='string'||!provides.about.trim()||menu&&menu.rank_descriptions!==true))fail(flow.id,'provides.about names the class of questions answered here, with rank_descriptions: true');
+         if(provides.exits!==undefined){
+            if(!provides.about||typeof provides.exits!=='object')fail(flow.id,'provides.exits needs provides.about');
+            for(const [name,exit] of Object.entries(provides.exits)){
+               if(!['unknown','unrelated','not_understood'].includes(name))fail(flow.id,`unknown reply class ${name}`);
+               if(exit.repeat!==undefined&&exit.repeat!==true&&!(Number.isInteger(exit.repeat)&&exit.repeat>=0))fail(flow.id,`exit ${name}: repeat is a count, or true for always`);
+               if(exit.flow!==undefined&&(name!=='unknown'||!ids.has(exit.flow)))fail(flow.id,`exit ${name}: unknown worker ${exit.flow}`);
+            }
+         }
          if(menu?.rank_question_from!==undefined && (!provides.source?.result || typeof menu.rank_question_from!=='string' || !/^[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*$/.test(menu.rank_question_from)))fail(flow.id,'rank_question_from needs a field in the provider source');
          if(menu?.rank_descriptions===true){
             for(const c of [...provides.facts,...(provides.sets||[]),...(menu.choices||[]),...(menu.done?[menu.done]:[])])

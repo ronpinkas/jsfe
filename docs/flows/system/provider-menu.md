@@ -8,7 +8,10 @@
 - **Parameters:** 
   - `provides`: The provider catalog
   - `retry`: '1' on the re-ask
-- **Calls:** [ask-choice](ask-choice.md) (call), [read-provider-reply](read-provider-reply.md) (call), [answer-facts](answer-facts.md) (call), {{pm_flow}} (replace), [provider-menu](provider-menu.md) (replace)
+  - `repeats`: How often each class of reply was already answered by asking again
+  - `lead`: Said before the question asked again
+  - `lead_es`: 
+- **Calls:** [ask-choice](ask-choice.md) (call), [read-provider-reply](read-provider-reply.md) (call), [answer-facts](answer-facts.md) (call), {{pm_flow}} (replace), [provider-menu](provider-menu.md) (replace), {{pm_exit.flow}} (replace)
 - **Tools:** none
 - **Called by:** [provide-data](provide-data.md), [provider-menu](provider-menu.md), [provider-unanswered](provider-unanswered.md)
 
@@ -22,14 +25,14 @@ flowchart TD
    n1[["call ask-choice pm_q"]]
    class n1 flowstep
    n0 --> n1
-   n2["set pm_key, pm_contained, assignment_side_effect, pm_context"]
+   n2["set pm_key, pm_contained, assignment_side_effect, pm_context, pm_stay"]
    n1 --> n2
    c3{"case"}
    n2 --> c3
    b4[["call read-provider-reply"]]
    class b4 flowstep
    c3 -- "pm_contained" --> b4
-   n5["set pm_also, pm_key, pm_args, assignment_side_effect, pm_keys, pm_close, …"]
+   n5["set pm_class, pm_exit, pm_also, pm_key, pm_args, assignment_side_effect, …"]
    b4 --> n5
    c3 -- "else" --> n5
    c6{"case"}
@@ -42,29 +45,38 @@ flowchart TD
    c6 -- "pm_flow" --> b8
    b9["say: #123;#123;pm_bye#125;#125;"]
    c6 -- "pm_key === 'done'" --> b9
-   b10(["dispatch: intent detection"])
+   b10(["replace → provider-menu"])
    class b10 endstep
-   c6 -- "/[a-záéíóúüñ]/i.test(String(cargo.choiceText #124;#124; ''))" --> b10
-   b11(["replace → provider-menu"])
+   c6 -- "pm_exit && pm_exit.again" --> b10
+   b11(["replace → #123;#123;pm_exit.flow#125;#125;"])
    class b11 endstep
-   c6 -- "retry !== '1'" --> b11
-   b12["say: #123;#123;pm_sorry#125;#125;"]
-   c6 -- "else" --> b12
-   c13{"case"}
-   b7 --> c13
-   b9 --> c13
-   b12 --> c13
-   b14["say: #123;#123;anythingElse('en', pm_who)#125;#125;"]
-   c13 -- "pm_close" --> b14
-   c15{"case"}
-   b14 --> c15
-   c13 -- "else" --> c15
-   b16(["replace → provider-menu"])
-   class b16 endstep
-   c15 -- "pm_keys.length #gt; 0 && !pm_close" --> b16
+   c6 -- "pm_exit && pm_exit.flow" --> b11
+   b12(["return to host / AI"])
+   class b12 endstep
+   c6 -- "pm_class === 'unknown'" --> b12
+   b13(["dispatch: intent detection"])
+   class b13 endstep
+   c6 -- "/[a-záéíóúüñ]/i.test(String(cargo.choiceText #124;#124; ''))" --> b13
+   b14(["replace → provider-menu"])
+   class b14 endstep
+   c6 -- "retry !== '1'" --> b14
+   b15["say: #123;#123;pm_sorry#125;#125;"]
+   c6 -- "else" --> b15
+   c16{"case"}
+   b7 --> c16
+   b9 --> c16
+   b15 --> c16
+   b17["say: #123;#123;anythingElse('en', pm_who)#125;#125;"]
+   c16 -- "pm_close" --> b17
+   c18{"case"}
+   b17 --> c18
+   c16 -- "else" --> c18
+   b19(["replace → provider-menu"])
+   class b19 endstep
+   c18 -- "pm_keys.length #gt; 0 && !pm_close" --> b19
    DONE(["end (back to caller)"])
    class DONE endstep
-   c15 -- "else" --> DONE
+   c18 -- "else" --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80
