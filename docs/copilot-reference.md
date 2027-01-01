@@ -334,7 +334,7 @@ The host must preserve the decoded groups. See [the host example](../README.md).
 | `meanings` | Override a key's ranking text for this offer. A null value excludes that key from the ranking. |
 | `questions` | Map topic keys to objects with a `label` and optional `fact` for a provider answer. |
 | `agreements` | Other ways of agreeing, as `{key: {label, settles?: [fields]}}`. A pick counts as a YES read by the ranker: a firm confirmation still asks for the exact one. A field in `settles` is not asked again when the reply named nothing readable for it. |
-| `exits` | How often a reply of a class keeps the question, as `{unknown?: {repeat, say?, say_es?}, unrelated?: {repeat, say?, say_es?}}`. `unknown` is the `ask` topic: after `repeat` times it goes to the host. `unrelated` is a new request: after `repeat` times it leaves. Each has its own count; an accepted answer or correction, however it was read, an answered question, and a new start of the form set them back to zero. |
+| `exits` | How often a reply of a class keeps the question, as `{unknown?: {repeat, say?, say_es?}, unrelated?: {repeat, say?, say_es?}}`. `unknown` is the `ask` topic: after `repeat` times it goes to the host. `unrelated` is a new request: after `repeat` times it leaves. Each has its own count; an accepted answer or correction, however it was read, a definite yes or no at a confirmation, an answered question, and a new start of the form set them back to zero. |
 | `numericParameters` | Map a parameter name to the choice key requesting it directly. On other selected choices, extract that parameter only if a number remains after matching numeric keys. |
 | `decline` | Map a question to its own refusal choice as described below. |
 

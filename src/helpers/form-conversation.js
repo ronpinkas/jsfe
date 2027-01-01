@@ -187,6 +187,7 @@ export function exactConfirmationLine(action,language) {
  * confirmation) = 'yes' | 'no' | 'soft_yes' | 'changed'. before_confirm may word the next question by it. */
 export function recordConfirmOutcome(cargo,id,input,outcome) {
    const state=cargo.forms?.[id];if(!state)return true;
+   if(outcome==='yes'||outcome==='no')delete state.replyRepeats;   // a definite answer starts the reply classes' counts again
    state.confirmOutcome ||= {};state.confirmOutcome[input]=String(outcome || '');return true;
 }
 /** An input's declaration in a form (its any_of members included), or {}. */
