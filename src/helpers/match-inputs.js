@@ -9,7 +9,7 @@
  * the flows. Part of jsfe/helpers; imports only siblings.
  */
 import { matchesChoice, answerCore } from './matches-choice.js';
-import { pickChoice, amountInAnswer, isAmountAnswer, isReaderFiller, isAnswer, ANSWER_WORDS, CONFIRM_WORDS } from './answer.js';
+import { pickChoice, amountInAnswer, isAmountAnswer, isReaderFiller, isDeferralInSentence, isAnswer, ANSWER_WORDS, CONFIRM_WORDS } from './answer.js';
 import { readEmail, readPhone, readInternationalPhone, readIdentifier, emailSpans } from './contact.js';
 import { readSpokenMoney, wordsMaySay, isNumberWord, plainWord } from './spoken-money.js';
 import {readMoneyAmount,isPartialMoneyAnswer} from './money.js';
@@ -655,10 +655,16 @@ export function matchInputs(answer, candidates, current, choiceKey) {
       const choice = (fieldOf(reading).profile.choices || []).find((c) => c.key === reading.value);
       return !!choice && (reading.value === 'yes' && reading.unlocated === true || pickChoice(raw, [{ ...choice, exact: true }], false) === reading.value);
    };
+   // A NO read only from "tomorrow" or "later" inside a sentence decides nothing (2027-01-01: "when will it post if I pay tomorrow?" ended the payment).
+   const deferredInSentence = (reading) => {
+      const choice = (fieldOf(reading).profile.choices || []).find((c) => c.key === reading.value);
+      return !!choice && reading.value !== 'yes' && isDeferralInSentence(raw, fieldOf(reading).profile.template_words || [])
+         && pickChoice(raw, [{ key: 'own', phrases: choice.phrases ?? choice.words, exact: true }], false) !== 'own';
+   };
    const located = readings.filter((reading) => !reading.fallback && reading.unlocated !== true);
    const leftover = unclaimedSpans(raw, located).map(([a, b]) => raw.slice(a, b)).join(' ');
    readings = readings.filter((reading) => {
-      if (!wordChoice(reading) || wholeAnswer(reading) || reading.unlocated !== true && isReaderFiller(leftover, fieldOf(reading).profile.template_words || [])) {
+      if (!wordChoice(reading) || !deferredInSentence(reading) && (wholeAnswer(reading) || reading.unlocated !== true && isReaderFiller(leftover, fieldOf(reading).profile.template_words || []))) {
          return true;
       } else {
          refused.push({ form: reading.form, name: reading.name, value: reading.value, rule: 'unaccounted_words', spans: reading.spans });

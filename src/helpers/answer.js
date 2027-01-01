@@ -64,6 +64,7 @@ const NEGATIONS = ['no', 'not', 'nope', 'nah', 'never', 'dont', 'doesnt', 'didnt
 // Phrases that hold a negation word but agree ("no problem", "why not").
 const AGREEING = /\b(no problem|no worries|no hay problema|no te preocupes|why not|por que no|por qué no)\b/g;
 const DEFERRAL = /\b(later|tomorrow|next week|not now|not today|another time|mañana|manana|después|despues|luego|otro día|otro dia|ahora no|hoy no)\b/;
+const DEFERRAL_BESIDE = ['no', 'not', 'maybe', 'perhaps', 'tal', 'vez', 'quizas', 'quizás', 'mas', 'más', 'better', 'do', 'will', "i'll", 'hasta', 'until'];
 const AGENT_ONLY = /^(?:(?:i want|i need|i would like|id like|can i|could i|let me|please|quiero|necesito|puedo|por favor)\s+)*(?:(?:to\s+)?(?:talk|speak|hablar|comunicarme)\s+(?:to|with|con)\s+)?(?:a|an|un|una|el|la)?\s*(?:live agent|agent|representative|rep|human|operator|real person|a person|person|someone|somebody|customer service|agente|representante|humano|operador|operadora|persona|alguien|servicio al cliente|agente en vivo|gerente|manager|supervisor|asesor|asesora)(?:\s+(?:please|por favor))?$/;
 
 // Accents are not meaning here (owner 2026-10-16): text callers type "direccion" for "dirección", "si" for "sí". Both
@@ -459,6 +460,13 @@ const READER_FILLER = new Set([...CONNECTORS, ...[...COURTESY, ...ACKNOWLEDGEMEN
 export function isReaderFiller(text, templateWords = []) {
    const template = new Set(templateWords.map(normalize));
    return normalize(String(text ?? '').replace(/[^\p{L}\p{N}'\s]/gu, ' ')).split(/\s+/).filter((word) => /\p{L}/u.test(word)).every((word) => READER_FILLER.has(word) || template.has(word));
+}
+
+/** Words that put it off ("tomorrow", "más tarde") are a whole NO only when nothing but courtesy, connecting words and a NO stands beside
+ * them: "no, tomorrow", "mañana, gracias". Inside a sentence ("when will it post if I pay tomorrow?") they decide nothing. */
+export function isDeferralInSentence(text, templateWords = []) {
+   const said = normalize(String(text ?? '').replace(/[^\p{L}\p{N}'\s]/gu, ' '));
+   return DEFERRAL.test(said) && !isReaderFiller(said.replace(new RegExp(DEFERRAL.source, 'g'), ' '), [...templateWords, ...DEFERRAL_BESIDE]);
 }
 
 /**
