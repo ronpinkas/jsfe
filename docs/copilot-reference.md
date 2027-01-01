@@ -333,11 +333,12 @@ The host must preserve the decoded groups. See [the host example](../README.md).
 | `move` | Map a choice key to another field. By default it belongs to its owning input. |
 | `meanings` | Override a key's ranking text for this offer. A null value excludes that key from the ranking. |
 | `questions` | Map topic keys to objects with a `label` and optional `fact` for a provider answer. |
+| `agreements` | Other ways of agreeing, as `{key: {label, settles?: [fields]}}`. A pick counts as a YES read by the ranker: a firm confirmation still asks for the exact one. A field in `settles` is not asked again when the reply named nothing readable for it. |
 | `numericParameters` | Map a parameter name to the choice key requesting it directly. On other selected choices, extract that parameter only if a number remains after matching numeric keys. |
 | `decline` | Map a question to its own refusal choice as described below. |
 
 Reserve `route`, `agreement` and `question` as group names. The route can be `answers`, `agent`, `abort`,
-`new_request` or `irrelevant`. Agreement is `yes`, `no` or `keep`. A question can be `keep`, `ask` or a topic key.
+`new_request` or `irrelevant`. Agreement is `yes`, `no`, `keep` or a key of `agreements`. A question can be `keep`, `ask` or a topic key.
 Each field selects a key, `keep` for no requested change, or `unclear` for a change that needs clarification.
 Keep `yes`, `no` and `__agent` out of the field choices. Review corrections, questions and a bare refusal separately.
 

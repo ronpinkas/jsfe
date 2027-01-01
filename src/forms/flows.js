@@ -829,12 +829,15 @@ function confirmationGroups(config, others, decline) {
       if (!group) throw new Error('Unassigned confirmation field '+name);
       group.keys.push(c.key);
    }
-   return {decline,groups:fields.filter(g=>g.keys.length),questions:config.questions || {},numericParameters:config.numericParameters || null};
+   return {decline,groups:fields.filter(g=>g.keys.length),questions:config.questions || {},agreements:config.agreements || {},numericParameters:config.numericParameters || null};
 }
 
 function groupedReadings(cargo, form, chain, others, shape, reply, partial, collector, input) {
    const hits=[], ask=[];
    const state=cargo.forms[form], groups=reply.groups, args=reply.arguments || {};
+   // Another way of agreeing the form declares (agreements: {key:{label,settles:[fields]}}): as a YES the ranker read, and the
+   // fields it settles are not asked again when the reply named nothing readable for them (owner 2027-01-01).
+   const agreed=Object.prototype.hasOwnProperty.call(shape.agreements || {},groups.agreement) ? shape.agreements[groups.agreement] : null;
    // A plain decline belongs to the menu that asked. A correction or a question still takes precedence over a NO.
    if(shape.decline && (groups.route==='abort' || (groups.agreement==='no' && groups.question==='keep' && shape.groups.every(g=>groups[g.field]==='keep')))){
       const menu=formInputChain(cargo.forms,collector,cargo);
@@ -857,7 +860,7 @@ function groupedReadings(cargo, form, chain, others, shape, reply, partial, coll
       // would discard it, clarify before offering the revised transaction.
       if(key==='keep' && (partial || []).includes(field.field) && shape.groups.some(g=>groups[g.field]!=='keep')) ask.push(field.field);
       if(key==='keep') continue;
-      if(key==='unclear'){ ask.push(field.field); continue; }
+      if(key==='unclear'){ if(!agreed?.settles?.includes(field.field)) ask.push(field.field); continue; }
       const pick=others.find(c=>c.key===key);
       if(!pick) throw new Error('Grouped reply missing a declared choice');
       const owner=pick.owner;
@@ -895,7 +898,7 @@ function groupedReadings(cargo, form, chain, others, shape, reply, partial, coll
    const answer=(state.data.replyGroups.questions || {})[question];
    const clarify=ask.map(name=>state.specs.find(s=>s.name===name || (s.any_of||[]).some(i=>i.name===name)).name);
    return {hits,clarify,answer:answer || null,provides:answer?.fact ? state.providers : null,handoff:question==='ask' && !answer,   // a form that answers `ask` itself keeps the turn
-      outcome:hits.length || clarify.length || question!=='keep' ? 'changed' : groups.agreement==='no' ? 'no' : groups.agreement==='yes' ? 'soft_yes' : 'none'};
+      outcome:hits.length || clarify.length || question!=='keep' ? 'changed' : groups.agreement==='no' ? 'no' : groups.agreement==='yes' || agreed ? 'soft_yes' : 'none'};
 }
 
 const readConfirmReply={

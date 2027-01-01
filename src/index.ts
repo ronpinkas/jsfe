@@ -3879,9 +3879,9 @@ async function detectFlowInTwoStages(input: string, engine: Engine, flows: FlowD
  * when the host says `answers` is the default because no option cleared its cut (`fallback: true`); an answer
  * without that flag (a text model's pick, or a host that does not send it) is a confident one.
  */
-async function rankReply(input: string, engine: Engine, question: string, choices: ReplyChoice[] = [], reasonFor = '', concern = '', shape: 'noul' | 'choice' = 'noul', rules: ReplyRules | null = null, gate: ReplyGate | null = null, groups?: ReplyGroup[], questions?:Record<string,{label:string}>): Promise<{ option: ReplyOption, confident: boolean, also: string[], picks?:Record<string,string> }> {
+async function rankReply(input: string, engine: Engine, question: string, choices: ReplyChoice[] = [], reasonFor = '', concern = '', shape: 'noul' | 'choice' = 'noul', rules: ReplyRules | null = null, gate: ReplyGate | null = null, groups?: ReplyGroup[], questions?:Record<string,{label:string}>, agreements?:Record<string,{label:string}>): Promise<{ option: ReplyOption, confident: boolean, also: string[], picks?:Record<string,string> }> {
   const { input: cleanInput, conversation } = buildDetectFlowRequest(input, engine.lastChatTurn, []);
-  const built = groups ? buildGroupedReply(cleanInput, conversation, question, choices, groups, questions) : gate ? buildReplyGate(cleanInput, gate, choices) : rules ? buildReplyRankRules(cleanInput, conversation, rules, choices) : buildReplyRank(cleanInput, conversation, question, choices, { reasonFor, concern, shape });
+  const built = groups ? buildGroupedReply(cleanInput, conversation, question, choices, groups, questions, agreements) : gate ? buildReplyGate(cleanInput, gate, choices) : rules ? buildReplyRankRules(cleanInput, conversation, rules, choices) : buildReplyRank(cleanInput, conversation, question, choices, { reasonFor, concern, shape });
   const request = withTodaysDate(built, engine.todaysDate);
   const reply = parseStageReply(await fetchAiResponse(request.llm.system, request.llm.user, engine.aiCallback, engine.aiTimeOut, stageSchema('rank_reply', request.llm.schema), request));
   if (groups) {
@@ -7755,9 +7755,9 @@ async function processActivity(input: string, userId: string, engine: WorkflowEn
         // the generic reply ranker, or a rules question
       }
       const shape = declaration?.shape ? frame.variables[declaration.shape] : undefined;
-      const grouped = shape && typeof shape === 'object' ? shape as { groups: ReplyGroup[], decline?: string, numericParameters?: Record<string,string>, questions?: Record<string,{label:string}> } : undefined;
+      const grouped = shape && typeof shape === 'object' ? shape as { groups: ReplyGroup[], decline?: string, numericParameters?: Record<string,string>, questions?: Record<string,{label:string}>, agreements?: Record<string,{label:string}> } : undefined;
       let picks: Record<string,string> | undefined;
-      try { ({ option, confident, also, picks } = await rankReply(reply,engine,question,choices,reasonFor,concern,shape === 'choice' ? 'choice' : 'noul',rules,gate,grouped?.groups,grouped?.questions)); } catch (error) {
+      try { ({ option, confident, also, picks } = await rankReply(reply,engine,question,choices,reasonFor,concern,shape === 'choice' ? 'choice' : 'noul',rules,gate,grouped?.groups,grouped?.questions,grouped?.agreements)); } catch (error) {
         // A field's own question fails open (owner 2026-12-22): with no verdict the reply is an answer, and the field's validator still reads it.
         if (gate) {
           logger.warn(`Contextual DISPATCH in '${frame.flowName}': no verdict (${(error as Error)?.message}); the reply is taken as an answer`);

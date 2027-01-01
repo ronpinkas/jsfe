@@ -333,7 +333,7 @@ export function buildReplyGate(input: string, gate: ReplyGate, choices: ReplyCho
 // Each executor gets the same closed sets. A partial answer is an executor failure, never consent.
 export interface ReplyGroup { field: string; label: string; keys: string[] }
 type GroupValues = Record<string,string>;
-export function buildGroupedReply(input: string, conversation: ReplyTurn[], question: string, choices: ReplyChoice[], fields: ReplyGroup[], questionsOffered:Record<string,{label:string}>={}): ReplyRankRequest {
+export function buildGroupedReply(input: string, conversation: ReplyTurn[], question: string, choices: ReplyChoice[], fields: ReplyGroup[], questionsOffered:Record<string,{label:string}>={}, agreements:Record<string,{label:string}>={}): ReplyRankRequest {
   const base = buildReplyRank(input,conversation,question,choices);
   const questions: Record<string,{type:'choice';criteria:GroupValues;instructions:string}> = {};
   const add = (name:string, instructions:string, criteria:GroupValues) => {
@@ -347,7 +347,10 @@ export function buildGroupedReply(input: string, conversation: ReplyTurn[], ques
     new_request:'Start a different, unrelated request.',
     irrelevant:'Gibberish or background noise only.'
   });
-  add('agreement','Did the caller agree or decline?',{yes:'Says yes or agrees.',no:'Says no or declines.',keep:'Neither stated.'});
+  add('agreement','Did the caller agree or decline?',{yes:'Says yes or agrees.',
+    // Other ways of agreeing the form declares (data.replyGroups.agreements): they confirm nothing by themselves.
+    ...Object.fromEntries(Object.entries(agreements).map(([id,a])=>{ if (['yes','no','keep'].includes(id)) throw new Error('Invalid agreement: '+id); return [id,a.label]; })),
+    no:'Says no or declines.',keep:'Neither stated.'});
   add('question','Does the caller want information about this transaction?',{
     keep:'No information requested. Includes naming an option or asking to change a value, even when phrased as a question about increasing or decreasing it.',
     ask:'Asks for a fact or explanation outside the listed topics.',

@@ -27,3 +27,11 @@ assert.throws(() => decodeReplyRankLlm(JSON.stringify({ ...picks, unexpected: 'y
 assert.throws(() => buildGroupedReply('yes', [], 'Size?', options, [
   { field: 'size', label: 'size', keys: ['size_m', 'size_l'] }
 ]));
+
+// A form may declare another way of agreeing (owner 2027-01-01). Undeclared, the request is byte for byte the same.
+const fields=[{field:'size',label:'size',keys:['size_m','size_l']},{field:'color',label:'color',keys:['blue']}];
+const wished=buildGroupedReply('I want to order',[],'Medium red?',options,fields,{},{wish:{label:'Wants to go ahead.'}});
+assert.deepEqual(Object.keys(wished.systemOne.questions.agreement.criteria),['yes','wish','no','keep']);
+assert.deepEqual(Object.keys(req.systemOne.questions.agreement.criteria),['yes','no','keep']);
+assert.equal(decodeReplyRankLlm(JSON.stringify({route:'answers',agreement:'wish',question:'keep',size:'unclear',color:'keep'}),wished).groups.agreement,'wish');
+assert.throws(()=>buildGroupedReply('x',[],'Q?',options,fields,{},{yes:{label:'again'}}));
