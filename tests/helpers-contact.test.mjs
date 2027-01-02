@@ -92,10 +92,10 @@ eq(readInternationalPhone('56035214'), '', 'an account number');
 eq(readInternationalPhone('4111111111111111'), '', 'a card number (16 digits, no prefix)');
 eq(readInternationalPhone('ann@gmail.com'), '', 'an email');
 eq(readIdentifier('+52 551 234 5678', '^5\\d{6,7}$'), { kind: 'international_phone', value: '525512345678' }, 'identified as an international phone');
-// a restated number: the last complete one after a sentence break or "area code" (prod 2026-10-26 07:28)
-eq(readIdentifier('Area code 21. 213 555 0147.', '^5\\d{6,7}$'), { kind: 'phone', value: '2135550147' }, 'a false start, then the number');
+// a restated number is read when words separate the tries; a false start run into it is the reply ranker's
+eq(readIdentifier('Area code 21. 213 555 0147.', '^5\\d{6,7}$'), null, 'a false start run into the number is not exactly a number: the reply ranker decides (owner 2027-01-02)');
 eq(readIdentifier('Area code, 213 555. Area code 213-555-0147.', '^5\\d{6,7}$'), { kind: 'phone', value: '2135550147' }, 'half the number, then all of it');
-eq(readPhone('Código de área 213. 213 555 0147'), '2135550147', 'Spanish');
+eq(readPhone('Código de área 213. 213 555 0147'), '', 'the same in Spanish');
 eq(readPhone('818 451 5475. No, 323 555 0147.'), '3235550147', 'a correction: the last number');
 eq(readPhone('213.555.0147'), '2135550147', 'a dotted number is one number');
 eq(readPhone('Area code 21. 504 9590.'), '', 'no complete number anywhere');
@@ -138,4 +138,20 @@ eq(readEmail('mi correo es josé.pérez@gmail.com', { written: true }), 'jose.pe
 eq(readEmail('Ángel22@hotmail.com', { literal: true }), 'angel22@hotmail.com', 'an accent on the first letter (literal mode too)');
 eq(readEmail('Maria jose@example.com', { written: true }), 'jose@example.com', 'typed: the visible address as written');
 eq(readEmail('Maria jose@example.com'), 'mariajose@example.com', 'spoken (the default): pieces are still joined');
+// An account number given with its suffix is the account; the suffix never makes it a phone number (two callers, 2026-12-28 and 2027-01-01).
+const SHAPE = '^5\\d{6,7}$';
+for (const said of ['La cuenta, número de la cuenta es 5 4 1 3 0 0 2 4 diagonal 80.', 'my account number is 54130024 slash 80', '54130024/80', '54130024-80', '5 4 1 3 0 0 2 4 . diagonal. 8 0.']) {
+   eq(readIdentifier(said, SHAPE), { kind: 'account', value: '54130024' }, `the account, without its suffix: ${said}`);
+   eq(readPhone(said), '', `not a phone number: ${said}`);
+}
+eq(readIdentifier('576-7257', SHAPE), { kind: 'account', value: '5767257' }, 'a hyphen inside the account number is not a suffix');
+for (const [said, phone] of [['5413002480', '5413002480'], ['541-300-2480', '5413002480'], ['562 555 01-47', '5625550147'], ['1-818-555-0147', '8185550147'], ['(562) 555-0147', '5625550147']]) {
+   eq(readIdentifier(said, SHAPE), { kind: 'phone', value: phone }, `still a phone number: ${said}`);
+}
+// Digits are never put together across words, amounts, dates or broken-off tries (owner 2027-01-02): none of these holds a contact.
+for (const said of ['$5,770.05.', '$5,000 off? You do not need to spend no $5,000?', '15 to 25 miles an hour, 50 up, around 45, 15 miles an hour.', '31, 24. ¿31, 0 3 0 0?', '56. Remember 56? 2079.', '54, ¿por qué está en 1612.17?', 'Mi fecha de nacimiento es 1997, 7, 9 de septiembre de 1997.', 'el área 7 60, el teléfono 5 7 7 0 1 0 7', '9 5 2 1 3. 895213.', '5 41. 3 0 0 2 4 80 0 7 5 6.', 'La orden 8000000777 es de otra tienda', '76, 76, 53. 76, 53, 12.', '5 4. 5 4 1 3 7 4 6 3 7 4 6 3']) {
+   eq(readIdentifier(said, SHAPE), null, `no contact in: ${said}`);
+}
+eq(readIdentifier('5 62 5 5 5 0 1 4 7, mi teléfono. Y el número de cuenta es 54, 13, 00 24.', SHAPE), { kind: 'account', value: '54130024' }, 'an account given beside a phone is the account');
+eq(readIdentifier('54, 13 00, 24. 54, 13 00, 24.', SHAPE), { kind: 'account', value: '54130024' }, 'an account said twice is that account');
 console.log(`contact: ${checks} checks passed`);

@@ -14,6 +14,7 @@
  * Part of jsfe/helpers; imports its sibling numbers.js.
  */
 import { findNumbers, joinSpokenNumbers } from './numbers.js';
+import { numberAlone } from './spoken-digits.js';
 import { validatePhone } from './validators.js';
 
 // Words that introduce an address and are never part of it ("my email is", "mi correo es", "send it to").
@@ -227,23 +228,54 @@ function withoutEmail(text) {
    return blank(t, emailClaim(t).spans);
 }
 
+const SUB_ACCOUNT = /^\s*[.,]?\s*(?:\/|slash|diagonal)\s*[.,]?\s*$/i;
+const VALID_NORTH_AMERICAN = /^[2-9]\d{2}[2-9]\d{6}$/;
+
+/**
+ * The phone and account numbers in the answer, each a complete number as given; digits are never put together across words
+ * (owner 2027-01-02: a reader that joined every digit in the answer read "54130024 diagonal 80" as the phone 541-300-2480, and
+ * "$5,770.05" and half-read codes as phones). Exactly three things are read, each given
+ * once or said twice in full:
+ *   - a phone: ten digits (or 1 and ten) as one number. Inside a longer answer it must also be a valid North American number;
+ *   - an account: one number that matches the tenant's shape;
+ *   - an account with its sub account: that number, then "/", "slash" or "diagonal" (or a written hyphen), then one to three digits.
+ * A three-digit number before a seven-digit one is a phone given in parts ("area 760, phone 577 0107"), so neither is read.
+ * Anything else is not a contact: the reply goes to the reply ranker.
+ */
+function contactNumbers(text, shape) {
+   const t = withoutEmail(text).replace(/\((\d{3})\)(\s?)/g, (m, area, space) => ` ${area}${space ? ' ' : '-'}`);
+   const alone = numberAlone(t);
+   const found = alone && (northAmerican(alone) || shape?.test(alone)) ? [{ value: alone, said: t.trim().replace(/[^\d]+$/, ''), start: 0, end: t.length, restarts: [] }] : findNumbers(t);
+   const accounts = [], phones = [];
+   for (let i = 0; i < found.length; i++) {
+      const n = found[i], next = found[i + 1], before = found[i - 1];
+      const readings = [n.value, ...n.restarts.filter((d) => d + d === n.value)]; // the number, or the number said twice in full
+      const hasSub = !!next && /^\d{1,3}$/.test(next.value) && SUB_ACCOUNT.test(t.slice(n.end, next.start));
+      const hyphened = /^(\d{6,})-\d{1,3}$/.exec(n.said);
+      const inParts = n.value.length === 7 && before?.value.length === 3;
+      const account = shape && !inParts ? readings.find((d) => shape.test(d)) || (hyphened && shape.test(hyphened[1]) ? hyphened[1] : '') : '';
+      const phone = hasSub || hyphened ? '' : readings.map(northAmerican).find((d) => d && (found.length === 1 && alone ? true : VALID_NORTH_AMERICAN.test(d))) || '';
+      if (account) {
+         accounts.push(account);
+      } else if (phone) {
+         phones.push(phone);
+      } else {
+         // no phone or account number
+      }
+      i += hasSub ? 1 : 0; // the sub account is part of the number before it
+   }
+   return { accounts: [...new Set(accounts)], phones };
+}
+
 /**
  * The 10-digit North American number in the answer (a leading 1 dropped), or ''. A caller who restates the number
- * ("Area code 21. 213 555 0147.", "Area code, 213 555. Area code 213-555-0147.") is read by the last complete number
- * after a sentence break or an "area code": prod 2026-10-26 07:28, the first read as a Mexican number, the second as
- * nothing. An answer with an international prefix (+, plus, más, 00) is never split, so it stays international.
+ * ("Area code, 213 555. Area code 213-555-0147.") is read by the last complete number; a false start run into it ("21. 213
+ * 555 0147") is the reply ranker's. An answer with an international prefix (+, plus, más, 00) is read only when it is one number.
  */
 export function readPhone(text) {
-   const t = withoutEmail(text);
-   const whole = northAmerican(t.replace(/[^0-9]/g, ''));
-   if (whole) {
-      return whole;
-   } else if (/(^|[\s(])(\+|00|plus\b|m[aá]s\b)\s*\d/i.test(t)) {
-      return '';
-   } else {
-      const restated = t.split(/[.!?;](?:\s+|$)|\barea\s+code\b|\bc[oó]digo\s+de\s+[aá]rea\b/i).map((part) => northAmerican(part.replace(/[^0-9]/g, ''))).filter(Boolean);
-      return restated.length ? restated[restated.length - 1] : '';
-   }
+   const { phones } = contactNumbers(text, null);
+   const prefixed = /(^|[\s(])(\+|00|plus\b|m[aá]s\b)\s*\d/i.test(withoutEmail(text));
+   return phones.length && !(prefixed && phones.length > 1) ? phones[phones.length - 1] : '';
 }
 
 /**
@@ -271,7 +303,8 @@ export function readInternationalPhone(text) {
    } else if (prefixed) {
       return d.length >= 8 && d.length <= 15 ? d : '';
    } else {
-      return d.length >= 11 && d.length <= 13 ? d : '';
+      // one number in one or in phone groups: separate digits with pauses are not one (owner 2027-01-02)
+      return d.length >= 11 && d.length <= 13 && !/\d\.\s+\d/.test(runs[0][0]) ? d : '';
    }
 }
 
@@ -288,15 +321,16 @@ export function callerIsInternational(cargo) {
  * accountPattern (a regex source, e.g. '^5\\d{6,7}$') is the tenant's account-number shape; its digits win first.
  */
 export function readIdentifier(text, accountPattern = '') {
-   const digits = withoutEmail(text).replace(/[^0-9]/g, '');
-   let account = false;
+   let accounts = [];
    try {
-      account = !!accountPattern && new RegExp(accountPattern).test(digits);
+      accounts = accountPattern ? contactNumbers(text, new RegExp(accountPattern)).accounts : [];
    } catch {
-      account = false; // an invalid tenant pattern identifies no account
+      accounts = []; // an invalid tenant pattern identifies no account
    }
-   if (account) {
-      return { kind: 'account', value: digits };
+   if (accounts.length > 1) {
+      return null; // two account numbers: the customer is asked which
+   } else if (accounts.length === 1) {
+      return { kind: 'account', value: accounts[0] };
    } else if (readPhone(text)) {
       return { kind: 'phone', value: readPhone(text) };
    } else if (readInternationalPhone(text)) {

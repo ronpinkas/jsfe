@@ -1841,7 +1841,7 @@
         "id": "identity_contact_phone",
         "type": "SET",
         "variable": "contact_phone",
-        "value": "readPhone(contact_text) || (validatePhone(contact_digits) ? contact_digits : '')"
+        "value": "readPhone(contact_text) || readPhone(contact_digits)"
       },
       {
         "id": "identity_contact_email",
@@ -2277,7 +2277,7 @@
         "id": "identity_contact_alternatives",
         "type": "SET",
         "variable": "noop",
-        "value": "(gce_alternative === true || gce_alternative === 'true' ? true : contact_pending_index >= 0 ? (cargo.gceAlternatives=cargo.gceAlternatives.filter(function (a,i) {return i !== contact_pending_index;})) : (cargo.gceAlternatives=['account','phone','email'].includes(contact_kind) ? (function contactAlternatives(answer,kind,phone,mail) {\n   const values=answer && answer.values || {},text=String(answer && answer.raw || ''),out=[];\n   const add=(k,value)=>{const v=String(value || '').trim();if(!v)return;const key=k==='email'?v.toLowerCase():v.replace(/\\D/g,'').slice(-10);\n      if((k==='phone' && kind==='phone' && key===String(phone).replace(/\\D/g,'').slice(-10)) || (k==='email' && kind==='email' && key===String(mail).toLowerCase()))return;\n      if(!out.some(a=>a.kind===k && a.key===key))out.push({kind:k,value:k==='phone'?key:v,key});};\n   const phoneOf=v=>{const d=String(v || '').replace(/\\D/g,'');return readPhone(String(v || '')) || (validatePhone(d)?d:'');};\n   add('phone',phoneOf(values.phone));add('phone',readPhone(text));\n   add('email',values.email_address?readEmail(String(values.email_address)):'');add('email',readEmail(text,{written:true}));\n   return out;\n})(cargo.serviceAnswer,contact_kind,contact_phone,contact_mail) : [],cargo.gceTried=[]),true)"
+        "value": "(gce_alternative === true || gce_alternative === 'true' ? true : contact_pending_index >= 0 ? (cargo.gceAlternatives=cargo.gceAlternatives.filter(function (a,i) {return i !== contact_pending_index;})) : (cargo.gceAlternatives=['account','phone','email'].includes(contact_kind) ? (function contactAlternatives(answer,kind,phone,mail) {\n   const values=answer && answer.values || {},text=String(answer && answer.raw || ''),out=[];\n   const add=(k,value)=>{const v=String(value || '').trim();if(!v)return;const key=k==='email'?v.toLowerCase():v.replace(/\\D/g,'').slice(-10);\n      if((k==='phone' && kind==='phone' && key===String(phone).replace(/\\D/g,'').slice(-10)) || (k==='email' && kind==='email' && key===String(mail).toLowerCase()))return;\n      if(!out.some(a=>a.kind===k && a.key===key))out.push({kind:k,value:k==='phone'?key:v,key});};\n   add('phone',readPhone(String(values.phone || '')));add('phone',readPhone(text));\n   add('email',values.email_address?readEmail(String(values.email_address)):'');add('email',readEmail(text,{written:true}));\n   return out;\n})(cargo.serviceAnswer,contact_kind,contact_phone,contact_mail) : [],cargo.gceTried=[]),true)"
       },
       {
         "id": "identity_contact_check_key",
@@ -6451,6 +6451,10 @@
         "type": "boolean",
         "value": false
       },
+      "email_stay": {
+        "type": "boolean",
+        "value": false
+      },
       "email_readback": {
         "type": "string",
         "value": ""
@@ -6618,6 +6622,12 @@
         "value": "email_state || {question:question,question_es:question_es || question,on_file:on_file,confirm:confirm === true || confirm === 'true',attempt:Number(attempt || 0),why:why,draft:why === 'more'?String(cargo.emailDraft || ''):'',ending:'',parent_form:parent_form}"
       },
       {
+        "id": "email_stay",
+        "type": "SET",
+        "variable": "email_stay",
+        "value": "!!email_state.parent_form && formMustComplete(cargo,email_state.parent_form,'')"
+      },
+      {
         "id": "email_profiles",
         "type": "SET",
         "variable": "email_profiles",
@@ -6627,13 +6637,13 @@
         "id": "email_question",
         "type": "SET",
         "variable": "email_question",
-        "value": "email_state.why === 'ending' ? 'What comes after '+email_state.ending.split('@')[1]+'? For example, dot com.' : email_state.why === 'more' ? 'Got it. Go on.' : (email_state.attempt>0 ? email_state.why === 'retry' ? \"Okay, let's try again. \" : \"That doesn't look like an email address. \" : '')+email_state.question"
+        "value": "email_state.why === 'ending' ? 'What comes after '+email_state.ending.split('@')[1]+'? For example, dot com.' : email_state.why === 'more' ? 'Got it. Go on.' : email_state.why === 'first' ? formFirstLine(cargo,email_state.parent_form,'',false)+email_state.question : (email_state.attempt>0 ? email_state.why === 'retry' ? \"Okay, let's try again. \" : \"That doesn't look like an email address. \" : '')+email_state.question"
       },
       {
         "id": "email_question_es",
         "type": "SET",
         "variable": "email_question_es",
-        "value": "email_state.why === 'ending' ? '¿Qué sigue después de '+email_state.ending.split('@')[1]+'? Por ejemplo, punto com.' : email_state.why === 'more' ? 'Entendido. Continúe.' : (email_state.attempt>0 ? email_state.why === 'retry' ? 'De acuerdo, intentemos de nuevo. ' : 'Eso no parece un correo electrónico. ' : '')+email_state.question_es"
+        "value": "email_state.why === 'ending' ? '¿Qué sigue después de '+email_state.ending.split('@')[1]+'? Por ejemplo, punto com.' : email_state.why === 'more' ? 'Entendido. Continúe.' : email_state.why === 'first' ? formFirstLine(cargo,email_state.parent_form,'',true)+email_state.question_es : (email_state.attempt>0 ? email_state.why === 'retry' ? 'De acuerdo, intentemos de nuevo. ' : 'Eso no parece un correo electrónico. ' : '')+email_state.question_es"
       },
       {
         "id": "email_ask",
@@ -6715,7 +6725,7 @@
         "id": "email_rank_offers",
         "type": "SET",
         "variable": "email_rank_offers",
-        "value": "email_state.on_file ? [{key:'ok',label:'wants it sent to the email address on file'},{key:'another',label:'wants it sent to a different email address'}] : []"
+        "value": "email_state.on_file ? [{key:'ok',label:'wants it sent to the email address on file'},{key:'another',label:'wants it sent to a different email address'}] : email_stay ? [{key:'__agent',label:'speak with a person (a live agent)'}] : []"
       },
       {
         "id": "email_rank_clear",
@@ -6751,12 +6761,13 @@
         "id": "email_rank",
         "type": "CASE",
         "branches": {
-          "condition: email_ranked && !!email_state.on_file": {
+          "condition: email_ranked && email_rank_offers.length > 0": {
             "id": "email_rank_dispatch",
             "type": "DISPATCH",
             "onResponse": "continue",
             "responseContext": "Current question: {{email_rank_asked}}",
             "responseChoices": "email_rank_offers",
+            "responseStay": "email_stay",
             "responseVariable": "email_rank_reply",
             "outcome": "unresolved",
             "reason": "email_prompt_off_topic"
@@ -6773,7 +6784,7 @@
         "id": "email_rank_open",
         "type": "CASE",
         "branches": {
-          "condition: email_ranked && !email_state.on_file": {
+          "condition: email_ranked && !email_rank_offers.length": {
             "id": "email_rank_open_dispatch",
             "type": "DISPATCH",
             "onResponse": "continue",
@@ -6794,6 +6805,64 @@
         "type": "SET",
         "variable": "email_choice",
         "value": "email_choice || (email_ranked && email_rank_reply && email_rank_reply.key ? String(email_rank_reply.key) : '')"
+      },
+      {
+        "id": "email_rank_agent",
+        "type": "CASE",
+        "branches": {
+          "condition: email_choice === '__agent'": {
+            "id": "email_rank_agent_flow",
+            "type": "FLOW",
+            "value": "live-agent-requested",
+            "callType": "reboot"
+          },
+          "default": {
+            "id": "email_rank_agent_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "email_first_mark",
+        "type": "CASE",
+        "branches": {
+          "condition: email_stay && email_ranked && !email_choice": {
+            "id": "email_first_state",
+            "type": "SET",
+            "variable": "noop",
+            "value": "(email_state.why='first',email_state.ending='',true)"
+          },
+          "default": {
+            "id": "email_first_mark_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "email_first",
+        "type": "CASE",
+        "branches": {
+          "condition: email_stay && email_ranked && !email_choice": {
+            "id": "email_first_field",
+            "type": "FLOW",
+            "value": "ask-email",
+            "callType": "replace",
+            "parameters": {
+              "email_state": "{{email_state}}"
+            },
+            "initializeDefaults": true
+          },
+          "default": {
+            "id": "email_first_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
       },
       {
         "id": "email_parse",
@@ -7027,6 +7096,7 @@
             "onResponse": "continue",
             "responseContext": "Current question: {{email_rb_asked}}",
             "responseChoices": "email_rb_offers",
+            "responseStay": "email_stay",
             "responseVariable": "email_rb_reply",
             "outcome": "unresolved",
             "reason": "email_readback_off_topic"
@@ -7044,6 +7114,46 @@
         "type": "SET",
         "variable": "email_rb_pick",
         "value": "email_rb_pick || (email_rb_reply && email_rb_reply.key ? String(email_rb_reply.key) : '')"
+      },
+      {
+        "id": "email_rb_first_mark",
+        "type": "CASE",
+        "branches": {
+          "condition: email_stay && email_new && !email_rb_pick && !!email_rb_reply": {
+            "id": "email_rb_first_state",
+            "type": "SET",
+            "variable": "noop",
+            "value": "(email_state.readback=email_found,email_state.confirm=true,true)"
+          },
+          "default": {
+            "id": "email_rb_first_mark_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
+      },
+      {
+        "id": "email_rb_first",
+        "type": "CASE",
+        "branches": {
+          "condition: email_stay && email_new && !email_rb_pick && !!email_rb_reply": {
+            "id": "email_rb_first_field",
+            "type": "FLOW",
+            "value": "ask-email",
+            "callType": "replace",
+            "parameters": {
+              "email_state": "{{email_state}}"
+            },
+            "initializeDefaults": true
+          },
+          "default": {
+            "id": "email_rb_first_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
       },
       {
         "id": "email_readback_wrong",
