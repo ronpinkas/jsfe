@@ -26,9 +26,9 @@ mind and questions in the middle of a task. But it guesses, and a guess is never
 asks for a clear YES and charges the card once. But a classic script is rigid: one question at a time, one expected
 answer, and anything else is "Sorry, I didn't understand."
 
-JSFE joins the two. **The flow owns the transaction; the AI helps only with understanding language, and every AI
-decision is a choice from a short closed list that the flow then checks.** The AI never writes a value into a
-payment, never confirms a charge and never decides what the business does.
+JSFE joins the two. **The flow owns the transaction; the AI helps only with understanding language.** A model either
+picks from a short closed list or copies a value out of the caller's words, and the flow checks both. A model never runs
+an action, never confirms a charge and never decides what the business does.
 
 ## 2. The big picture
 
@@ -44,7 +44,7 @@ flowchart LR
 
 - **The host** is your application: it owns the channels (phone, text, web), credentials, storage, model
   configuration and turn order. It calls `engine.updateActivity(...)` once per caller message and saves the session the
-  engine returns.
+  engine returns. It also tells the engine what only it can know ([what the host supplies](#what-the-host-supplies)).
 - **The engine** runs flows. It decides whether the message belongs to a flow in progress, starts a new flow, or hands
   the turn back to the host.
 - **Models** are reached only through the host's `aiCallback`. The engine builds every question it asks a model, and
@@ -91,7 +91,7 @@ Steps are the machine code. Authors mostly write **declarations**, and JSFE gene
 | **Worker** | a few explicit steps | a small reusable task (a calculation, a lookup, a handoff) |
 
 **Forms: any order, one question at a time.** A form lists its inputs once. The engine loops: find the first missing
-input, ask it, store whatever the answer actually contained, repeat. Because of that loop, a caller who says
+input, ask it, store whatever the answer contained, repeat. Because of that loop, a caller who says
 everything at once, answers a later question early, corrects an earlier answer, or comes back after a detour needs no
 special code:
 
@@ -122,12 +122,12 @@ menu offered after an answer. "When is it due?" gets the due date, not a summary
 **Performers: actions with guard rails.** A performer is a form plus a declared action:
 
 ```json
-"performs": [{
+{ "performs": [{
   "action": "bill_payment", "effect": "charge", "subject": "form.data.account",
   "gate": { "flow": "verify-caller", "verified": ["cargo.verified"] },
   "flow": "payment-execute", "confirm": { "exact": true },
   "outcomes": { "ok": "resolved", "failed": "unresolved", "unknown": "unresolved" }
-}]
+}] }
 ```
 
 From that, JSFE refuses to run the action without the gate, binds the confirmation to the exact request the caller
@@ -138,12 +138,30 @@ for every action: the action is claimed once, a result that is not one of the de
 and an unknown charge or cancellation is held, never repeated (only a `send` may declare an explicit retry). Where the
 payment API accepts an idempotency key, the flow passes one as a tool argument as well.
 
+**Workers JSFE ships.** The system set has ready forms and workers for the common tasks: verify a caller, collect a card,
+an address or a contact, [book an appointment](#appointments), [connect a department](#connecting-the-caller-to-a-department),
+[send a copy](#sending-a-copy), hand over to a person. Call them by id instead of writing your own.
+
 ### Shared data and shared functions
 
 A value several flows use (a catalog, a list of services, a set of phrases) is written once in the set's data entry and
 referenced as `{"$data": "path.to.value"}`; expressions read it as `$data.name`. A function several flows use is
 written once in the set's functions entry and called as `fn.name(...)`. One source means two flows can never drift
 apart.
+
+### Loading a set: compile once, share
+
+When an engine is created, JSFE compiles the declarations into steps and validates them. A host that creates an engine
+for every turn can do that work once: `prepareFlowSet(flows, tools)` returns a compiled, frozen set that any number of
+engines share. Pass it in place of the flows, with an empty tools list, because a prepared set carries its own tools.
+Nothing about a conversation lives in it: conversations stay in their sessions.
+
+### Expressions run in a sandbox
+
+Flow text is data, so the engine does not trust it as code. Every expression and every declared function runs in a small
+separate JavaScript engine (QuickJS) inside the process. It sees the flow's variables, `cargo`, and the functions the host
+approved, and nothing else: no network, no files, no host globals. An expression that runs away is stopped after a fixed
+amount of work. A flow reaches the outside world only through `CALL-TOOL`.
 
 ### How flows run other flows
 
@@ -168,9 +186,9 @@ declares `replaceTarget: true`. The `replace` then finds that waiting frame, dro
 place, so the stack is the same height on every lap. With either side missing, or no such frame waiting, it is an
 ordinary local `replace`, so a local restart of a marked flow is still available when it is what you want.
 
-```json
-{ "id": "verify-account", "replaceTarget": true, "steps": ["..."] }
-{ "id": "start_over", "type": "FLOW", "value": "verify-account", "callType": "replace", "toParent": true }
+```js
+const flow = { id: 'verify-account', replaceTarget: true, steps: [ /* … */ ] }
+const step = { id: 'start_over', type: 'FLOW', value: 'verify-account', callType: 'replace', toParent: true }
 ```
 
 **The trap: a direct call to something already running.** Forms are re-entrant: a form declares its inputs, and when one
@@ -209,6 +227,19 @@ The engine's session holds the flow stacks and `cargo`, the conversation's share
 `cargo.forms`, so a task interrupted by a question, a detour or a different request resumes from where it was when the
 caller comes back to it. The host stores the session between turns; the engine never stores anything itself.
 
+### What the host supplies
+
+A few facts belong to the host, and the engine behaves better when it has them:
+
+| The host sets | What the engine does with it |
+| --- | --- |
+| `engine.toolTimeLeft` (a function returning milliseconds, or null) | no tool call runs past the host's own deadline; with no time left the tool is not called and its `onFail` runs |
+| `engine.scheduledOutage` (`{windows, flows, tools}`) | while a window is open, the named flows do not start, the named tools are not called, and the caller hears the window's message |
+| `engine.todaysDate` (a sentence such as "Wednesday, December 9, 2026") | the reply ranker knows what "tomorrow" in an offer means when the caller answers "Wednesday" |
+| `engine.actionPersistence`, `engine.actionJournal` | where the record of a claimed action lives: a durable journal (the default) or the session alone |
+
+A window's times carry their offset, so an outage starts and ends on its own.
+
 ### Deploying while conversations are in progress
 
 A new flow set can go live while callers are in the middle of a flow. A flow's `version` decides what happens to them:
@@ -236,11 +267,12 @@ flowchart TD
    G -->|9, not a declared choice| GT[End flows: switch-to-text]
    G -->|no| R[Deterministic readers: keys, numbers, typed fields, exact phrases]
    R -->|read| V[Validate, store, ask next question]
-   R -->|not read| K[Reply ranker: a closed choice]
-   K -->|answers / a choice| V
+   R -->|not read, or nothing confirmed it| K[Reply ranker: what does this reply do?]
+   K -->|answers, or picks a choice| V
    K -->|abort| X[End flows: request cancelled]
    K -->|new_request| D[DISPATCH]
-   K -->|irrelevant| Q[Ask the question again; no flow moves]
+   K -->|asks for a fact the flow has| P[Answer it, then the question again]
+   K -->|irrelevant, not understood| Q[Ask the question again; no flow moves]
    K -->|concern| C[Say what the process does and how to cancel; ask again]
    A -->|no| D
    D --> S1[Intent detection, stage 1: which primary flow, or None]
@@ -251,20 +283,20 @@ flowchart TD
 
 ### Global keys: EXIT and keypad 9
 
-Before any reader, a waiting question checks two whole answers that work everywhere (jsfe 1.42.0):
+Before any reader, a waiting question checks two whole answers that work everywhere:
 
-- **The global exit.** `*`, EXIT, QUIT or SALIR (repeated, or with please / por favor / now / ahora; CANCEL is not one) ends
-  every flow, outcome `user_aborted`, reason `exit_requested`. The engine then starts `global-exit`: by default (1.52.0) it says the
-  process was cancelled at the caller's request, or thanks a caller whose request was already resolved, and offers more help. A tenant
-  gives the exit its own path with a flow that `wraps: "global-exit"`; a flow that declares its own exit destination (`cancel_flow`)
-  keeps it. A set with neither a wrapper nor `global-exit` keeps the generic cancel reply.
-- **Keypad 9 switches a call to text,** when the caller's number can take texts and the set has `switch-to-text`. Keypad 8
-  (language) and 0 (a person) are the host's, before the engine.
+- **The global exit.** `*`, EXIT, QUIT or SALIR (repeated, or with please / por favor / now / ahora; CANCEL is not one)
+  ends every flow, outcome `user_aborted`, reason `exit_requested`. The engine then starts `global-exit`, which says the
+  process was cancelled at the caller's request, or thanks a caller whose request was already resolved, and offers more
+  help. A tenant gives the exit its own path with a flow that `wraps: "global-exit"`; a flow that declares its own exit
+  destination (`cancel_flow`) keeps it. A set with neither gets the engine's generic cancel reply.
+- **Keypad 9 switches a call to text,** when the caller's number can take texts and the set has `switch-to-text`. An
+  amount question keeps a 9 as an amount.
 - **A declared choice wins.** A question that offers its own choice for the word (its key or a phrase is `*`, EXIT, QUIT,
-  SALIR, or 9) takes the answer, so a flow overrides a global key by declaring it. An amount question keeps a 9.
+  SALIR, or 9) takes the answer, so a flow overrides a global key by declaring it.
 
-The reply ranker's `abort` is not the global exit: a model's reading of a withdrawal ends the flows with the generic cancel
-reply.
+The reply ranker's `abort` is not the global exit: a model's reading of a withdrawal ends the flows with the generic
+cancel reply.
 
 ### Deterministic readers
 
@@ -273,128 +305,212 @@ an email, an amount, a card number, a whole-answer phrase of a choice. The rules
 
 - **The current question first.** An answer is read against the question being asked, and the inputs that question
   explicitly invites ("type NEW CARD, LINK, or a different amount" invites an amount).
-- **Out of order needs the whole signature.** A number fills another field only when the whole number fits it: a
-  fragment of a longer number fills nothing.
+- **The whole answer must be accounted for.** A number answers a `digits` question only when nothing else of substance was
+  said: courtesy, connecting words and the field's own name are fine ("my ZIP code is 90012, please"). An `exact` choice,
+  and any choice input marked `whole_phrases`, is held to the same idea: a phrase inside a longer sentence does not pick it.
+  Everything else goes to the reply ranker, which reads the sentence.
+- **Out of order needs the whole signature.** A number fills another field only when the whole number is a valid value of
+  it: a fragment of a longer number fills nothing. An input can ask for more with `confirm_out_of_order`: then its number
+  counts only beside its word ("account 5373850"), and a caller who says it alone is told how to say it.
 - **A confirmation is answered only when it is asked.** A stray "yes" never confirms anything that is not the current
   question.
 - **One part of an answer never fills two fields.** Two fields of the same form that fit the same words are asked
-  about, never ranked.
+  about, never guessed.
+- **A number of the wrong length says so.** "I heard 9 digits; a phone number has 10" helps more than a repeat.
 
-The engine records every out-of-order fill and every refused reading, so a host can log why a value was taken.
+The engine records every out-of-order fill and every refused reading, so a host can log why a value was taken. The
+[reference](copilot-reference.md#context-aware-acceptance) has the full rules.
 
 ### The reply ranker
 
-When the readers cannot read an answer that has words in it, the engine asks the **reply ranker** one question: what
-does this reply do with the question the flow asked? For ordinary replies the model picks from a closed list. Grouped replies can carry several edits together.
+When the readers cannot take an answer, the engine asks the **reply ranker** one question: what does this reply do with
+the question the flow asked? The model picks from a closed list.
 
 | Option | Meaning | What happens |
 | --- | --- | --- |
-| `answers` | the reply responds to the question | the flow continues; any value still goes through deterministic validation |
-| `choice:<key>` | the reply picks one of the question's offered choices | that choice is the answer |
+| `answers` | the reply responds to the question but picks none of its choices | the values the question declared are extracted and read; with none, the question is asked again |
+| `choice:<key>` | the reply picks one of the offered choices | that choice is the answer |
 | `abort` | the caller withdraws the request | every flow ends; the caller hears that the request was cancelled |
 | `new_request` | the caller clearly asks for something else | DISPATCH: the message goes to intent detection |
-| `irrelevant` | the reply means nothing here: a stray word, an unfinished sentence (speech to someone else on a phone line is the host preprocessor's) | the question is asked again; no flow moves |
-| `concern` | the caller expresses doubt that the current process is what they need ("It's not a new address, I'm just changing the delivery address") | offered only when a form in the chain declares `user_description`: the caller hears it, how to cancel, and the question again; no attempt is counted |
+| `irrelevant` | the reply means nothing here: a stray word, an unfinished sentence | the question is asked again; no flow moves |
+| `concern` | the caller doubts this process is what they need ("It's not a new address, I'm just changing the delivery address") | the caller hears what the process does, how to cancel, and the question again; no attempt is counted |
 
-**Saying what a process does.** A form declares `user_description` / `user_description_es` (the engine's own `{{...}}`
-expressions, its inputs in scope, '' until answered); the nearest form in the chain that declares one is used. It is never offered at a reason question. A
-top-scoring `concern` (cut 0.6) wins over a cleared choice.
+A request for a person is offered as a choice at every form question.
 
-**Introducing a form.** A form declares `introduction` / `introduction_es` (plain text, jsfe 1.102.0): what the caller is told
-before its first question, such as why the information is asked. It is said once for that form, never again when the form
-resumes, runs again after a change or asks a field again. On the web a card that draws the form shows it at its top, in place of
-a message above the card; every other channel says it. A SAY in `before` is only ever a message: a card cannot show it.
+**How sure the model must be.** Each option has its own cut, set by what a wrong pick would cost. Most need 0.5. A NO needs
+0.65, because it cancels what was being confirmed. `new_request` and `concern` need 0.6, and `irrelevant` 0.7. A choice that
+clears its cut wins over `answers` and `new_request`. If the model finds the reply to be noise more than it finds it to be
+that choice, the noise wins and the question is asked again. When nothing clears its cut, the verdict is `answers`: the
+caller said something at a question, so the safest reading is that they tried to answer it.
 
-**Options with arguments.** A declared choice may carry `parameters` (`{name,type,description}`): a pick then extracts them from the reply with the same stage as a flow's parameters, and the flow reads `{ key, arguments }`. A choice that starts a flow may name it instead (`parameters_of: "<flow id>"`), and that flow's own parameters are extracted, declared once. The pick stands when extraction finds nothing or fails. The ranker is generic, so the flow supplies the context: a form's `confirm.reply_context` says what a reply may contain. The address read-back uses this: "It's Long Beach, apartment 4" changes the city and the apartment and reads the address back, with no further question.
+**What `concern` needs.** It is offered only when a form in the chain declares `user_description`, one sentence saying what
+the process does. The nearest form that declares one speaks.
 
-### Arguments in free-form answers
+**Questions the ranker is asked in other ways.** The table above is the ordinary question: one yes/no for each option.
+Some replies need a different question:
 
-A caller rarely answers in the shape a reader expects: "Voy a hacer un pago de 100 dólares", "I'd like to fly to
-Cancún the week after Easter". The readers cannot read such a sentence, so it goes to the reply ranker. A flow can
-declare the values to look for in it (jsfe 1.36, opt-in). The ranker then decides what the reply does, the parameter
-stage (the same one that extracts a flow's arguments in intent detection) finds the values, and **the form's own
-readers decide what each value is.** The model only finds the words; every reader rule and validator still applies.
+| When | How the ranker is asked |
+| --- | --- |
+| the question shows a list and the reply names one item (`rank_shape: 'choice'`) | one choice among the items, plus "none of these", so each item is weighed against the others |
+| a field's reader took words that nothing confirmed | [what the reply does with this field](#answers-nothing-confirmed) |
+| a menu answers questions about a subject | [which class of reply this is](#reply-classes-a-menu-that-answers-questions) |
+| one reply may change several things | [one decision per field](#several-decisions-in-one-reply) |
+| a flow needs its own ordered rules | `responseRules` on a contextual DISPATCH; a reply that fits no rule goes to the host |
 
-**Where to declare them.** Each is a list of `{ name, description, type?, reads? }`:
+### Answers nothing confirmed
+
+Some fields take the caller's words as they are: a city, a description, a street. Any sentence fits them, including "Why
+do you need that?" So when the reader took words that no validator confirmed, the ranker judges the reply before the form
+accepts or refuses it. It is told three things and no more: what the form does (`process`), the question, and what the
+question expects (`argument_description`).
+
+- **An answer:** the validator's verdict stands.
+- **A stray word:** the question again.
+- **Something else, or a withdrawal:** the flow is left, and the form's progress is saved.
+- **A question about the question** ("Which order is it?"): the flow the input names in `on_question` answers it, and the
+  question follows.
+
+A value a reader recognized or a validator confirmed is never judged, and neither is a key press or a submitted card. If no
+model answers, the reply is taken as an answer and the validator still reads it. A form opts out with
+`rank_answers: false`.
+
+Related declarations, each for one situation:
+
+| Declaration | The situation |
+| --- | --- |
+| a validator returning `belongs_to: '<input>'` | "To Miami" at "Where are you flying from?": the words belong to another question, and the ranker checks that before they are stored there |
+| `contact_answer: true` | a phone or an email given inside a sentence at a question that takes either: it is extracted before the validator reads it |
+| `declinable: true` | "I don't have one" is a valid answer: the field is stored as answered, with no value (`null`) |
+| `accepts_more: true` | while another question is open, the caller adds a detail to a text already given: it is appended, and the open question is asked again |
+
+### Values inside a sentence
+
+A caller rarely answers in the shape a reader expects: "I'm going to make a payment of 100 dollars", "I'd like to fly to
+Cancún the week after Easter". An input can declare the values to look for in such a sentence. The ranker decides what the
+reply does, the same stage that extracts a flow's parameters finds the values, and **the form's own readers decide what each
+value is.** The model only finds the words; every reader rule and validator still applies.
 
 | Declared on | Extracted when | Example |
 | --- | --- | --- |
-| an input: `rank_parameters` | the ranker says the reply `answers` the question | the amount question, the travel search question |
-| the same, on a free-text input | its validator refused the answer, or kept it `unverified: true`, and the ranker says it `answers`; each value is then validated alone, and with nothing found the validator's verdict stands | "from Tijuana to Leon" at "Where are you flying from?" fills both places |
-| a profile choice: `parameters` | the ranker picks that choice: the asked question's own, or another input's option offered with it | "different amount" carries the amount |
-| a form's confirmation: `confirm.rank_parameters` | the ranker says the reply `answers` the confirmation | "No, make it 200 dollars" at "I'll charge $119.77…" |
-
-**`reads` decides which question a value answers.** With `reads: '<input>'` the value is read as that input's
-answer, wherever the question was: it can only become that input. Without `reads` it is read as the answer to the
-question asked, exactly as if the caller had said only that value, so that question's rules decide where it goes (a
-key, a sub account number, an invited amount). At a confirmation, a value without `reads` is read as a correction there.
-Use `reads` for a value the caller clearly meant for one field; leave it out for a value whose field the question's
-rules should decide.
-
-**How the values are taken:**
-
-- Each value is read by the readers as if said alone, then validated and stored like a typed answer, with the same
-  acknowledgement, attempts and confirmation. A value read at a confirmation changes the form, which is confirmed again.
-- An AMOUNT's digits come only from the caller's own words (jsfe 1.77). A model's amount (these arguments, or an
-  activation parameter intent detection extracted) is taken only where the caller said it as a whole number, read from
-  those words with their money mark (`groundAmount`); a number the caller did not say, or a piece of one ("43" in
-  "43, 4, 97"), is not taken.
-- Extraction reads the latest message and the assistant's last message only, never the caller's earlier words (jsfe
-  1.78.1): a ZIP code said at an earlier question is never taken as a later request's phone number.
-- Nothing read: the question is asked again, as without the declaration. Extraction failing behaves the same.
-- Two readings of one input that differ take nothing: the question is asked again.
-- A picked choice is applied first, then its arguments. An argument that answers the choice's own exclusive group
-  replaces it, being the more specific answer ("other amount" with $100 is the amount $100).
-- Each reading carries `origin: 'rank_argument'` and `argument: '<name>'`, so the input's validator can tell an
-  extracted value from a typed one (a tenant's amount check treats an extracted definite amount as an amount, never a
-  key or a sub account number).
-
-**Writing the descriptions.** The description is the whole instruction to the model, so it states what counts and what
-does not: "The amount the caller definitely wants to pay now … Empty when no number is meant as the amount to pay now:
-an amount already paid, owed or asked about is not one." Ask for the value as the caller said it ("as the digits they
-said, with cents only if they said cents"): the reader applies the rules, and a model that normalises a value can change
-which rule applies. Use `type: 'string'` (the default) for anything a reader reads.
-
-**Cost.** One extraction call, only on replies that already went to the ranker; a reply the readers read never reaches
-it.
+| an input: `rank_parameters` | the ranker says the reply answers the question | "from Denver to Miami" at "Where are you flying from?" fills both places |
+| a choice: `parameters` | the ranker picks that choice | "different amount" carries the amount |
+| a form's confirmation: `confirm.rank_parameters` | the ranker says the reply answers the confirmation | "No, make it 200 dollars" |
+| a choice that starts a flow: `parameters_of: '<flow>'` | the ranker picks that choice | that flow's own parameters, declared once |
 
 ```js
 { name: 'selection', exclusive: true,
   rank_parameters: [
     { name: 'amount', reads: 'amount', description: 'The amount the caller definitely wants to pay now, …' },
     { name: 'amount_candidate', description: 'A number that may be the amount to pay now but could answer another option of this question, …' }],
-  any_of: [ { name: 'option', profile: { kind: 'choice', choices: [ /* … */
+  any_of: [
+    { name: 'option', profile: { kind: 'choice', choices: [
       { key: 'amount', phrases: ['other amount', 'otro monto'], parameters: [{ name: 'amount', reads: 'amount', description: '…' }] } ] } },
     { name: 'amount', profile: { kind: 'amount', min: 0.01 } } ] }
 ```
 
-**Word readers and the ranker.** An input with `profile.whole_phrases` reads a choice from words only when the whole reply is accounted for: its phrase, another input's argument, courtesy, connecting words and the input's `template_words`. A reply with any other word goes to the ranker, so a word inside a sentence ("Quiero hacer una nueva compra" at a pay menu) never picks an option. Compound answers that carry arguments stay with the reader ("pay $50 with my Visa card"), because a picked option extracts only the arguments it declares. A proposal's confirmation offers the ranker its input's choices, so a correction ("yes, it was stolen") picks the changed candidate.
+- **`reads` decides which question a value answers.** With `reads: '<input>'` the value can only become that input.
+  Without it, the value is read as if the caller had said only that at the question asked, so the question's own rules
+  decide where it goes.
+- **An amount is read from the caller's own words** wherever they hold it. When they do not show it, the model's value is
+  taken, and the payment's confirmation reads it back before anything is charged. `said_only: true` takes an amount only
+  when the caller said that number. Use it on a choice that carries its own amount, such as "past due", so a number the
+  model made up never replaces the plan.
+- **Two readings of one input that differ take nothing,** and the question is asked again. The same happens when nothing
+  is found or the extraction fails.
+- **A picked choice is applied first, then its values.** "Other amount" with $100 becomes the amount $100.
 
-**A number that must name itself.** `input.confirm_out_of_order: {word, word_es, message, message_es}` (default off): out of order a number fills this input only beside its word, in either language ("account 5373850"). Alone it may be something else, a code said with an extra digit, so nothing is filled: the caller hears `message` (`{value}` the number, digit by digit on a call; `{word}` the word) and the current question again, which counts as an attempt at that question. It works at `collect-input` and `confirm-form` questions. Out of order a number is read, and named, only as a field it is a valid value of (owner 2026-11-23): the expiration month then year within the card window ("150" is 01/50, "300" is 03/00: neither), every other preset by its own check, a digits field by its length, an amount above zero. A number valid for several fields names each ("1230": the expiration and the security code). An amount that declares it is named too (a bare amount out of order is otherwise refused silently); `say_digits: false` says its `{value}` as a number on a call. At its own question the number needs no word. A pattern field's `asked_regex` also reads out of order beside the word ("vencimiento 0 4 3 1"); a reading of the field asked now wins over a number refused for want of its word, and no line is said. The card presets declare it on the expiration (EXPIRATION / VENCIMIENTO), the security code (SECURITY CODE / CÓDIGO DE SEGURIDAD) and the billing ZIP (owner 2026-11-17). `collect-credit-card` also checks the completed card (`validate-credit-card`): a security code whose length is not its brand's (4 for American Express, 3 for others) is asked again. `authenticate-user`'s `code_confirm` takes the same declaration for a `code_validator`, whose flow reads it with the helpers `saysConfirmWord(answer, spec)` and `confirmOutOfOrderLine(spec, value, language, voice)`.
+**Writing the descriptions.** The description is the whole instruction to the model, so it says what counts and what does
+not: "The amount the caller definitely wants to pay now. Empty when no number is meant as the amount to pay now: an amount
+already paid, owed or asked about is not one." Ask for the value as the caller said it, because the reader applies the
+rules. Extraction reads the latest message and the assistant's last message only, so a ZIP code from an earlier question is
+never taken for a phone number now. It costs one model call, only on replies that already went to the ranker.
 
-**A conflict the request carried is asked at its input (jsfe 1.74.0, owner 2026-11-17).** When values given at activation
-(nothing asked yet) compete for one exclusive group, such as an amount and a payment option, the conflict is kept on the form
-(`deferFormClarification`) and asked in place of the question of its input when the form reaches it (`takeFormClarification`,
-run-form), like a validator's line. A form that stops or ends first never asks it; a value accepted for that input or its group
-settles it. A flow that fills inputs on its own treats `formClarificationKept(cargo, form, name)` like a pending value. A
-conflict in a reply is the caller answering now and is still asked at once. Prod 2026-11-16: a payment with nothing due said so
-and, in the same reply, asked "Is 1500 your amount or your payment option?". A plan's choice may declare its money (`amount: 10.75`),
-which the group's `prepare` keeps current: the clarification stores what else was said (a sub account), runs that `prepare`, and an
-amount that is the plan's money (`sameMoney`: whole dollars match its cents, cents said are exact) is that plan, and nothing is asked
-("pay the 10 of the past due", owner 2026-12-27). When it is asked, a choice is named by its `form_client` label, never the ranker's.
+### Several decisions in one reply
 
-**An amount-shaped number is no ZIP.** `profile.refuse_amount_shape: true` (digits profile, default off): "119 19" (three digits then two) is not the field's digits out of order; at its own question it reads. Declared by the `zip` and `card_zip` presets; `card_zip` also takes a bare number out of order only beside ZIP / CÓDIGO POSTAL (`confirm_out_of_order`).
+"Yes, but the blue one in large. Is delivery free?" agrees, changes two fields and asks a question. One verdict cannot hold
+all that. A form that expects such replies declares **reply groups** (`data.replyGroups`), and the ranker then makes one
+small decision for each part:
 
-**A number asked is the whole answer** (owner 2026-11-20). At its own question a `digits` field takes its number only when the answer is accounted for: the number, courtesy and connecting words, the field's own words (name, label, template words), or a compound answer other fields read. Any other sentence is the reply ranker's: on `answers` the input's `rank_parameters` are extracted and read by the field as if said alone. A keypad entry is a whole answer. `profile.in_sentence: true` keeps reading the number anywhere in the sentence: the one-time code, where a wrong number only fails the check.
+| Part | What the ranker decides |
+| --- | --- |
+| the route | the reply answers here, withdraws, asks for something else, asks for a person, or means nothing |
+| each field (`fields`) | one of its choices, `keep` (no change) or `unclear` (a change that needs a question) |
+| agreement | yes, no, neither, or another way of agreeing the form declares (`agreements`: "the cheapest one is fine") |
+| a question | none, one of the topics the form can answer (`questions`), or another one |
 
-**A number of the wrong length says so.** A numeric field (`digits`, `phone` or `identifier` kind) that declares `digits` takes, at its own question, the one 3+ digit number of the wrong length that no other field read or refused; validation rejects it with the count heard and the count it takes (`length_message`), said with the question that re-asks. Routing is unchanged.
+Everything is applied together: the changes are validated, the question is answered, an unclear field is asked, and the
+revised offer is read back. At a confirmation nothing more is needed; any other question joins by being listed in `inputs`.
+Agreement read this way is still a model's reading, so a payment asks for the exact YES. `exits` says how many times a
+question the form cannot answer, or an unrelated request, is answered by staying before it leaves. See
+[independent decisions in one reply](copilot-reference.md#independent-decisions-in-one-reply).
 
-**A provider's menu.** The same rule applies to a menu by default (since jsfe 1.120.2; `provides.menu.whole_phrases: false` keeps a phrase anywhere): a fact's phrase answers only as the whole reply, and a phrase inside a longer sentence goes to the reply ranker, offered every fact with phrases, every action, `done` and a person. A fact pick is answered with every other fact that cleared `REPLY_ALSO_CUT` (0.6), so one sentence that asks two things hears both; an action pick runs alone. An action with `read_arguments: true` passes its flow what the reply says ("pay the past due", "pay 116 dollars"): the pick extracts that flow's own parameters from the reply, with the stage intent detection uses, and the flow starts as if detection had started it. Without it the action's flow starts with no arguments; a pick by exact phrase or key extracts nothing. `answers` and `irrelevant` fall to the menu's plain DISPATCH, which hands the turn to the host without intent detection (a Guru answers from the user context the flow set); `new_request` runs intent detection. A reply with no phrase is unchanged. `menu.unanswered` handles a question the provider cannot answer: when a reply from its own menu comes back to it through intent detection with no fact to say, the caller hears the declared apology and offer (`provider-unanswered`) instead of the same facts again.
+### Reply classes: a menu that answers questions
 
-A `current_only` choice is local to its question. A choice marked `exact` can still be offered to the model.
-A firm confirmation includes YES so the model can recognize agreement. A model YES prompts for exact confirmation.
-Only the accepted exact reply or key confirms. Separately, `confirm: {exact: true}` on an action binds execution
-to the values the caller confirmed. A revised payment therefore needs a fresh confirmation.
+After a provider answers, its menu waits for a next question: "Would you like your due date, your last payment, or to make
+a payment?" The reply can be anything. A provider that names its subject (`provides.about: "the customer's utility
+account"`) gets every worded reply sorted into exactly one class, and each class has its own exit:
+
+| Class | Example | What happens |
+| --- | --- | --- |
+| known: a fact the catalog has | "And when is it due?" | the fact is answered (two asked together are both answered), then the menu again |
+| an action or the finish of the menu | "I'll pay it now" | the action's flow starts, or the menu says goodbye |
+| unknown: another question about this subject | "Why did my rate change?" | the host's own AI answers it |
+| unrelated: anything else | "Do you sell solar panels?" | DISPATCH: intent detection reads it |
+| acknowledged | "Okay", "I see" | "Is there anything else I can help you with?" |
+| not understood: unclear, in doubt, or asking to wait | "Hmm, hold on" | the question again, up to three times; then DISPATCH. Asking to wait is never counted |
+
+`provides.exits` changes an exit for `unknown`, `unrelated` or `not_understood`: `repeat` keeps the caller at the menu that
+many times first (`true`: always), `say` is the line before the menu is asked again, and `flow` (only for `unknown`) runs a
+flow of yours instead of handing the question to the host. Each class has its own count, and an answered question starts
+the counts again.
+
+Declare only what the menu can answer. What it cannot answer is what the unknown class is for.
+
+Without `about`, a menu still reads a fact's phrase only as the whole reply and sends longer sentences to the ordinary
+ranker. An action with `read_arguments: true` also passes its flow what the reply said, so "pay the past due" starts the
+payment with that choice made.
+
+### Who reads what: options and descriptions
+
+Follow the same option from the opening message through corrections and confirmation. Each reader has a different job.
+
+| Reader | Source |
+| --- | --- |
+| Intent detection | The primary flow's `description` defines when to start it. |
+| Opening extraction | The parameter's rule and each choice's meaning: its `description`, else its `label`, else its key. `extract: false` leaves a choice out. |
+| Deterministic reader | The current profile, keys, phrases and matching rules. A partial match can hide another instruction: use `whole_reply` where the whole reply must be accounted for. |
+| Reply ranker | The offered choices: each choice's `description` at a question with `rank_descriptions: true`, else its `label`, else its key and phrases. Reply groups can override a meaning. |
+| Form card | `form_client` supplies display names. Hiding a button leaves the choice available in conversation. |
+
+Opening extraction judges each value on its own. When the values exclude each other and the caller may well have named
+none of them, give the input `extract_none`, the meaning of "none of these": they are then weighed together, and "none" is
+a real answer.
+
+**What the ranker is offered at each kind of question:**
+
+- **A form question with a `choice` profile:** its choices, the choices of the chain's other `choice` inputs the reader
+  would accept, the built-in verdicts and a person.
+- **A form question with any other profile** (`pattern`, `text`, `digits`, `amount`…): the same, without choices of its own.
+- **A flow's contextual DISPATCH** (`onResponse: "continue"`): only the step's `responseChoices`, plus the built-in
+  verdicts.
+- **A provider menu:** every fact with phrases, every action, the finish choice and a person.
+
+**The traps:**
+
+1. **An option handled only by a word list or a regex is invisible to the ranker.** Said as the whole reply, the reader
+   takes it. Inside a sentence the ranker cannot pick it, so the question is asked again. Declare the option as a choice.
+2. **Test the assembled options.** Include inherited and generated options, retries, and corrections at confirmation.
+3. **A choice description can affect two readers.** Opening extraction and the ranker may both read it, so test both when
+   you change one.
+4. **A fallback can repeat the question.** Check whether extraction supplied a usable value and whether validation
+   accepted it.
+5. **Stage 1 reads only descriptions, so a description is a routing rule.** One that reads as "any mention of X" starts its
+   flow on a question about X. Write the trigger as an action or a report, and give the near misses a `Not:`.
+6. **A reader that is too wide takes what the ranker should decide.** A reader widened to catch a phrase inside a sentence
+   also catches it where it means something else. Widen the declared options instead.
+
+**Diagnosing a wrong verdict.** Compare the actual request with the decoded result. Check the offered choices, their
+meanings and any extracted values. Then trace the accepted value through validation and confirmation.
 
 ### DISPATCH
 
@@ -405,8 +521,8 @@ the task ("OK, let's pay now"), the primary flow starts again and resumes from i
 everything again.
 
 A flow can also ask a question whose answer is open ("Describe the problem") with a **contextual DISPATCH**
-(`onResponse: "continue"`): the ranker decides whether the reply answers, withdraws, changes the subject or means nothing here, and an
-answer's fields are extracted by the same parameter extraction intent detection uses.
+(`onResponse: "continue"`): the ranker decides whether the reply answers, withdraws, changes the subject or means nothing
+here, and an answer's fields are extracted by the same parameter extraction intent detection uses.
 
 **DISPATCH is not giving up.** Sending a caller to a person (the `give-up` worker) happens only after real attempts at
 the answer ran out, or a service the flow needs failed. A caller who changed the subject is dispatched, never
@@ -426,56 +542,10 @@ Each stage is one `aiCallback` call that carries instructions for both a classif
 either, or race both. JSFE builds both sets of instructions and decodes both answers (`jsfe/host`), which keeps a
 production host and a test harness on one implementation.
 
-### Who reads what: options and descriptions
-
-Follow the same option from the opening message through corrections and confirmation. Each reader has a different job.
-
-| Reader | Source |
-| --- | --- |
-| Intent detection | The primary flow's `description` defines when to start it. |
-| Opening extraction | The parameter rule and eligible choice meanings. A generated closed choice uses `description`, then `label`, then the key for missing meanings. `extract:false` excludes a choice here. |
-| Deterministic reader | The current profile, keys, phrases and matching rules. A partial match can hide another instruction. Use `whole_reply` where the whole reply must be accounted for. |
-| Reply ranking | The offered choices. Reviewed questions opt into `rank_descriptions: true`. Otherwise ordinary choices use a label or key and phrases. Grouped offers can override meanings. |
-| Form client | `form_client` supplies display overrides. Hiding a button leaves the conversational choice available. |
-
-Use `extract_none` for one mutually exclusive opening decision where the caller may have chosen nothing.
-Use `data.replyGroups` for independent reply decisions such as size and color. Each field can stay unchanged or
-need clarification. Agreement and a request for information can coexist with changes. See [the host example](../README.md).
-
-**What the ranker is offered at each kind of question:**
-
-- **A form question with a `choice` profile:** its choices, the choices of the chain's other `choice` inputs the reader
-  would accept, and a person. Eligibility depends on the current prompt and chain.
-- **A form question with any other profile** (`pattern`, `text`, `digits`, `amount`…): no options of its own; the chain's
-  other `choice` inputs, the built-in verdicts (`answers`, `abort`, `new_request`, `irrelevant`, `concern` where
-  declared) and a person.
-- **A flow's contextual DISPATCH** (`onResponse: "continue"`): ONLY the step's `responseChoices`, plus the built-in
-  verdicts. Code after the DISPATCH that reads the reply for other options is reachable only when a reader reads them
-  first.
-- **A provider menu** (unless `whole_phrases: false`): every fact with phrases, every action, `done` and a person.
-
-**The traps, each seen in production:**
-
-1. **An option handled only by a word list or a regex is invisible to the ranker.** Said as the whole reply, the reader
-   takes it. Inside a sentence the ranker cannot pick it, so the reply becomes `answers` or `irrelevant` and the question
-   is asked again. Example (2026-11-19): "It's okay, I wanna say thank you for your time" at a product list was not
-   read as DONE, because DONE was a regex after the DISPATCH and not in its `responseChoices`. **Fix:** declare it as a
-   choice with a label.
-2. **Test the assembled options.** Include inherited and generated options, retries, and corrections at confirmation.
-   An input confirmation uses the question's ranking setting. A final form confirmation uses each correction owner's setting.
-3. **A choice description can affect two readers.** Replay opening extraction as well as replies when changing a reviewed question.
-   A label change can still affect unreviewed questions and fallbacks.
-4. **A fallback can repeat the question.** Check whether extraction supplied a usable value and whether validation accepted it.
-5. **Stage 1 reads only descriptions, so a description is a routing rule.** One that reads as "any mention of X"
-   starts its flow on a question about X. Write the trigger as an action or a report, and give the near misses a
-   `Not:` with the right flow (or None). Example (2026-11-19): "Quería saber sobre la tarjeta doblada" started a
-   damaged-card case until ServiceCase's `Not:` said that asking about one is None.
-6. **A reader that is too wide takes what the ranker should decide.** Readers are tight and exact on purpose: a whole
-   answer, or a signature that fits only one field. A reader widened to catch a phrase inside a sentence will also
-   catch it where it means something else. Widen the declared options instead, and let the ranker read the sentence.
-
-**Diagnosing a wrong verdict.** Compare the actual request with the `reply_rank` result. Check the eligible choices,
-their meanings and any extracted arguments. Then trace the accepted value through validation and confirmation.
+**Two values the request itself puts in conflict.** "Pay 1500, the full balance" gives an amount and a plan for one
+question. The form keeps the conflict and asks about it only when it reaches that question, so a form that ends first, for
+example because nothing is due, never asks. When the amount is the plan's own money, there is no conflict and nothing is
+asked.
 
 ## 5. Why the transactions stay safe
 
@@ -486,23 +556,27 @@ lives:
 | --- | --- |
 | No private fact before identity is verified | a provider's `gate` and a performer's `gate` run the verification worker and check the verified paths |
 | No value accepted unchecked | every value, whether read, extracted at activation or understood by the ranker, passes the same field validator |
-| No charge without a clear YES | a form that charges (`effect: "charge"`, which requires `confirm: { exact: true }`) confirms firmly: only confirmation words or the option's exact phrases; never offered to the ranker |
+| No charge without a clear YES | a form that charges confirms firmly: only confirmation words, the option's exact phrases or its key. The ranker may read a reply as a YES, but that YES confirms nothing: the caller hears "Exact confirmation is required for <action>." and the question again |
 | The YES confirms what the caller heard | consent is bound to the request and the input revision; changing any input invalidates it |
 | "Yes, but make it 60" is not consent | an answer with YES plus a correction or another request is not approval of the old request |
 | No guessed success | an executor reports success, failure or unknown; unknown holds the action, it is never retried as if it failed |
 | One effect, once | effects run only through `CALL-TOOL`; the session records the attempt (`lastTurnToolCalls`) and the host never rolls such a turn back |
-| No escape from a half-finished effect | `must_complete` keeps a payment's card questions in place: the ranker reads a worded reply, a pick is taken, a clear withdrawal ends the flows, and any other verdict stays, saying the form's `first_task` |
+| No escape from a half-finished effect | `must_complete` keeps a payment's card questions in place: the ranker reads a worded reply, a pick is taken, a clear withdrawal ends the flows, and any other verdict stays, saying the form's `first_task` and how to cancel |
 
 The host keeps its side of the contract: one `updateActivity` at a time per conversation; a cancelled turn is awaited,
 not abandoned; a turn that attempted a tool is never restored to its earlier session; and external effects carry an
-idempotency key where the backend supports one. The [README](../README.md) section "Host Responsibilities: Tool Calls,
-Cancellation and Concurrency" explains each rule and the production incident behind it.
+idempotency key where the backend supports one. The README section
+[Host Responsibilities](../README.md#host-responsibilities-tool-calls-cancellation-and-concurrency) explains each rule.
 
 ## 6. What the caller sees and hears
 
 ### Messages
 
 - **`SAY` and `SAY-GET`** carry `value` and a per-language variant (`value_es`); the session's language picks one.
+- **Changing language mid-flow.** The host sets the session's language and calls `restatePendingQuestion(session)`: the
+  waiting question comes back in the new language. No step runs and no attempt is counted.
+- **Introducing a form.** `introduction` is said once, before the form's first question: why the information is asked. On a
+  form card it appears at the top. A `SAY` in `before` is only ever a message, because a card cannot draw it.
 - **Voice and text differ.** A question may have written wording for text (`question_text`) and spoken wording for a
   call. On a call, offer keys ("press 1 or say YES"); in text, never say "press".
 - **Spoken values.** Helpers read amounts, dates and last-four digits naturally on a call (`amountToSpeech`,
@@ -514,18 +588,57 @@ Cancellation and Concurrency" explains each rule and the production incident beh
   whole answer. Sensitive choices are `exact`.
 - **Confirmations.** One attribute, `confirmation: "firm" | "soft"`, on all three confirmations: an input's, a form's
   `confirm`, and a proposal's policy. Declared, it is definite. Absent: firm only for a payment, soft otherwise (a
-  proposal is soft). Firm: only confirmation words. Soft: the wider YES vocabulary, and the reply ranker may pick YES.
+  proposal is soft). Firm: only the exact YES confirms. Soft: the wider YES vocabulary does, and so does a YES the reply
+  ranker reads.
+- **Corrections at a read-back.** "It's Long Beach, apartment 4" changes two fields and the form is read back again.
+  `confirm.named_fields` lets the caller correct any named field in their own words, `confirm_edit` lets them add to or
+  replace a text, and `confirm.reply_context` tells the ranker what a reply may contain.
 - **Proposals.** When the flow infers a value ("Is this the card ending in 4242?"), a proposal asks the caller to
   approve that one value. It never authorizes the final action.
 - **Questions in the middle of a task.** "When is it due?" asked while paying is answered from the provider's catalog,
   and the payment asks its question again.
 - **Menus after an answer.** A provider may offer a short menu ("To make a payment, say PAY. For a payment link, say
   LINK."). Menu choices start their flows; "no thanks" ends politely.
-- **Misses.** An answer with words that the question cannot read goes to the reply ranker; one that picks nothing is
-  asked again and counts against `max_attempts`. An answer without words (symbols, an unexpected key) is acknowledged
-  and asked again three times, and the fourth goes to DISPATCH (`max_misses`, default 4). Validator rejections count
-  against `max_attempts` (default 3), with a declared recovery (`on_exhausted`). Every question also accepts a request
-  for a person.
+- **Misses.** An answer no reader takes goes to the reply ranker. One that picks nothing is asked again and counts against
+  `max_attempts` (default 3), as a validator's rejection does; then the declared recovery runs (`on_exhausted`), or the
+  caller is offered other help. An answer with no words (a symbol, an unexpected key) has a separate count: the question is
+  asked again three times and the fourth goes to DISPATCH (`max_misses`, default 4). At a form's confirmation, the fourth
+  unclear answer ends with the offer of other help.
+
+### Form cards
+
+On the web, a form can also be drawn as a card the caller fills in. The card is a view of the same form:
+`projectForm(session)` describes the fields it is collecting now, and a submitted card goes through the same readers and
+validators as a typed answer. The caller may answer in the chat or on the card at any time.
+
+A field's `form_client` says how to draw it: a stepper, a date, a box with suggestions, ready replies, or an address. A
+`place` field suggests addresses as the caller types, and a `postal` field looks up a ZIP code; picking one fills the card's
+other address fields. The suggestions come from a service the host provides. A question with a few labelled choices and no
+card can be drawn as buttons (`projectChoices`).
+
+**Submitting a card is not consent.** The form still reads the result back and asks for the YES in the conversation. See
+[the form client](form-client.md).
+
+### Appointments
+
+The scheduling workers turn an ordinary form into a booking form. The tenant declares its own questions;
+`attachScheduling` adds the ZIP code, the calendar, the preferred time and the slot, and `schedulingChangeForms` supplies the
+reschedule and cancel forms. The caller may say "Thursday afternoon" or "the week after next", and is offered times that are
+really open. One host tool, `iag:calendar`, reads and writes the calendar. If the chosen time was taken meanwhile, other
+times are offered. A move keeps the old time until the new one is booked.
+
+### Connecting the caller to a department
+
+`transfer-to-line` offers to connect a call to one of the tenant's own departments. The flow names a **key**, such as
+`billing`, never a phone number; the host holds the numbers and the hours, and dials. Outside the hours, or when the
+conversation is not a call, the caller gets the number and hours instead. See [transfer departments](transfer-lines.md).
+
+### Sending a copy
+
+"Email me that" and "text me my statement" are served by one flow, `send-copy`. A flow registers a document it produced (or
+declares one it can produce), and the caller may then ask for that document, a recent answer, the whole conversation, or a
+link to continue on the web. Anything going to an address or number that is not the caller's own is read back and sent only
+on a YES. See [sendables](sendables.md).
 
 ### Endings
 
@@ -595,9 +708,9 @@ Caller: Yes.
 Agent:  Your payment of $70.00 was successful. Is there anything else I can help you with?
 Caller: Do you have energy-saving rebates?
 ```
-An exact YES to the current confirmation runs the charge once. The last question is not something this flow reads:
-the ranker says `new_request`, DISPATCH sends it to intent detection, no flow serves it, and the host's own AI answers
-it from the company's documents.
+An exact YES to the current confirmation runs the charge once, and the payment flow is finished. No flow is waiting for the
+last question, so it goes to intent detection; no flow serves it, and the host's own AI answers it from the company's
+documents.
 
 ## 8. Design rules worth keeping
 
@@ -622,4 +735,7 @@ it from the company's documents.
 
 - [Flow author reference](copilot-reference.md): every field, step, profile and rule, precisely.
 - [README](../README.md): engine API, `aiCallback`, intent detection, the reply ranker and host responsibilities.
+- [Engine internals](engine-internals.md): how a turn runs inside the engine, for contributors.
+- [Form client](form-client.md), [transfer departments](transfer-lines.md) and [sendables](sendables.md): the host's side
+  of each.
 - [System flows](flows/system/README.md): the shared workers, a page and a chart per flow.

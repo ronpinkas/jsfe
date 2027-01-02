@@ -14,7 +14,7 @@ cargo.transferLines = {
   store_delivery: {
     name: 'our store delivery team',            // said in a sentence ("connect you with our store delivery team")
     name_es: 'nuestro equipo de entregas',
-    phone: '1-800-440-0544',                    // as written; the worker says it with phoneToSpeech; never dialled from here
+    phone: '1-800-555-0142',                    // as written; the worker says it with phoneToSpeech; never dialed from here
     hours: 'every day from 9 AM to 5 PM, Pacific time',  // '' when the department has no schedule
     hours_es: 'todos los días de 9:00 a 17:00, hora del Pacífico',
     available: true                             // true ONLY on a call, inside the department's hours
@@ -27,19 +27,19 @@ A key the tenant did not configure is absent. Keys are `^[a-z][a-z0-9_]{1,31}$`.
 ## What the worker does
 
 Parameters: `line` (the key, required), `lead` / `lead_es` (a sentence before the offer), `confirmed` (the caller
-already asked to be connected: no question).
+already asked to be connected: no question). `no_closing` is internal: the calling flow goes on, so "anything else" is not asked.
 
 | state | the caller hears | cargo |
 |---|---|---|
-| key absent | "Sorry, I can't connect you with that team from here." + anything else | — |
-| `available` false, on a call | "{Name} can help, but I am not able to connect you at this time. Their working hours are {hours}, and their direct phone number is {phone}." + anything else | — |
-| `available` false, not a call | "You can reach {name} at {phone}, {hours}." + anything else | — |
+| key absent | "Sorry, I can't connect you with that team from here." + anything else (outcome `unresolved`, reason `no_transfer_line`) | none |
+| `available` false, on a call | "{Name} can help, but I am not able to connect you at this time. Their working hours are {hours}, and their direct phone number is {phone}." + anything else | none |
+| `available` false, not a call | "You can reach {name} at {phone}, {hours}." + anything else | none |
 | available, `confirmed` | "Connecting you with {name}." | `transferTo = key` |
 | available, asked, YES (1) | "Connecting you with {name}." | `transferTo = key` |
-| available, asked, NO (2) | "Okay. You can reach {name} at …" + anything else | — |
+| available, asked, NO (2) | "Okay. You can reach {name} at …" + anything else | none |
 
-The number is said only when no transfer happens, and on a call in words (`phoneToSpeech`: "one, eight hundred, four four
-zero, zero five four four"). On a transfer the worker RETURNs (`keepSay`, outcome `resolved`, reason `transferred`): every flow ends and the
+The number is said only when no transfer happens, and on a call in words (`phoneToSpeech`: "one, eight hundred, five five
+five, zero one four two"). On a transfer the worker RETURNs (`keepSay`, outcome `resolved`, reason `transferred`): every flow ends and the
 connecting line is the turn's reply.
 
 ## What the host must do after the engine
@@ -53,6 +53,3 @@ connecting line is the turn's reply.
 
 The wording avoids the live-agent phrases a relay may match on ("transfer you now", "a live agent"), so a host that
 detects a live-agent request from the reply text does not mistake a department transfer for one.
-
-Reference host: hy-rag-lambdas `foundation/config/transfer-lines.js` (`transferLinesForCargo`, `takeTransferRequest`,
-`resolveTransferLine`).

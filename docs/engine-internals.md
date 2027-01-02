@@ -45,8 +45,19 @@ Three facts explain most of the engine's behaviour:
 | `prepareFlowSet(flowsMenu, toolsRegistry)` | Compiles a flow set once, frozen, for a host that creates an engine per request: pass it as `flowsMenu`, with `[]` as `toolsRegistry`. It holds definitions only; session and host state stay on each engine. Prepare a new one when the flows or tools change. |
 | `initSession(userId, sessionId, language?)` | A fresh session: one empty stack, empty queue, empty `cargo`. |
 | `updateActivity(entry, session)` | The per-turn entry point. Mutates and returns the same session. |
-| `restatePendingQuestion(session)` | Re-renders the waiting SAY-GET (used after a language switch). Runs no steps. |
+| `restatePendingQuestion(session)` | Re-renders the waiting SAY-GET in the session's language (used after a language switch). Runs no steps and counts nothing; `null` when nothing waits. |
+| `endAllFlows(session, reason)` | Ends every flow as the global exit does (`user_aborted`, with this reason), starting nothing. |
 | `storedSession(session)` | A copy for persistence; `updateActivity` restores it. |
+
+Properties a host sets on the engine before a turn:
+
+| Property | Effect |
+|---|---|
+| `intentDetection` | `'single-call'` (default) or `'two-stage'`. |
+| `toolTimeLeft` | A function returning the milliseconds left for tool calls, or null. Each call and retry gets the smaller of its declared timeout and this. At zero the tool is not called and its `onFail` runs. If the function throws, the declared timeout applies. |
+| `scheduledOutage` | `{windows, flows, tools}`. During a window, a named flow does not start and a named tool is not called: every flow ends and the window's message is the reply. A malformed value throws. |
+| `todaysDate` | A sentence added to every reply-ranker request. |
+| `actionPersistence`, `actionJournal` | Where the record of a claimed action lives: `'durable'` (default) or `'session-only'`. |
 
 Session fields (`EngineSessionContext` in `index.ts`):
 
@@ -138,9 +149,10 @@ untrusted: an expression reaches only what is in scope, never the host's globals
 globals and others), every `APPROVED_FUNCTIONS` entry by name, `fn` (named functions), and the sandbox's own standard
 built-ins (no `Intl`; locale formatting and `structuredClone` are provided). Host objects are passed as live stand-ins:
 reads and writes reach the host object itself, which is how worker flows write `cargo.inputCheck` and other cargo state;
-only own properties cross. Host functions run on the host, with only their arguments and result crossing. Each
-evaluation has a 500 ms deadline; the sandbox (one per process, shared by every engine) has a 256 MB cap, and its
-globals and built-ins are frozen, so no evaluation leaves state for another.
+only own properties cross. Host functions run on the host, with only their arguments and result crossing. An
+evaluation is stopped after a fixed amount of its own work (`EXPRESSION_LIMITS.steps`, counted in executed bytecode, never
+by the clock; time inside host functions is not counted). The sandbox (one per process, shared by every engine) has a
+256 MB memory cap, and its globals and built-ins are frozen, so no evaluation leaves state for another.
 
 A flow may carry a `functions` section: named functions compiled once per process, in the same sandbox
 (`src/helpers/named-functions.js`), and called from expressions as `fn.<name>(…)`. They run inside the step that calls
@@ -207,9 +219,8 @@ Resuming: the next turn's input is stored by `setUserInputVariable`:
 - Voice, a one-key question: the key, when the whole answer is one of `0-9 * #`.
 - Voice, a digit count within the question's `digits` range: the digits only.
 - Voice, otherwise: a voice-cleanup model call.
-- Every answer is stored as given inside a `{__userInput, value}` wrapper; expressions see the unwrapped value as a
-  parameter of the sandbox, never pasted into code, so it is not escaped (since 1.87.0; before, quotes, backslashes
-  and line breaks were escaped and each reader undid part of it).
+- Every answer is stored as given inside a `{__userInput, value}` wrapper. Expressions see the unwrapped value as a
+  parameter of the sandbox, never pasted into code, so it is never escaped.
 
 The SAY-GET is popped and the loop continues with the flow's next step, typically a reader in a worker flow.
 
@@ -301,7 +312,7 @@ The ranker reads the reply against the question and the choices, and returns one
 |---|---|---|
 | "Send it to my email instead" | the choice `email` | `otp_reply = {key: 'email'}`; the flow goes on to its next step, which acts on the key. |
 | "Uh, the one ending in seven?" (a try at answering) | `answers` | `otp_reply = {key: ''}`; the flow goes on and handles it as an unreadable answer (typically asks again). |
-| "Hold on, I'm talking to my son" | `irrelevant` | `otp_reply = {key: ''}`; the flow goes on and asks the question again. Nothing ends. |
+| "The, uh" (an unfinished sentence, or a stray word) | `irrelevant` | `otp_reply = {key: ''}`; the flow goes on and asks the question again. Nothing ends. |
 | "I'm worried this is a scam" | `concern` (offered only when the step declares `responseConcern` or `responseConcernForm`; this one does not) | `otp_reply = {concern: true, concern_text}`; the flow goes on and addresses it. |
 | "Never mind, forget it" | `abort` | Every flow ends as withdrawn (`user_aborted`); the reply is the engine's `cmd_request_aborted` line. |
 | "What's my balance?" | `new_request` | The flows end and the reply goes to intent detection: a plain DISPATCH (8.1). |
@@ -324,9 +335,32 @@ the flow's next steps decide what to do with it. That is the "continue" in `onRe
    but picking it leaves like a new request. Example: while a caller is being verified, tasks that need no verification
    are offered as choices marked this way; picking one ends the verification, and intent detection starts that task.
 
-**Other step attributes.** `responseParameters` asks the ranker to extract values (an `answers` verdict then carries
-them, and a confident answer also keeps the whole reply as `verbatim`); `responseReasonFor` labels the reply as a
-reason for something; `responseConcern` (or `responseConcernForm`, a form whose description is used) tells the ranker what the process does, so it can recognise a concern about it.
+**Other step attributes.**
+
+| Attribute | Effect |
+|---|---|
+| `responseParameters` | Values to extract from an answer (a list, or the name of a variable holding one). An `answers` verdict then carries them, and a confident answer also keeps the whole reply as `verbatim`. |
+| `responseInput` | The reply to judge, when it is not the turn's own input. |
+| `responseReasonFor` | The question asks why: the ranker is offered only "gives a reason" and `new_request`. |
+| `responseConcern`, `responseConcernForm` | What the process does, as text or as the form whose `user_description` says it, so a doubt about it can be recognized. |
+| `responseShape` | The name of a variable that selects another request (below). |
+| `responseRules` | The flow's own ordered rules; a reply that fits none ends the flows and the host answers. |
+| `responseGate` | Judges whether a reply answers one field. |
+
+**Request shapes** (`src/host/reply-rank.ts`). All of them decode to one result object:
+
+| Shape | Selected by | The model decides |
+|---|---|---|
+| ordinary | default | One yes/no per verdict and per choice. |
+| choice | `responseShape` variable = `'choice'` | One choice among the options, plus none. |
+| classes | `responseShape` variable = `{classes: {about, acknowledged}}` | One class for the whole reply: a fact the menu has (then which ones), a choice, `unknown`, `new_request`, `abort`, `acknowledged`, `stalling`, `doubt` or `unclear`. |
+| groups | `responseShape` variable = `{groups, decline, questions, agreements, …}` | A route, one selection per field, agreement, and a question. |
+| rules | `responseRules` | The first rule that fits, or none. |
+| gate | `responseGate` | Answers, asks about the question, something else, withdraws, means nothing, a person, or a choice. Without a model verdict the reply is taken as an answer. |
+
+**Cuts.** In the ordinary and choice shapes an option needs 0.5; a NO 0.65; `new_request` and `concern` 0.6; `irrelevant` 0.7. Nothing clear decodes to
+`answers`. A cleared choice beats `answers` and `new_request`; `irrelevant` scored above the leading choice vetoes it.
+Classes and gates cover every reply, so the best option is the verdict, with no cut.
 
 **Mechanics.** `dispatchIfMatched` builds the ranker request from the step, `rankReply` makes the call, and the verdict
 table above is applied there. Before routing a `new_request`, the step's `recovery` is stamped. A model failure throws;
@@ -405,6 +439,9 @@ The full list is in `resolveFormInputs` (`form-state.js`); these matter most whe
 | `max_attempts` (default 3), `max_misses` (default 4), `must_complete` | Section 13. |
 | `on_exhausted`, `on_no` | Recovery workers for exhausted attempts and for a NO the question cannot read. |
 | `response` | An open answer gated by the reply ranker (`read-form-response`). |
+| `argument_description`, `on_question`, `rank_answers: false` | What the question expects, the worker that answers a question about it, and the opt-out, for an answer nothing confirmed (`gate-form-answer`). |
+| `rank_parameters`, `rank_descriptions` | Values to extract from an answer in the caller's words; choices ranked by their descriptions. |
+| `accepts_more`, `declinable`, `contact_answer` | A later detail joins an earlier text; "I don't have one" is an answer (`null`); a contact is extracted from a sentence. |
 | `digits`, `amount`, `as_spoken`, `pii` | Passed to `ask-choice` and the voice layer. |
 | `depends_on`, `reset_on`, `when`, `required_when`, `any_of` | Which input is asked next, and what an answer invalidates. |
 
@@ -423,6 +460,8 @@ rendered once, when `prepare` runs. Use `refresh` for text that must change betw
 | `introduction` | `{en, es}`, set when the form's introduction was said: it is not said again, and `projectForm` puts it on the card. |
 | `data` | Values computed for prompts and choices by `prepare` / `refresh` / `before`. |
 | `parent`, `children`, `result_input` | Sub-form links; a finished sub-form hands its values to the parent's `result_input`. |
+| `replyRepeats` | How many times each reply class has stayed at the question (`data.replyGroups.exits`; section 13). |
+| `lines` | Validator lines kept for the next question (section 14.1). |
 | `replays` | Passes of `run-form` without a caller answer; bounds runaway loops. |
 | `pending`, `seeds`, `prepared`, `confirmation`, `revision` | Readings waiting on prerequisites, activation seeds, prepare markers, the confirmed revision. |
 
@@ -464,13 +503,19 @@ Readings: `readFormAnswer` (`match-inputs.js`) splits the answer, takes out ques
 against every input of the asking form and its ancestors, so one answer can fill several fields, in any order.
 
 For a grouped reply the host returns both `option` and `groups`. The engine takes the union of the selected
-choices’ parameters, deduplicates by name and requests any needed arguments together. Form readers validate
+choices' parameters, deduplicates by name and requests any needed arguments together. Form readers validate
 the results. Agreement with edits cannot authorize a revised charge.
 See [grouped form settings](copilot-reference.md#independent-decisions-in-one-reply).
 
-Form and provider workers that use reply ranking include `gate-form-answer` (including additions to earlier text), `read-form-choice` (a choice input, or
-words no reader understood), `read-confirm-reply` (the confirmation), `read-form-response` (an open answer),
-`read-provider-reply` (a provider menu). `new_request` and `abort` leave the form (section 8.2).
+The workers that ask the reply ranker (`new_request` and `abort` leave the form, section 8.2):
+
+| Worker | Asked about |
+|---|---|
+| `read-form-choice` | A choice question, or words no reader understood. |
+| `read-confirm-reply` | The reply at a confirmation. |
+| `gate-form-answer` | A value no validator confirmed, a contact given in a sentence, words that belong to another input, a detail added to an earlier text. |
+| `read-form-response` | The reply to an open question (`response`). |
+| `read-provider-reply` | A provider menu's reply. |
 
 ---
 
@@ -482,6 +527,11 @@ words no reader understood), `read-confirm-reply` (the confirmation), `read-form
 | Limit | `max_attempts`, default 3 | `max_misses`, default 4 |
 | Cleared | A fresh activation; exhaustion. Not by a later good answer. | Any answer that was understood; a fresh activation. |
 | Under `must_complete` | Still counts and exhausts. | Never yields. |
+
+**Reply classes keep their own counts.** A provider menu passes `repeats` to itself (`provides.exits`), and a grouped form
+keeps `replyRepeats` (`data.replyGroups.exits`). Each class (unknown, unrelated, and at a menu not understood) counts
+separately; an accepted answer, a definite yes or no, or an answered question clears a form's counts. They add nothing to
+`attempts` or `misses`.
 
 Both limits are checked at the top of the next `collect-input`, which `run-form` reaches in the same turn, so the exit
 happens on the turn that reached the limit, with that turn's input.
@@ -515,9 +565,11 @@ built.
 |---|---|---|
 | (none) | | `question` |
 | `miss` | An unreadable answer | `retry` if declared, else "Sorry, I didn't catch that. " + `question` |
-| `first` | A ranker reply under `must_complete` that picked nothing | The form's first-task line + (`retry` or `question`) |
+| `first` | A ranker reply under `must_complete` that picked nothing | The form's first-task line, which says how to cancel + (`retry` or `question`) |
 | `concern` | The caller questions what the process does | The form's description and how to cancel + `question` |
 | `partial` | Digits still accumulating | "Go on." |
+| `street_name` | A house number given without its street | "What is the street name?" |
+| `email_ending` | An email given without its ending | "What comes after {provider}? For example, dot com." |
 | `invalid` | A rejected value | `retry` if declared, else `question` |
 
 This is the right place for anything that must be said about the last answer: it reaches the caller as part of the
@@ -567,6 +619,8 @@ The validator answers by writing `cargo.inputCheck`:
 | `message`, `message_es` | The rejection line, said with the form's next question (14.1). Also stored in `errors[input]`. |
 | `quiet` | Say nothing; the rejection still counts an attempt. |
 | `proposal` | A proposal descriptor (`src/helpers/form-proposals.js`). |
+| `unverified` | With `ok: true`: accepted, but not confirmed. The ranker judges the reply first (`gate-form-answer`). |
+| `belongs_to` | The name of the input these words answer. The ranker judges them against that input's question; then they are read as its answer. |
 
 A rejection then counts an attempt, sets `feedback = 'invalid'`, and keeps the message (or "That {label} doesn't look
 right.") for the form's next question this turn (14.1). If the form asks nothing more this turn, the message is never said.
@@ -616,4 +670,4 @@ choice matched, and its key becomes `cargo.choice`.
 - **A DISPATCH routes the turn's original input,** never a variable a step rewrote.
 - **One routing per turn.** A flow started by this turn's input never dispatches it again.
 - **A side effect is a CALL-TOOL,** so the host sees it in `lastTurnToolCalls`.
-- **Change behaviour behind an attribute, not by flipping a default,** unless the owner decides the default itself.
+- **Change behaviour behind an attribute, not by flipping a default.** Deployed flow sets depend on the defaults.

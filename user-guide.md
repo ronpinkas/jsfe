@@ -34,7 +34,7 @@ The **JavaScript Flow Engine** is a sophisticated, host-agnostic workflow orches
 
 ### Pluggable Architecture
 
-The engine acts as an intelligent **gatekeeper** that sits at the early ping-pong of conversational interactions:
+The engine acts as a **gatekeeper** in front of the conversation: every user message goes to it first, and the host answers only what no workflow handles:
 
 - **Intent Detection**: Uses targeted AI to analyze user input and detect actionable intents
 - **Workflow Mapping**: Maps detected intents to specific, predefined workflows 
@@ -43,7 +43,7 @@ The engine acts as an intelligent **gatekeeper** that sits at the early ping-pon
 
 ### Host-Agnostic Design
 
-The engine makes **no assumptions about its hosting environment** (Node and Browser supported) and can integrate with:
+The engine makes **no assumptions about its hosting environment** (Node and browser) and can integrate with:
 
 - **AI Chat Assistants**: ChatGPT, Claude, Gemini, or custom AI implementations
 - **Live Agent Systems**: Customer service platforms, helpdesk solutions
@@ -53,18 +53,20 @@ The engine makes **no assumptions about its hosting environment** (Node and Brow
 
 ### AI-Powered Intent Detection & Parameter Extraction
 
-The engine automatically handles intent detection through `updateActivity()`, but it goes beyond simple matching. It utilizes the AI to:
+The engine handles intent detection inside `updateActivity()`. A message that is exactly a flow's name or id (ignoring case) starts that flow without AI. For anything else it uses the AI to:
 
 1.  **Detect Intent**: Analyze the user's natural language input to find the most relevant workflow.
 2.  **Extract Parameters**: Automatically extract structured data from the prompt based on the flow's `parameters` definition.
 
 For example, if a user says *"Send $50 to Bob"* and your payment flow defines `amount` and `payee` parameters, the engine will detect the flow and pre-populate those variables with *"50"* and *"Bob"*.
 
-You can also manually invoke this logic to check for triggers without executing them:
+You can also run this detection on its own, without starting the flow:
 
 ```typescript
+import { detectFlowWithParameters } from 'jsfe';
+
 // Detect flow and extract parameters without execution
-const result = await engine.detectFlowWithParameters(userInput);
+const result = await detectFlowWithParameters(userInput, engine);
 
 if (result && result.flow) {
   console.log(`Input triggers flow: ${result.flow.name}`);
@@ -83,7 +85,7 @@ This is useful for:
 
 ## ⚠️ Critical Session Management Notice
 
-**IMPORTANT**: All code examples in this guide have been updated to reflect the correct session management pattern. The `updateActivity()` method returns an updated `EngineSessionContext` that **must be captured and used** for all subsequent calls to prevent session corruption.
+**IMPORTANT**: The `updateActivity()` method returns the updated `EngineSessionContext`, which **must be captured, persisted and used** for the next call.
 
 ### Key Pattern to Remember:
 ```javascript
@@ -96,7 +98,7 @@ if (sessionContext.response) {
 }
 ```
 
-**Never use `const` for session context** - always use `let` so you can update the reference. See the [Critical Session Management Patterns](#critical-session-management-patterns) section for comprehensive details.
+Declare the session context with `let`, not `const`, so you can update the reference. See the [Critical Session Management Patterns](#critical-session-management-patterns) section for comprehensive details.
 
 ---
 
@@ -120,6 +122,7 @@ const flowsMenu = [
   {
     id: "payment-workflow",
     name: "ProcessPayment", 
+    version: "1.0.0",
     prompt: "Process a payment",
     description: "Handle payment processing with validation",
     primary: true, // Mark as user-facing entry point flow
@@ -138,14 +141,15 @@ const flowsMenu = [
     variables: { // Optional: Define variables with initial values
       "amount": {
         "type": "string",
+        "scope": "flow",
         "description": "Payment amount",
-        "value": "" // Automatically populated from extracted parameters if found
+        "value": "" // Replaced by the extracted parameter when there is one
       }
     },
-    steps: [
-      { type: "SAY", value: "Let's process your payment." },
-      { type: "SAY-GET", variable: "amount", value: "Enter amount:" },
-      { type: "CALL-TOOL", tool: "PaymentProcessor", args: {...} }
+    steps: [ // Every step needs an id
+      { id: "intro", type: "SAY", value: "Let's process your payment." },
+      { id: "ask_amount", type: "SAY-GET", variable: "amount", value: "Enter amount:" },
+      { id: "pay", type: "CALL-TOOL", tool: "PaymentProcessor", variable: "payment_result", args: { amount: "{{amount}}" } }
     ]
   }
 ];
@@ -165,9 +169,7 @@ const toolsRegistry = [
       timeout: 10000
     },
     security: {
-      requiresAuth: true,
-      auditLevel: "critical",
-      dataClassification: "financial"
+      rateLimit: { requests: 10, window: 60000 } // Per user and tool
     },
     // Optional output contract: the shape of what the CALL-TOOL `variable` receives (after
     // responseMapping, if any). Lets flow authors and AI co-pilots read result paths
@@ -184,7 +186,7 @@ const toolsRegistry = [
 ];
 ```
 
-**`returns` is optional and never changes behaviour.** A tool with or without it runs identically.
+**`returns` is optional and never changes behavior.** A tool with or without it runs identically.
 See [Output Contract: `returns`](#output-contract-returns) for the opt-in `engine.validateToolReturns` diagnostic.
 
 #### 3. **Approved Functions Registry** - Secure Local Functions
@@ -194,39 +196,42 @@ const APPROVED_FUNCTIONS = {};
 // Define secure local functions
 async function processPayment(args) {
   // Secure payment processing logic
-  return { transactionId: "...", status: "success" };
+  return { success: true, transaction: { id: "..." } };
 }
 
 // Register approved functions
 APPROVED_FUNCTIONS['processPayment'] = processPayment;
 ```
 
-#### 4. **Global Variables** - Secure Sharing of Local Data
+#### 4. **Global Variables** - Values Shared by Every Session
 ```javascript
 const globalVariables = {
-  caller_id: "(555) 123-4567",
-  caller_name: "John Doe", 
-  thread_id: "conversation-123"
+  company_name: "Example Inc.",
+  support_hours: "9 AM to 5 PM",
+  max_amount: 5000
 };
 ```
+
+Values that belong to one conversation (a caller's number, a thread id) go in the session's
+[`cargo`](#dynamic-session-data-the-cargo-property), never here: every session of the engine reads the same globals.
 
 ### Engine Initialization
 
 Initialize the engine with all required components:
 
 ```javascript
-import { WorkflowEngine } from './jsfe.ts.js';
+import { WorkflowEngine } from 'jsfe';
 
 // Initialize the engine
-context.engine = new WorkflowEngine(
+const engine = new WorkflowEngine(
   hostLogger,           // Any logger supporting .debug/.info/.warn/.error (or null)
-  aiCallback,           // host provided access to AI function that receives <systemInstruction>, <userMessage> and returns <string response>
+  aiCallback,           // The host's AI function (see AI Callback Function), or null
   flowsMenu,            // Available workflows
   toolsRegistry,        // Tool definitions
   APPROVED_FUNCTIONS,   // Secure local functions
-  globalVariables,      // Session-wide variables (optional)
+  globalVariables,      // Values shared by every session (optional)
   validateOnInit,       // Integrity validation flag (optional, default: true)
-  language,             // Language preference (optional, 'en', 'es', etc.)
+  language,             // Default language (optional, 'en', 'es', etc.)
   aiTimeOut,            // AI timeout in milliseconds (optional, default: 2000ms)
   messageRegistry,      // Custom message templates (optional)
   guidanceConfig        // User guidance settings (optional)
@@ -242,50 +247,47 @@ The WorkflowEngine constructor accepts the following parameters in order, each s
 - **Requirements**: Must support `.debug()`, `.info()`, `.warn()`, `.error()` methods
 - **Usage**: Engine uses this for all operational logging and debugging output
 - **Example**: Winston, or custom logger implementation
-- **Nullable**: Can be `null` to disable host application logging
+- **Nullable**: `null` keeps the engine's built-in console logger
+- **Scope**: The logger belongs to the process: the last engine constructed (or `engine.logger` assigned) sets it for all
 
 **2. aiCallback** (Function)
-- **Purpose**: AI communication function for intent detection and response generation
-- **Signature**: `async (systemInstruction: string, userMessage: string) => string`
-- **Integration**: Engine calls this function when AI analysis is needed
-- **Requirements**: Must return AI response as string, handle errors gracefully
+- **Purpose**: AI communication function for intent detection and the engine's other model calls
+- **Signature**: `async (systemInstruction: string, userMessage: string, jsonSchema?: string, request?: object) => string`
+- **Requirements**: Must return the AI response as a string, or throw
+- **Nullable**: `null` runs without AI: a flow starts only on its exact name or id
 - **Details**: See dedicated AI Callback Function section below
 
 **3. flowsMenu** (FlowDefinition[])
 - **Purpose**: Array of available workflow definitions
 - **Content**: All workflows that the engine can detect and execute
 - **Validation**: Engine validates flow structure during initialization
-- **Requirements**: Each flow must have valid id, name, description, and steps
+- **Requirements**: Each flow must have an id, a name and steps, and each step an id and a type; a missing version or description is a warning
 
 **4. toolsRegistry** (ToolDefinition[])
 - **Purpose**: Array of external tool definitions for CALL-TOOL steps
 - **Content**: HTTP APIs, local functions, and mock tools available to workflows
-- **Validation**: Parameter schemas validated against OpenAI Function Calling Standard
-- **Security**: Tools define their own security levels and authentication requirements
+- **Validation**: `parameters` is a JSON Schema (the OpenAI function-calling format); arguments are checked against it at run time when `ajv` is installed
+- **Security**: Each tool declares its own authentication and rate limit
 
 **5. APPROVED_FUNCTIONS** (Object)
 - **Purpose**: Secure registry of pre-approved local JavaScript functions
-- **Security**: Only functions in this object can be executed by local-type tools
+- **Security**: Only functions in this object can be executed by local-type tools or called from flow expressions
 - **Format**: Plain object where keys are function names and values are the actual functions
-- **Validation**: Functions must match tool definitions in toolsRegistry
+- **Validation**: A local tool whose `implementation.function` is not in this object fails when it is called, not at initialization
 
 **6. globalVariables** (Record<string, unknown>, optional)
-- **Purpose**: Session-wide variables accessible to all workflows
-- **Scope**: Available to all flows in the session via variable interpolation
-- **Security**: Safe sharing of host application data with workflows
-- **Examples**: User ID, session ID, application configuration, environmental data
-- **Nature**: **STATIC** - Set during engine initialization, same for all sessions
+- **Purpose**: Variables accessible to all workflows of the engine
+- **Scope**: Available to all flows, in every session, via variable interpolation
+- **Examples**: Application configuration, company name, limits
+- **Nature**: **STATIC** - Copied during engine initialization, same for all sessions
 
 ### Alternative Setting logger: engine.logger = logger
-**hostLogger** (Logger)
-- **Purpose**: Primary logging interface for the host application
-- **Requirements**: Must support `.debug()`, `.info()`, `.warn()`, `.error()` methods
-- **Usage**: Engine uses this for all operational logging and debugging output
-- **Example**: Winston, or custom logger implementation
+
+The logger can also be replaced after construction. It takes the same four methods:
 
 ```javascript
 const logger = winston.createLogger({
-  level: process.env.LOG_LEVEL || 'warn',  // Enable debug logging to trace validation
+  level: process.env.LOG_LEVEL || 'warn',  // 'debug' traces every step and expression
   format: winston.format.printf(({ level, message }) => {
     return `${level}: ${message}`;
   }),
@@ -331,12 +333,12 @@ sessionContext.cargo.temporaryState = {
 
 **Key Differences: `globalVariables` vs `cargo`**
 
-| Feature            | `globalVariables`.            | `cargo`                       |
+| Feature            | `globalVariables`             | `cargo`                       |
 |--------------------|-------------------------------|-------------------------------|
 | **Scope**          | Engine-wide, all sessions     | Session-specific              |
 | **Mutability**     | Static, set at initialization | Dynamic, modifiable anytime   |
 | **Lifecycle**      | Exists for engine lifetime    | Exists for session lifetime   |
-| **Use Cases**      | API keys, system config.      | User data, conversation state |
+| **Use Cases**      | Shared configuration          | User data, conversation state |
 | **Access Pattern** | `{{globalVar}}`               | `{{cargo.property}}`          |
 | **Example**        | `{{app_name}}`                | `{{cargo.user.name}}`         |
 
@@ -344,41 +346,44 @@ sessionContext.cargo.temporaryState = {
 - **globalVariables**: Configuration, constants, application metadata that doesn't change
 - **cargo**: User-specific data, conversation context, dynamic state that changes during interaction
 
+Never put a credential in either: flow text can read both. Credentials belong in tool definitions or approved functions.
+The engine keeps its own state in `cargo` too (for example `cargo.forms`), so name your keys distinctly and add to the
+object rather than replacing it mid-conversation. `cargo.voice: true` marks a phone call (spoken input).
+
 **7. validateOnInit** (boolean, optional)
 - **Purpose**: Enable comprehensive flow and tool validation during initialization
 - **Default**: `true` - recommended for development and production
-- **Performance**: Set to `false` only in high-performance scenarios with pre-validated flows
-- **Output**: Detailed validation reports with errors, warnings, and success metrics
+- **Performance**: Set to `false` when the flow set was validated ahead of time
+- **Output**: Errors and warnings are **logged**; the constructor does not throw on them. Call `engine.validateAllFlows()` to read them and fail a build
 
 **8. language** (string, optional)
-- **Purpose**: User's preferred language for localized messages and prompts
+- **Purpose**: The engine's default language for localized messages and prompts
 - **Format**: ISO language code ('en', 'es', 'fr', 'de', etc.)
-- **Default**: 'en' if not specified
-- **Usage**: Engine selects appropriate prompt_xx properties from flow definitions
+- **Per session**: `engine.initSession(userId, sessionId, language)` sets one session's language, which wins over this default; `engine.setSessionLanguage(language)` changes it during a turn
+- **Default**: None. When neither is set, the engine asks the AI for the language of the message that starts a flow; messages fall back to English
+- **Usage**: Engine selects the `prompt_xx` and `value_xx` properties and the engine's own messages in that language
 
 **9. aiTimeOut** (number, optional)
 - **Purpose**: Timeout in milliseconds for AI callback function calls
-- **Default**: 2000ms (2 second) if not specified
-- **Usage**: Prevents AI calls from hanging indefinitely, providing better reliability
-- **Range**: Recommended range 1000-30000ms depending on AI service response times
+- **Default**: 2000ms if not specified
+- **Usage**: Prevents AI calls from hanging indefinitely
 - **Special Value**: Set to `0` to disable timeout (no time limit on AI calls)
-- **Error Handling**: Throws timeout error if AI call exceeds specified duration
+- **Error Handling**: An intent-detection call that exceeds it makes `updateActivity()` throw, so the host decides what to answer
 
 **10. messageRegistry** (MessageRegistry, optional)
 - **Purpose**: Custom message templates for engine-generated user messages
 - **Format**: Multi-language message registry with customizable system messages
 - **Override**: Allows customization of built-in engine messages
-- **Localization**: Supports multiple languages with fallback to default messages
+- **Localization**: A message missing from your registry falls back to the built-in English text (see [Message Registry](#message-registry---custom-templates))
 
 **11. guidanceConfig** (GuidanceConfig, optional)
-- **Purpose**: Configuration for user guidance and help messages
-- **Features**: Controls how and when the engine provides user assistance
-- **Modes**: Append, prepend, template, or none for guidance integration
-- **Context**: Different guidance for general vs. payment/financial workflows
+- **Purpose**: The short hint the engine adds when a flow starts ("You can also 'cancel flow' or request 'help'.")
+- **Default**: enabled, `mode: 'prepend'`
+- **Details**: See [GuidanceConfig](#guidanceconfig---advanced-user-assistance)
 
 ### AI Callback Function
 
-The `aiCallback` parameter provides the engine access to your AI system for intent detection and workflow triggering. Here's a minimal implementation example:
+The `aiCallback` parameter gives the engine access to your AI system. A minimal implementation:
 
 ```javascript
 // Minimal AI callback implementation.
@@ -419,33 +424,31 @@ async function aiCallback(systemInstruction, userMessage, jsonSchema) {
 
 **AI Callback Interface:**
 - **Input**: `systemInstruction` (string), `userMessage` (string), optional `jsonSchema` (string), and
-  optional `request` (object — intent detection only, see below)
+  optional `request` (object, see below)
 - **Output**: AI response as a string
-- **Purpose**: Analyzes user input to detect workflow intents and generate responses
-- **Integration**: The engine calls this function when it needs AI analysis for intent detection
+- **When it is called**: intent detection; judging a reply at a contextual [DISPATCH](#dispatch-steps---hand-the-input-back-to-intent-detection);
+  a CALL-TOOL without `args` whose arguments nothing else supplies; cleaning a spoken answer (`cargo.voice`); detecting the
+  language of a session that has none
+- **Errors**: Throw when the model fails. The engine reports a failed intent detection to the host by throwing from
+  `updateActivity()`
 
 **How the Engine Generates Input Arguments:**
-- **`systemInstruction`**: Dynamically generated by the engine based on:
-  - Available flow definitions and their descriptions
-  - Current session context and active flows
-  - Current conversation state and collected variables
-- **`userMessage`**: Intelligently composed by the engine, including:
-  - The actual user input/prompt
-  - Relevant contextual information from the conversation
-  - Session state and variables needed for intent analysis
+- **`systemInstruction`**: The task, its rules, and the JSON shape of the answer.
+- **`userMessage`**: The user's input, the last user and assistant messages, and what the task needs: for intent detection,
+  the flows that may start, with their descriptions and parameters.
 
-Both parameters are carefully engineered by the engine to work together for optimal intent detection. The engine automatically constructs comprehensive, context-aware prompts that provide the AI with all necessary information for accurate workflow selection and response generation. Your aiCallback implementation only needs to send these pre-constructed arguments to your AI service and return the response.
+Your aiCallback only needs to send these to your AI service and return the response.
 
-**The structured `request` argument (intent detection only):**
-For intent detection — and only there — the engine passes a 4th argument: the same call in
-structured form, so a host can answer it with a classifier instead of a text model.
+**The structured `request` argument:**
+For intent detection, and for judging a reply, the engine passes a 4th argument: the same call in structured form, so a host
+can answer it with a classifier instead of a text model.
 
 ```javascript
 async function aiCallback(systemInstruction, userMessage, jsonSchema, request) {
   if (request?.task === 'detect_flow') {
-    // request.input         — the user input, exactly as in <user-input>
-    // request.conversation  — the last user/assistant turn: [{ role, content }], oldest first; [] when none
-    // request.flows         — [{ id, name, description, parameters: [{ name, description, type?, enum? }] }]
+    // request.input         - the user input, exactly as in <user-input>
+    // request.conversation  - the last user/assistant turn: [{ role, content }], oldest first; [] when none
+    // request.flows         - [{ id, name, description, parameters: [{ name, description, type?, enum? }] }]
     // Reply exactly as the text path does: a JSON string { flowName, parameters }, flowName being a
     // flow's name (or "None"). The engine validates it the same way, enums included.
   }
@@ -454,10 +457,15 @@ async function aiCallback(systemInstruction, userMessage, jsonSchema, request) {
 ```
 
 `systemInstruction` and `userMessage` are still the complete text prompt on that call, so a host can
-run its text model alongside the classifier (for example, for free-text parameters). A callback that
-ignores the 4th argument behaves exactly as before; every other call still receives three arguments.
+run its text model alongside the classifier (for example, for free-text parameters), and a callback may
+ignore the 4th argument. Other calls (voice cleanup, language detection, tool arguments) receive no `request`.
 
-**Host helpers — `jsfe/host`:**
+**Two-stage intent detection (optional):** with `engine.intentDetection = 'two-stage'` the engine first asks which flow
+the message starts, from the descriptions alone (`detect_flow`, `request.stage === 1`), then asks for the chosen flow's
+parameters (`extract_parameters`). Use it when flows are many or their parameters are long. The default, `'single-call'`,
+asks both at once.
+
+**Host helpers (`jsfe/host`):**
 Pure functions for the host side of `aiCallback`, so a production host and a local test harness
 share one implementation. Loading `jsfe/host` never loads the engine.
 
@@ -474,7 +482,7 @@ const body = buildAiRequest(
   a JSON `response_format` wrapper (e.g. `{type: 'json_schema', json_schema: {name: 'detect_flow', …}}`),
   a plain-text schema description on the tool-argument path, or nothing at all (voice cleanup,
   language detection). Returns the parsed wrapper, or `null` for the last two.
-  **`schemaName(jsonSchema)`** returns its `json_schema.name` (`detect_flow` or `intent_analysis`), or `null`.
+  **`schemaName(jsonSchema)`** returns its `json_schema.name` (`detect_flow`, `extract_parameters` or `rank_reply`), or `null`.
 - **`buildAiRequest(model, systemInstruction, userMessage, jsonSchema)`**: `model` is
   `{ name, reservedReplySize?, tokenParam?, supportsSchema?, fixedSampling?, extraParams? }`.
   - `tokenParam` names the token-cap field (default `max_tokens`).
@@ -488,10 +496,10 @@ const body = buildAiRequest(
   `freeTextParameters`, `mergeTextParameters` and `INTENT_YES_THRESHOLD` (0.5) map the structured
   `request` to System One questions and the answers back to `{ flowName, parameters }`. The host
   sends the requests and owns the HTTP, the key and the timeouts.
-  - (The single-call mapping; two-stage detection uses `buildFlowStage`: one `choice` among the primaries and one
-    `any` noul.) **Stage 1** asks one probability per flow and picks the highest if it reaches the threshold,
-    else `"None"`.
-  - **Stage 2**, for the chosen flow only, asks one per enum value and one per boolean parameter.
+  - These map the single-call request. Flow choice asks one probability per flow and picks the highest if it reaches
+    the threshold, else `"None"`. A two-stage request needs no mapping: it carries its own System One questions in
+    `request.systemOne` and the text prompt in `request.llm`.
+  - Parameters, for the chosen flow only, ask one probability per enum value and one per boolean parameter.
     Below the threshold a parameter is omitted (the flow asks for it), never set to `false`.
   - An unanswered question makes the decoder throw, so the host can fall back to a text model.
   - Free-text parameters are not the classifier's (`freeTextParameters`). `mergeTextParameters`
@@ -503,7 +511,7 @@ You can integrate any AI service (Claude, Gemini, local LLMs, etc.) by implement
 
 ### Flow Definition Structure
 
-Each workflow is defined using a comprehensive FlowDefinition interface that supports localization, metadata, and declarative configuration:
+Each workflow is a `FlowDefinition`:
 
 ```typescript
 interface FlowDefinition {
@@ -513,6 +521,11 @@ interface FlowDefinition {
   version: string;                     // Flow version for compatibility
   steps: FlowStep[];                   // Array of executable flow steps
   primary?: boolean;                   // Optional: Marks this as a primary (user-facing) flow
+  channels?: ('voice' | 'text')[];     // Optional: channels on which intent detection may start it (default: every channel)
+  interruptable?: boolean;             // Optional: another flow's intent may interrupt this one (default: false)
+  scope?: 'shared' | 'isolated';       // Optional: 'isolated' gives a called flow its own variables (default: 'shared')
+  parameters?: FlowParameterDefinition[]; // Optional: values intent detection extracts, or a calling flow passes
+  parameterInstructions?: string;      // Optional: extraction rules spanning several parameters (two-stage detection)
   wraps?: string;                      // Optional: id or name of a shared flow this one is the entry point for (Wrapper Flows)
   
   // Localization Support
@@ -546,18 +559,19 @@ interface FlowDefinition {
 - **Flow Classification**: `primary` property distinguishes user-facing entry points from helper sub-flows
   - `primary: true`: User-facing workflows that can be directly triggered by user input
   - `primary: false` or omitted: Helper/sub-flows called by other flows, not directly accessible
-  - **Validation Impact**: Only primary flows are validated as top-level workflows during initialization
-  - **AI Detection**: Only primary flows are considered for intent detection and user interaction
-- **Wrapper Flows** (`wraps`, jsfe 1.4.0): a tenant's thin entry point over a shared flow, without copying it.
+  - **Validation Impact**: Primary flows are validated at initialization, each with every flow it reaches
+  - **AI Detection**: Only primary flows are offered to the AI. A message that is exactly any flow's name or id starts it
+  - If no flow is marked `primary`, all of them are offered, and validation starts from those no other flow calls
+- **Wrapper Flows** (`wraps`): a tenant's thin entry point over a shared flow, without copying it.
   - A flow with `wraps: "<id or name>"` takes the wrapped flow's place in intent detection: the wrapped flow loses
     `primary` and stays callable as a worker (a FLOW step, or its exact name).
   - The wrapper takes the wrapped flow's `description`, `parameters`, prompts and `primary` flag unless it declares its
     own, so intent detection reads one description, kept in one place.
   - The wrapper's steps do the tenant's own work, then call the wrapped flow with arguments of their own. Example:
-    A retailer's `acme-track-order` wraps `shopify-ql-track-order`, looks the caller up by caller ID, and passes the first
+    a retailer's `acme-track-order` wraps `shopify-ql-track-order`, looks the caller up by caller ID, and passes the first
     name as `caller_name` for the opening.
   - The engine applies wraps once, at construction, on copies (the host's flow objects are not changed). A `wraps` that
-    names no flow in the menu is logged and ignored; without `wraps` nothing changes. A config that lacks the wrapped flow
+    names no flow in the menu is logged and ignored. A config that lacks the wrapped flow
     (e.g. no Shopify flows loaded) leaves the wrapper inert: no description, not primary.
 - **Parameters**: `parameters` lists the values intent detection may extract from the triggering input
   and inject as flow variables. Each is `{ name, description, type?, enum? }`:
@@ -565,7 +579,7 @@ interface FlowDefinition {
   - `enum` (string parameters only) lists the allowed values. The prompt shows them
     (`ticket_type (string, one of: "Fraud" | "Cancellation")`), and the engine enforces them on the
     reply: a value matching ignoring case and surrounding whitespace is replaced by the declared
-    spelling, and any other value is **dropped** with a warning — so the flow asks for it instead of
+    spelling, and any other value is **dropped** with a warning, so the flow asks for it instead of
     running on a value it never declared. Validation rejects an empty enum, a non-string or padded
     value, a value repeated ignoring case, and an enum on a non-string type.
   - Declare an enum wherever the allowed values are a closed set. It also lets a host answer intent
@@ -573,9 +587,9 @@ interface FlowDefinition {
   - Validation also requires `parameters` to be an array, every parameter to have a non-empty
     `name`, and names to be unique within the flow.
 - **Multi-language Support**: Engine automatically selects appropriate prompt based on user's language preference
-- **Variable Management**: Define flow-specific variables with types, scopes, and initial values
-- **Risk Classification**: `metadata.riskLevel` enables security-conscious flow handling
-- **Categorization**: `metadata.category` helps with flow organization and discovery
+- **Variable Management**: Define flow-specific variables with their initial values. `type` and `scope` document the
+  variable; the engine does not convert or enforce them
+- **Classification**: `metadata.riskLevel` and `metadata.category` are for your own tools; they do not change how a flow runs
 
 **Localization Example:**
 ```javascript
@@ -591,8 +605,8 @@ interface FlowDefinition {
   prompt_de: "Lassen Sie uns Ihre Zahlung bearbeiten", // German
   version: "1.0.0",
   steps: [
-    { type: "SAY", value: "I'll help you with your payment." },
-    { type: "SAY-GET", variable: "amount", value: "Enter the payment amount:" }
+    { id: "intro", type: "SAY", value: "I'll help you with your payment." },
+    { id: "ask_amount", type: "SAY-GET", variable: "amount", value: "Enter the payment amount:" }
   ],
   metadata: {
     riskLevel: "high",
@@ -609,30 +623,35 @@ const flowsMenu = [
   {
     id: "start-payment",
     name: "StartPayment",
+    version: "1.0.0",
     primary: true,                    // Marks this as directly accessible to users
     prompt: "Process a payment",
     description: "Main payment processing workflow",
     variables: {
-      amount: { type: "string", description: "Payment amount" },
-      account_number: { type: "string", description: "Customer account" }
+      amount: { type: "string", scope: "flow", description: "Payment amount" }
     },
     steps: [
-      { type: "SAY-GET", variable: "amount", value: "Enter payment amount:" },
-      { 
-        type: "CASE", 
+      { id: "ask_amount", type: "SAY-GET", variable: "amount", value: "Enter payment amount:" },
+      {
+        id: "check_amount",
+        type: "CASE",
         branches: {
-          "condition: validateAmount(amount)": {
-            type: "CALL-TOOL", 
-            tool: "ProcessPayment",
-            variable: "payment_result"
+          "condition: validateAmount(amount)": {   // An approved function
+            id: "pay",
+            type: "CALL-TOOL",
+            tool: "PaymentProcessor",
+            variable: "payment_result",
+            args: { amount: "{{amount}}" }
           },
           "default": {
+            id: "retry",
             type: "FLOW",
             value: "retry-payment-amount",  // Calls sub-flow
-            mode: "replace"
+            callType: "replace"             // Nothing of this flow runs afterwards
           }
         }
-      }
+      },
+      { id: "thanks", type: "SAY", value: "Thank you, your payment of {{amount}} was received." }
     ]
   },
   
@@ -640,35 +659,32 @@ const flowsMenu = [
   {
     id: "retry-payment-amount",
     name: "RetryPaymentAmount",
+    version: "1.0.0",
     // No 'primary' property - this is a helper flow
     description: "Retry payment amount collection after validation error",
     steps: [
-      { 
-        type: "SAY", 
-        value: "Sorry, '{{amount}}' is not a valid amount. Let's try again." 
+      {
+        id: "sorry",
+        type: "SAY",
+        value: "Sorry, '{{amount}}' is not a valid amount. Let's try again."
       },
-      { 
-        type: "FLOW", 
+      {
+        id: "again",
+        type: "FLOW",
         value: "start-payment",  // Returns to primary flow
-        mode: "replace" 
+        callType: "replace"
       }
     ]
   }
 ];
 ```
 
-**Validation Benefits:**
-- **Primary flows** are validated as standalone workflows with complete variable context
-- **Sub-flows** are validated only when called from primary flows, ensuring proper variable inheritance
-- **No false errors** for sub-flows that depend on variables from their calling flows
-- **Complete coverage** through deep traversal of the flow call graph during validation
-
-**Flow Execution Context:**
-During execution, the engine creates lightweight FlowFrame objects that maintain execution state while accessing FlowDefinition properties dynamically for optimal memory usage and localization support.
+**Validation:** a sub-flow is validated in the context of the primary flows that call it, so a variable its caller
+declares is not reported as undefined in the sub-flow.
 
 ### Tool Definition Structure
 
-Tools provide external capabilities that flows can invoke through CALL-TOOL steps. Each tool is defined with comprehensive configuration for security, validation, and integration:
+Tools provide the external capabilities that flows invoke through CALL-TOOL steps:
 
 ```typescript
 interface ToolDefinition {
@@ -698,8 +714,9 @@ interface ToolDefinition {
     pathParams?: string[];             // Parameters to substitute in URL
     queryParams?: string[];            // Parameters to add as query string
     headers?: Record<string, string>;  // Custom headers
-    timeout?: number;                  // Request timeout in milliseconds
-    retries?: number;                  // Number of retry attempts
+    acceptStatus?: number[];           // Non-2xx statuses whose reply is an answer, not a failure (e.g. [404])
+    timeout?: number;                  // Timeout in milliseconds (default: 5000 local, 20000 HTTP)
+    retries?: number;                  // Number of retry attempts (default: 0)
     
     // Response Processing
     responseMapping?: MappingConfig;   // Transform API response
@@ -707,7 +724,7 @@ interface ToolDefinition {
   
   // Security Configuration
   apiKey?: string;                     // Bearer token for authentication
-  riskLevel?: 'low' | 'medium' | 'high'; // Security classification
+  riskLevel?: 'low' | 'medium' | 'high'; // Your own classification; not enforced
   category?: string;                   // Tool category (financial, data, etc.)
   security?: {
     rateLimit?: {
@@ -726,7 +743,7 @@ interface ToolDefinition {
 - **Identity & Documentation**: `id`, `name`, `description` define the tool's purpose
 - **Parameter Validation**: OpenAI Function Calling Standard schema for type safety
 - **Flexible Implementation**: Support for both local functions and HTTP APIs
-- **Security Controls**: Rate limiting, risk classification, and authentication
+- **Security Controls**: Rate limiting and authentication
 - **Response Transformation**: Declarative mapping to structure API responses
 - **Output Contract**: Optional `returns` schema describing the result the flow receives
 
@@ -760,15 +777,15 @@ tool's failure shape (`{ success: false, error }`).
 }
 ```
 
-- **Optional, and never changes behaviour.** A tool with or without `returns` runs identically. The
+- **Optional, and never changes behavior.** A tool with or without `returns` runs identically. The
   engine never changes, blocks or re-shapes a result because of it.
 - **Opt-in check: `engine.validateToolReturns = true`** (default `false`). With it on, each result is
   checked against `returns`, and a mismatch is logged as a **warning** naming the tool and the
   offending paths. The result is still delivered to the flow unchanged, and the check never throws.
 - **A schema that does not compile** is reported once per tool definition, as a warning, and that
   tool's results are then not checked.
-- **Failures are unaffected.** A tool that throws reaches its `onFail` exactly as before; only
-  successful results are checked.
+- **Failures are unaffected.** A tool that throws reaches its `onFail`; only successful results are checked.
+- **Related:** `engine.logToolFailures = true` logs one warning when a tool returns `success: false` or a non-zero `error`.
 - Set the option on the engine instance after construction; there is no constructor parameter:
 
 ```javascript
@@ -823,13 +840,13 @@ engine.validateToolReturns = true; // e.g. in development or CI
     url: "https://wttr.in/{city}",
     method: "GET",
     pathParams: ["city"],
-    queryParams: ["format"],
+    customQuery: "format=j1",
     timeout: 5000,
     responseMapping: {
       type: "jsonPath",
       mappings: {
-        "temperature": "current_condition[0].temp_C",
-        "condition": "current_condition[0].weatherDesc[0].value"
+        "temperature": { "path": "current_condition[0].temp_C" },
+        "condition": { "path": "current_condition[0].weatherDesc[0].value" }
       }
     }
   },
@@ -841,7 +858,9 @@ engine.validateToolReturns = true; // e.g. in development or CI
 
 ### Response Mapping Configuration (MappingConfig Interface)
 
-The `responseMapping` property in ToolDefinition supports comprehensive data transformation through multiple mapping types. This configuration reference enables developers to structure their tool responses precisely:
+`implementation.responseMapping` turns an HTTP (or mock) tool's reply into the value the flow receives. It belongs to the
+tool, not to the CALL-TOOL step, and a local function's result is not mapped. Chapter 1 has worked examples in
+[Response Mapping and Data Transformation](#response-mapping-and-data-transformation).
 
 ```typescript
 export type MappingConfig =
@@ -858,18 +877,20 @@ export type MappingConfig =
 export type JsonPathMappingConfig = {
   type: 'jsonPath';
   mappings: Record<string, {
-    path: string;                              // JSONPath expression for data extraction
+    path: string;                              // Path in the reply: "data.items[0].name", "items.length", or "$args.name"
     transform?: ValueTransformConfig;          // Optional value transformation
     fallback?: unknown;                        // Fallback value if path not found
   }>;
-  strict?: boolean;                            // Strict mode validation
+  strict?: boolean;
 };
 
 // Object structure mapping with nested support
 export type ObjectMappingConfig = {
   type: 'object';
+  // A string is a path; { path, ... } a path with options; { type, ... } a nested mapping;
+  // any other object is copied with its {{path}} placeholders filled in
   mappings: Record<string, string | PathConfig | MappingConfig | object>;
-  strict?: boolean;                            // Strict mode validation
+  strict?: boolean;
 };
 
 // Array processing with filtering, sorting, and pagination
@@ -878,7 +899,7 @@ export type ArrayMappingConfig = {
   source?: string;                             // Source array path
   filter?: ConditionConfig;                    // Filtering conditions
   itemMapping?: MappingConfig;                 // Per-item transformation
-  sort?: { field: string; order?: 'asc' | 'desc' }; // Sorting configuration
+  sort?: { field: string; order?: 'asc' | 'desc' }; // Sorting (values are compared as text)
   offset?: number;                             // Pagination offset
   limit?: number;                              // Pagination limit  
   fallback?: unknown[];                        // Fallback array if source not found
@@ -908,14 +929,14 @@ export type PathConfig = {
   fallback?: unknown;                          // Fallback value if path not found
 };
 
-// Comprehensive value transformation system with 25+ transform types
+// Value transformations
 export interface ValueTransformConfig {
   type: 'parseInt' | 'parseFloat' | 'toLowerCase' | 'toUpperCase' | 'trim' | 
         'replace' | 'concat' | 'regex' | 'date' | 'default' | 'conditional' | 
         'substring' | 'split' | 'join' | 'abs' | 'round' | 'floor' | 'ceil' | 
         'template' | 'sum' | 'average' | 'count' | 'min' | 'max' | 'multiply' | 
         'divide' | 'percentage' | 'add' | 'subtract' | 'currentYear' | 
-        'yearDifference' | 'handlebars' | 'custom';
+        'yearDifference' | 'handlebars';
   
   // Common transformation parameters
   fallback?: unknown;                          // Default value for failed transforms
@@ -925,6 +946,10 @@ export interface ValueTransformConfig {
   replacement?: string;                        // Replacement string for regex operations
   template?: string;                           // Template string for template transforms
   value?: unknown;                             // Static value for default transforms
+  group?: number;                              // Capture group for regex (default: 0, the whole match)
+  flags?: string;                              // Regex flags for replace (default: 'g')
+  start?: number;                              // First character for substring
+  end?: number;                                // End character (exclusive) for substring
   
   // Mathematical operation parameters
   precision?: number;                          // Decimal precision for rounding operations
@@ -939,9 +964,13 @@ export interface ValueTransformConfig {
   index?: number;                              // Array index for element selection
   
   // Conditional and date parameters
-  condition?: ConditionConfig;                 // Condition for conditional transforms
-  fromYear?: number;                           // Start year for year difference calculations
-  dataPath?: string;                           // Path for accessing context data
+  condition?: ConditionConfig;                 // Condition for conditional transforms ("value" is the field being mapped)
+  trueValue?: unknown;                         // Result when the condition holds
+  falseValue?: unknown;                        // Result when it does not
+  conditions?: Array<{ if: ConditionConfig; then: unknown }>; // Several conditions, first match wins
+  else?: unknown;                              // Result when none of the conditions holds
+  fromYear?: number;                           // Start year for yearDifference (default: the value itself)
+  dataPath?: string;                           // Array that a handlebars template iterates over
 }
 
 // Flexible condition evaluation system
@@ -955,54 +984,35 @@ export interface ConditionConfig {
   value?: unknown;                             // Comparison value for operators
 }
 ```
+
 #### The validateOnInit Parameter
 
-The `validateOnInit` parameter (boolean, default: `true`) controls whether the engine performs comprehensive integrity validation during initialization. When enabled, the engine's validator performs deep analysis of all flows and tools to detect potential execution errors before they occur in production.
+The `validateOnInit` parameter (boolean, default: `true`) runs the engine's validator over the flow set when the engine is constructed. Its findings are logged; the constructor does not throw on them.
 
-**Validation Features:**
-- **Flow Structure Validation**: Ensures all flows have required metadata (id, name, description, steps)
-- **Tool Registry Verification**: Validates that all referenced tools exist in the toolsRegistry
-- **Parameter Schema Checking**: Verifies tool parameters conform to JSON Schema standards
-- **Variable Scope Analysis**: Detects variable usage issues and scope violations
-- **Circular Reference Detection**: Identifies flows that call each other in infinite loops
-- **Step Type Validation**: Ensures all step types are recognized and properly configured
-- **Expression Syntax Checking**: Validates template expressions and variable references
-- **Deep Dependency Analysis**: Recursively validates sub-flows and their dependencies
+**What the validator checks:**
+- **Flow structure**: every flow has an `id`, a `name` and a `steps` array; a missing `version` or `description` is a warning
+- **Steps**: every step has an `id`, a known `type` and the fields its type requires, and carries no field of another type
+- **Tools**: every CALL-TOOL step names a tool in the registry (by `id`) and supplies the arguments its schema requires
+- **Flow parameters**: unique names and well-formed enums
+- **Variables**: every name read inside a `{{template}}` and every SWITCH `variable` is declared by the flow, created by an earlier step, or provided by the engine
+- **Sub-flows**: every FLOW step's target exists, checked with everything it calls
+- **Flow traps**: flows that can call each other forever without asking the user anything
 
-**Validation Output Examples:**
-```
-✅ All 15 flows passed validation successfully!
-📊 Validation Summary: 15/15 flows valid, 0 errors, 3 warnings
+An expression written without `{{ }}`, such as a CASE condition, is not checked: a mistake in it appears when it runs.
 
-⚠️  Flow "UserOnboarding" has 1 warnings:
-   • Step 5: Variable 'user_email' used before being defined
+**Reading the result:** run the same checks yourself and fail a build on an error:
 
-❌ Flow validation failed: 2 errors, 1 warnings
-❌ Flow "PaymentProcessing" has 2 errors:
-   • Step 3: Tool 'PaymentGateway' not found in toolsRegistry
-   • Step 7: Invalid expression syntax: {{amount + tax}
+```javascript
+const result = engine.validateAllFlows();
+if (result.totalErrors > 0) {
+  // e.g. CALL-TOOL step "pay" in flow "ProcessPayment" references unknown tool: PaymentGateway
+  throw new Error(result.summary.errors.join('\n'));
+}
 ```
 
 **Best Practices:**
 - Keep `validateOnInit: true` in development to catch issues early
-- Consider `validateOnInit: false` in high-performance production environments where flows are pre-validated
-- Use validation results to improve flow quality and prevent runtime failures
-- Review validation warnings as they often indicate potential improvement areas
-
-**Configuration Guidance for Developers:**
-
-- **JsonPathMappingConfig**: Use for extracting specific fields from complex API responses with JSONPath expressions
-- **ObjectMappingConfig**: Use for restructuring response data into new object layouts with field mapping
-- **ArrayMappingConfig**: Use for processing arrays with filtering, sorting, pagination, and per-item transformations
-- **TemplateMappingConfig**: Use for generating formatted strings with dynamic variable substitution
-- **ConditionalMappingConfig**: Use for applying different mapping strategies based on response data conditions
-- **ValueTransformConfig**: Comprehensive transformation system supporting mathematical operations, string manipulation, date processing, and conditional logic
-- **ConditionConfig**: Flexible condition evaluation for filtering and conditional transformations
-
-This interface system enables developers to configure precise data transformations without code injection, maintaining security while providing maximum flexibility for API response handling.
-
-**Tool Integration in Flows:**
-Tools are invoked from flows using CALL-TOOL steps, with automatic parameter validation and response handling according to the tool definition.
+- In production, set it to `false` when every release validates the flow set beforehand
 
 ### Integration Pattern: The updateActivity() Method
 
@@ -1018,22 +1028,23 @@ The engine integrates with host systems through the **`updateActivity()`** metho
 
 #### Engine Initialization
 ```javascript
-import { WorkflowEngine } from './jsfe.ts.js';
+import { WorkflowEngine } from 'jsfe';
 
-// Initialize the engine (typically done once at application startup)
-const engine = new WorkflowEngine(logger, fetchAiResponse, flowsMenu, toolsRegistry, APPROVED_FUNCTIONS, globalVariable, true, parsed.lang, 2000); // 2 second timeout for AI calls
+// Initialize the engine (one instance handles one turn at a time)
+const engine = new WorkflowEngine(logger, aiCallback, flowsMenu, toolsRegistry, APPROVED_FUNCTIONS, globalVariables, true, 'en', 2000); // 2 second timeout for AI calls
 ```
+
+A host that builds an engine per request can compile the flow set once with `prepareFlowSet(flowsMenu, toolsRegistry)` and
+pass the result in place of the flows, with `[]` for the tools.
 
 #### Session Initialization
 ```javascript
 // Initialize the session (typically done once per session when supporting multiple user sessions)
 let sessionContext = engine.initSession('test-user', 'test-session');
 /*
-  Store the returned context into your host context for the respective session. 
-  It should be passed as argument to all subsequent engine.updateActivity() calls  
-  CRITICAL: Always update your session reference after each updateActivity() call
+  Persist the returned context with the conversation and pass it to every engine.updateActivity() call.
+  It is plain JSON-safe data: save it after each call and load it before the next.
 */
-context.sessionContext = sessionContext
 ```
 
 #### Create ContextEntry
@@ -1042,36 +1053,40 @@ const contextEntry = {
   role: 'user',
   content: input,
   timestamp: Date.now()
+};
 ```
 
 #### Call updateActivity()
 ```javascript
-  const updatedSessionContext = await engine.updateActivity(contextEntry, context.sessionContext);
-  context.sessionContext = updatedSessionContext; // CRITICAL: Always update your session reference
-  
-  // If flow activated you should not proceed to your normal handling
-  if (updatedSessionContext.response) {
-    return updatedSessionContext.response;
-  }
+sessionContext = await engine.updateActivity(contextEntry, sessionContext);
+
+// A response means a flow handled the message: do not proceed to your normal handling
+if (sessionContext.response) {
+  return sessionContext.response;
+}
 ```
 
+`response` is `null` when no flow matched, and an empty string when a flow ended and handed the turn back to the host
+(`RETURN ''`). In both cases the host answers.
 
 #### Integration Example
 ```javascript
 async function handleUserInput(input, sessionContext) {
-  // Create ContextEntry for user input
-  const contextEntry = {
-    role: 'user',
-    content: input,
-    timestamp: Date.now()
-  };
+  // Try the workflow engine first
+  try {
+    sessionContext = await engine.updateActivity({
+      role: 'user',
+      content: input,
+      timestamp: Date.now()
+    }, sessionContext);
+  } catch (error) {
+    // JSFEExecutionError: a running flow failed. Anything else: intent detection failed (e.g. an AI timeout).
+    console.error(error);
+    return { reply: "Sorry, something went wrong. Please try again.", sessionContext };
+  }
   
-  // Try workflow engine first and update session context
-  const updatedSessionContext = await engine.updateActivity(contextEntry, sessionContext);
-  sessionContext = updatedSessionContext; // CRITICAL: Update session reference
-  
-  if (updatedSessionContext.response) {
-    return updatedSessionContext.response; // Engine handled the request
+  if (sessionContext.response) {
+    return { reply: sessionContext.response, sessionContext }; // Engine handled the request
   }
 
   // Handle as regular conversation
@@ -1084,13 +1099,13 @@ async function handleUserInput(input, sessionContext) {
     timestamp: Date.now()
   }, sessionContext);
 
-  return reply;
+  return { reply, sessionContext }; // The caller persists sessionContext
 }
 ```
 
 #### What Else updateActivity() Returns
 
-Besides `response`, the returned session carries two one-shot fields. Both are reset at the start of
+Besides `response`, the returned session carries one-shot fields. They are reset at the start of
 every `updateActivity` call, so they describe that call only; read them before the next one.
 
 - **`lastTurnToolCalls`**: every tool call this call **attempted**, as
@@ -1104,14 +1119,16 @@ every `updateActivity` call, so they describe that call only; read them before t
   `outcome` terminated during this call (see
   [Declaring How a Flow Ended](#declaring-how-a-flow-ended-outcome-and-reason)). Use it to run a
   recovery turn after an `"unresolved"` ending.
+- **`lastTurnDispatch`**: `{ fromFlow, matchedFlow }` when a
+  [DISPATCH](#dispatch-steps---hand-the-input-back-to-intent-detection) step ended the flows during this call.
 
 #### Host Responsibilities: Tool Calls, Cancellation and Concurrency
 
 A `CALL-TOOL` step can act in the outside world: charge a card, send an SMS. The session
 `updateActivity` returns is the only record that it already ran. Getting the rules below wrong lets a
-flow repeat an action the user asked for once. In production, a host cancelled a turn whose charge
-was in flight, restored the pre-turn session, and the caller's repeated "confirm" charged the card a
-second time (`tests/host-tool-calls.test.mjs` reproduces it).
+flow repeat an action the user asked for once: a host that cancels a turn while a charge is in
+flight and restores the pre-turn session charges the card again at the user's next "confirm"
+(`tests/host-tool-calls.test.mjs` reproduces it).
 
 1. **Never restore a pre-turn session after the turn attempted a tool.** Discard or roll back a
    turn's session only when its `lastTurnToolCalls` is empty. Otherwise persist exactly the session
@@ -1129,7 +1146,7 @@ second time (`tests/host-tool-calls.test.mjs` reproduces it).
 ```javascript
 const before = structuredClone(session);
 // Awaited even when the turn is being cancelled: the engine and its tools keep running.
-const after = await engine.updateActivity({ role: 'user', content: input }, session);
+const after = await engine.updateActivity({ role: 'user', content: input, timestamp: Date.now() }, session);
 
 if (turnWasCancelled && after.lastTurnToolCalls.length === 0) {
   session = before;      // nothing happened in the world: safe to discard an unheard prompt
@@ -1152,15 +1169,15 @@ can log or record it. The state is already self-healed, so no rollback is needed
 
 ### Understanding Session Context Updates
 
-The `updateActivity()` method returns an **updated `EngineSessionContext`** that must be captured and used for all subsequent calls. This is critical for maintaining workflow state and preventing session corruption.
+The session context holds everything the engine knows about a conversation: active flows, their variables, `cargo` and the language. `updateActivity()` updates it and returns it. Capture what it returns and persist that, so the next turn, often in another process, continues from it.
 
 #### ❌ Common Mistake - Not Updating Session Reference
 ```javascript
-// WRONG - This causes session corruption
-const sessionContext = engine.initSession('user-123', 'session-456');
+// WRONG - the returned context is dropped, so the store keeps the session as it was before the turn
+const sessionContext = await loadSession('session-456');
 
-await engine.updateActivity(userEntry, sessionContext); // Session state lost!
-// Subsequent calls will have corrupted or invalid session state
+await engine.updateActivity(userEntry, sessionContext);
+// The next turn loads a session in which this one never happened: the flow asks again, or acts twice
 ```
 
 #### ✅ Correct Pattern - Always Update Session Reference
@@ -1176,10 +1193,11 @@ if (sessionContext.response) {
   return sessionContext.response;
 }
 
-// ... you normal processing
+// ... your normal processing
 
-// Record response of your normal process to the sessionContext
+// Record the response of your normal processing in the session
 sessionContext = await engine.updateActivity(assistantEntry, sessionContext);
+await saveSession('session-456', sessionContext);
 ```
 
 ### Session Isolation for Multiple Users
@@ -1214,15 +1232,17 @@ async function handleUserMessage(userId, sessionId, message) {
     return sessionContext.response;
   }
   
-  // Handle normal conversation...
-  // ...
+  // Handle normal conversation
+  const reply = await generateAIResponse(message);
 
   // Update engine with assistant response for context
   sessionContext = await engine.updateActivity({
     role: 'assistant', 
-    content: reply, // The reply generated by your process
+    content: reply,
     timestamp: Date.now()
   }, sessionContext);
+  userSessions.set(sessionKey, sessionContext);
+  return reply;
 }
 ```
 
@@ -1282,10 +1302,6 @@ sessionContext = await engine.updateActivity(userEntry, sessionContext);
 - **Conversation Data**: Topic tracking, escalation flags, temporary values
 - **Application State**: Feature flags, permissions, session metadata
 
-**Cargo vs Global Variables:**
-- **Global Variables**: Static app config (`{{app_name}}`, `{{support_email}}`)
-- **Cargo**: Dynamic session data (`{{cargo.user.name}}`, `{{cargo.order.total}}`)
-
 ### Test Suite Session Management
 
 When creating test suites, **create fresh sessions for each test** to prevent contamination:
@@ -1295,7 +1311,7 @@ When creating test suites, **create fresh sessions for each test** to prevent co
 const globalSession = engine.initSession('test-user', 'test-session');
 
 for (const testCase of testCases) {
-  // This will cause session corruption between tests!
+  // A flow left open by one test swallows the first message of the next
   await runTest(testCase, globalSession);
 }
 
@@ -1324,53 +1340,44 @@ async function runTest(inputs, sessionContext) {
   }
 }
 ```
-`
 
 ## Engine Behavior and Intelligence
 
 ### Intent Detection
 
-The engine uses **targeted AI** to analyze user input and determine if it represents an actionable intent:
-
-- **Weak Intent**: Casual mentions that don't trigger workflows
-- **Medium Intent**: Possible workflow triggers that may ask for confirmation
-- **Strong Intent**: Clear workflow activation requests that execute immediately
+When no flow is active, each user message goes through intent detection: it either starts one primary flow, with the
+parameters it supplied, or starts none and the host answers. There is no confirmation step; a flow that needs one asks for it.
 
 ### Context Awareness
 
-The engine maintains sophisticated context through:
+Detection reads more than the message itself:
 
-- **Conversation History**: Complete chat turn context for intent evaluation
-- **Workflow State**: Active workflow progress and variables
-- **Session Variables**: Persistent data across workflow executions
-- **Global Variables**: Shared data across all workflows in a session
+- **Conversation**: The last user and assistant messages, so report the host's replies with `role: 'assistant'`
+- **Workflow State**: The active flow's position and variables
+- **Session Variables**: `cargo` and the session language, kept across flows
+- **Global Variables**: Shared by every session of the engine
 
 ### Interruption and Resumption
 
-Advanced **stack-of-stacks** architecture enables:
-
-- **Flow Interruption**: Users can start new workflows while others are active
-- **Context Preservation**: Interrupted workflows maintain their state
-- **Smart Resumption**: Return to previous workflows with full context
-- **Emergency Recovery**: Safe handling of complex workflow interactions
+While a flow marked `interruptable: true` is active, a message that asks for another primary flow starts it; the first flow
+is kept and resumes, with its variables, when the new one completes. A flow without the flag keeps the turn. See
+[Chapter 5](#chapter-5-flow-interruption-and-resumption).
 
 ## Security and Control
 
 ### Controlled Tool Execution
 
-The engine provides **highly controlled execution** of tools and integrations:
-
 - **Pre-approved Functions**: Only registered functions can be executed
-- **Parameter Validation**: JSON Schema validation for all tool arguments
-- **Rate Limiting**: Configurable limits to prevent abuse
-- **Audit Logging**: Comprehensive logging for compliance and debugging
-- **Data Classification**: Security levels based on data sensitivity
+- **Parameter Validation**: Tool arguments are checked against the tool's JSON Schema when `ajv` is installed (Node)
+- **Rate Limiting**: An optional limit per user and tool, counted in the process's memory
+- **Audit Logging**: `[AUDIT]` lines at `info` level for tool calls, flow starts and flow exits
 
 ### Expression Security
 
-Expressions are trusted code: `new Function` in strict mode, with flow and session variables, `APPROVED_FUNCTIONS` and built-ins in scope. There is no sandbox, so expressions come only from flow authors, never from callers. A caller's input is a value in a variable, never part of an expression.
-
-
+Expressions run in a QuickJS sandbox, never in the host's own JavaScript realm. An expression reaches only its variables, the
+session data, `APPROVED_FUNCTIONS` and standard built-ins such as `Math`, `Date` and `JSON`: no `process`, `require` or
+`fetch`. A caller's input is a value in a variable, never part of an expression. Approved functions run in the host, so
+they are the trust boundary. Design: [expression-sandbox-design.md](docs/expression-sandbox-design.md).
 
 ## Benefits of the Flow Engine Approach
 
@@ -1382,14 +1389,13 @@ Expressions are trusted code: `new Function` in strict mode, with flow and sessi
 
 ### For Organizations
 - **Consistent Experiences**: Standardized workflow execution across platforms
-- **Compliance Ready**: Comprehensive audit trails and security controls
-- **Scalable Architecture**: Handle complex multi-step processes reliably
+- **Traceability**: Audit log lines for tool calls and flow starts and exits
 - **Cost Effective**: Reduce development time for conversational workflows
 
 ### For Users
 - **Natural Interactions**: Express intent naturally, get reliable results
 - **Context Preservation**: Workflows remember previous interactions
-- **Error Recovery**: Graceful handling of failures and edge cases
+- **Error Recovery**: Flows declare what to say and do when a step fails
 - **Multi-language Support**: Workflows adapt to user language preferences
 
 ---
@@ -1398,16 +1404,16 @@ Expressions are trusted code: `new Function` in strict mode, with flow and sessi
 
 ## Overview
 
-The JavaScript Flow Engine's CALL-TOOL system provides a sophisticated, secure, and flexible way to integrate external tools and APIs into your workflows. It supports multiple implementation types, comprehensive response mapping, advanced error handling, and robust security features.
+A CALL-TOOL step connects a workflow to your systems: a local function or an HTTP API. The tool is declared once in the tools registry; any flow calls it by id, stores its result in a variable, and declares what happens when it fails.
 
 ## Core Concepts
 
 ### What is a CALL-TOOL Step?
 
 A `CALL-TOOL` step in your workflow executes external tools, whether they are:
-- **Local Functions**: Secure, pre-approved JavaScript functions
-- **HTTP APIs**: RESTful web services with full authentication support
-- **Mock Tools**: Test implementations for development and testing
+- **Local Functions**: Pre-approved JavaScript functions
+- **HTTP APIs**: Web services, with authentication and response mapping
+- **Mock Tools**: Canned replies for development and testing
 
 ### Basic Syntax
 
@@ -1415,15 +1421,16 @@ A `CALL-TOOL` step in your workflow executes external tools, whether they are:
 {
   id: "my-tool-step",
   type: "CALL-TOOL",
-  tool: "ToolRegistryId",
+  tool: "ToolRegistryId",          // The tool's id
   variable: "resultVariableName",  // Optional: store result in variable
   args: {                          // Optional: explicit arguments
     param1: "value1",
     param2: "{{variable}}"         // Template interpolation supported
   },
   onFail: {                        // Optional: error handling
+    id: "my-tool-failed",
     type: "SAY",
-    value: "Tool failed: {{errorMessage}}"
+    value: "Sorry, that did not work."
   }
 }
 ```
@@ -1436,10 +1443,9 @@ Every tool must be registered in the `toolsRegistry` with this structure:
 
 ```javascript
 {
-  id: "UniqueToolId",              // Required: Unique identifier
-  name: "Human Readable Name",     // Required: Display name
-  description: "Tool description", // Required: What the tool does
-  version: "1.0.0",               // Required: Tool version
+  id: "UniqueToolId",              // Required: the name CALL-TOOL steps use
+  name: "Human Readable Name",     // Required: display name
+  description: "Tool description", // Required: what the tool does
   
   // OpenAI Function Calling Standard Schema
   parameters: {
@@ -1452,13 +1458,13 @@ Every tool must be registered in the `toolsRegistry` with this structure:
   // Implementation details
   implementation: { /* implementation config */ },
   
-  // Security configuration
-  security: { /* security settings */ },
+  // Optional: rate limit
+  security: { rateLimit: { requests: 10, window: 60000 } },
   
   // Optional: API authentication
   apiKey: "bearer-token-here",
 
-  // Optional: output contract — JSON Schema of the result the flow receives
+  // Optional: output contract, a JSON Schema of the result the flow receives
   returns: { /* see "Output Contract: returns" */ }
 }
 ```
@@ -1467,14 +1473,13 @@ Every tool must be registered in the `toolsRegistry` with this structure:
 
 ### 1. Local Function Implementation
 
-Execute pre-approved JavaScript functions securely:
+Execute pre-approved JavaScript functions:
 
 ```javascript
 {
   id: "VerifyAccountTool",
   name: "Verify Account",
   description: "Validates customer account number and status",
-  version: "1.0.0",
   
   parameters: {
     type: "object",
@@ -1482,9 +1487,7 @@ Execute pre-approved JavaScript functions securely:
       accountNumber: {
         type: "string",
         description: "Customer account number (6-12 digits)",
-        pattern: "^[0-9]{6,12}$",
-        minLength: 6,
-        maxLength: 12
+        pattern: "^[0-9]{6,12}$"
       }
     },
     required: ["accountNumber"],
@@ -1493,15 +1496,12 @@ Execute pre-approved JavaScript functions securely:
   
   implementation: {
     type: "local",
-    function: "verifyAccount",     // Function name in APPROVED_FUNCTIONS
-    timeout: 5000,                // Optional: execution timeout
-    retries: 2                    // Optional: retry attempts
+    function: "verifyAccount",    // Function name in APPROVED_FUNCTIONS
+    timeout: 5000,                // Optional: default 5000
+    retries: 2                    // Optional: retries after any error, default 0
   },
   
   security: {
-    requiresAuth: true,
-    auditLevel: "high",
-    dataClassification: "sensitive",
     rateLimit: { requests: 10, window: 60000 }
   }
 }
@@ -1512,8 +1512,8 @@ Execute pre-approved JavaScript functions securely:
 ```javascript
 const APPROVED_FUNCTIONS = {};
 
-// Define your function
-function verifyAccount(args) {
+// With parameters of type "object", the function receives one object
+async function verifyAccount(args) {
   const { accountNumber } = args;
   // Your verification logic here
   return {
@@ -1527,123 +1527,71 @@ function verifyAccount(args) {
 // Register the function
 APPROVED_FUNCTIONS['verifyAccount'] = verifyAccount;
 
-// Pass to engine
-// Initialize the engine
-context.engine = new WorkflowEngine(
-  hostLogger,           // Any logger supporting .debug/.info/.warn/.error (or null)
-  aiCallback,           // host provided access to AI function that receives <systemInstruction>, <userMessage> and returns <string response>
-  flowsMenu,            // Available workflows
-  toolsRegistry,        // Tool definitions
-  APPROVED_FUNCTIONS,   // Secure local functions
-  globalVariables,      // Session-wide variables (optional)
-  validateOnInit,       // Integrity validation flag (optional, default: true)
-  language,             // Language preference (optional, 'en', 'es', etc.)
-  aiTimeOut,            // AI timeout in milliseconds (optional, default: 2000ms)
-  messageRegistry,      // Custom message templates (optional)
-  guidanceConfig        // User guidance settings (optional)
-);
+// Pass the registry to the engine
+const engine = new WorkflowEngine(hostLogger, aiCallback, flowsMenu, toolsRegistry, APPROVED_FUNCTIONS);
 ```
+
+A function fails the step by **throwing**. A returned object, `{ success: false }` included, is a result: the flow
+continues and reads it.
 
 ### 2. HTTP API Implementation
 
-Call external REST APIs with full feature support:
+Call external REST APIs:
 
 ```javascript
 {
-  id: "GetWeather",
-  name: "Get Weather Information",
-  description: "Fetches current weather information for a given city",
-  version: "1.0.0",
+  id: "ListOrders",
+  name: "List Orders",
+  description: "Lists a customer's orders",
   
   parameters: {
     type: "object",
     properties: {
-      q: {
-        type: "string",
-        description: "City name for weather lookup",
-        minLength: 2,
-        maxLength: 100,
-        pattern: "^[a-zA-Z\\s\\-,]+$"
-      }
+      customerId: { type: "string", description: "Customer identifier" },
+      status: { type: "string", enum: ["open", "shipped"], description: "Order status" }
     },
-    required: ["q"],
+    required: ["customerId"],
     additionalProperties: false
   },
   
   implementation: {
     type: "http",
-    url: "https://wttr.in/{q}",        // URL with path parameters
-    method: "GET",                     // HTTP method
-    timeout: 5000,                     // Request timeout
-    retries: 2,                        // Retry attempts
-    retryDelay: 1000,                  // Delay between retries
-    
-    // Path parameters - tells engine which args to substitute into URL placeholders
-    // Example: args.q = "London" → URL becomes "https://wttr.in/London"
-    pathParams: ["q"],
-    
-    // Query parameters - added to URL query string
-    queryParams: ["format", "units"],
-    
-    // Custom query string
-    customQuery: "format=j1",
-    
-    // Content type for POST/PUT requests
-    contentType: "application/json",
-    
-    // Custom headers
-    headers: {
-      "X-Client-Version": "1.0.0",
-      "Accept-Language": "en-US"
-    },
-    
-    // Default headers applied to all requests
-    defaultHeaders: {
+    url: "https://api.example.com/customers/{customerId}/orders", // URL with path parameters
+    method: "GET",                     // Default: POST
+    pathParams: ["customerId"],        // Arguments substituted into the URL
+    customQuery: "version=2",          // Fixed query string
+    timeout: 5000,                     // Default: 20000
+    retries: 2,                        // Default: 0
+    retryDelay: 1000,                  // Between retries; default: 1s, 2s, 4s, ...
+    acceptStatus: [404],               // Optional: these statuses are answers, not failures
+    headers: {                         // Static headers
       "Accept": "application/json",
-      "User-Agent": "MyWorkflowEngine/1.0"
+      "X-Client-Version": "1.0.0"
     },
-    
-    // Response mapping (see Response Mapping section)
-    responseMapping: { /* mapping config */ }
-  },
-  
-  // API authentication
-  apiKey: "your-bearer-token",         // Bearer token
-  
-  // Alternative authentication methods
-  implementation: {
-    // Basic authentication
-    basicAuth: {
-      username: "user",
-      password: "pass"
-    },
-    
-    // Custom authentication headers
-    authHeaders: {
-      "X-API-Key": "your-key",
-      "X-Client-ID": "your-client-id"
+    responseMapping: {                 // Optional: see Response Mapping
+      type: "object",
+      mappings: { orders: "data.orders", error: "message" }
     }
   },
   
-  security: {
-    requiresAuth: false,
-    auditLevel: "low",
-    dataClassification: "public",
-    rateLimit: { requests: 20, window: 60000 }
-  }
+  // Sent as "Authorization: Bearer ..."
+  apiKey: "your-bearer-token"
 }
 ```
 
+A 2xx reply is the tool's result; any other status fails the step unless `acceptStatus` lists it. `retries` covers
+timeouts, network errors and failed statuses other than 401 and 403, so set it only on calls that are safe to repeat.
+
 ### 3. Mock Implementation
 
-For testing and development:
+For testing and development, `type: "mock"` returns `mockResponse` without a network call. A `responseMapping` applies to
+it as to an HTTP reply:
 
 ```javascript
 {
   id: "MockWeatherTool",
   name: "Mock Weather Tool",
   description: "Returns mock weather data for testing",
-  version: "1.0.0",
   
   parameters: {
     type: "object",
@@ -1656,42 +1604,24 @@ For testing and development:
   implementation: {
     type: "mock",
     mockResponse: {
-      location: {
-        name: "San Francisco",
-        country: "United States"
-      },
-      current: {
-        temp_c: 22,
-        condition: "Partly cloudy",
-        humidity: 65
-      }
-    },
-    
-    // Conditional mock responses based on arguments
-    mockResponse: {
-      "london": {
-        location: { name: "London", country: "UK" },
-        current: { temp_c: 15, condition: "Rainy" }
-      },
-      "default": {
-        location: { name: "Unknown", country: "Unknown" },
-        current: { temp_c: 20, condition: "Clear" }
-      }
+      location: { name: "San Francisco", country: "United States" },
+      current: { temp_c: 22, condition: "Partly cloudy", humidity: 65 }
     }
   }
 }
 ```
 
+To return different replies, key `mockResponse` by name and pass the name in an argument called `testType`.
+
 ## Argument Generation and Validation
 
 ### Automatic Argument Generation
 
-The engine automatically generates tool arguments from:
+Give a CALL-TOOL step its `args` whenever you know them. A step without `args` gets them from, in order:
 
-1. **User Input**: Direct parsing and pattern matching
-2. **Flow Variables**: Smart variable matching
-3. **Context History**: Previous conversation context
-4. **AI Extraction**: Intelligent argument extraction using AI
+1. **Flow Variables** whose names match the tool's parameters exactly
+2. **Simple patterns** in the user's last input (a city, an account number, an amount)
+3. **The AI**, which extracts them from the conversation
 
 ### Explicit Arguments
 
@@ -1699,542 +1629,178 @@ You can provide explicit arguments in the step definition:
 
 ```javascript
 {
-  id: "weather-step",
+  id: "orders-step",
   type: "CALL-TOOL",
-  tool: "GetWeather",
+  tool: "ListOrders",
+  variable: "orders",
   args: {
-    q: "{{userCity}}",           // Template interpolation
-    format: "json",              // Static value
-    units: "metric"              // Static value
+    customerId: "{{cargo.customerId}}", // Template interpolation
+    status: "open"                      // Static value
   }
 }
 ```
 
 ### Template Interpolation in Arguments
 
-Use `{{variable}}` syntax to insert variables into arguments:
+Inside `args`, `{{ }}` takes a variable or a path, **not an expression**:
 
 ```javascript
 {
   args: {
     accountNumber: "{{accountInfo.id}}",
-    amount: "{{paymentAmount}}",
-    currency: "{{userPreferences.currency}}"
+    items: "{{cart.items}}",                  // Arrays, objects and numbers keep their type
+    note: "Order for {{accountInfo.name}}"    // Mixed with text, the result is a string
   }
 }
+```
+
+To pass a computed value, compute it in a [SET step](#set-steps---variable-assignment-and-calculations) first. A SAY-GET
+answer is text: convert it before passing it to a parameter of type `number`:
+
+```javascript
+[
+  { id: "ask", type: "SAY-GET", variable: "amount_text", value: "How much would you like to pay?" },
+  { id: "to_number", type: "SET", variable: "amount", value: "Number(amount_text.replace(/[^0-9.]/g, ''))" },
+  { id: "pay", type: "CALL-TOOL", tool: "PaymentProcessor", variable: "payment_result", args: { amount: "{{amount}}" } }
+]
 ```
 
 ### Argument Validation
 
-Arguments are validated against the tool's parameter schema:
-
-- **Type checking**: Ensures correct data types
-- **Pattern validation**: Regex pattern matching
-- **Range validation**: Min/max values for numbers
-- **Required fields**: Validates all required parameters are present
+Before the call, the arguments are validated against the tool's `parameters` (types, patterns, ranges, required fields). An argument that fails validation fails the step like any other error: the tool is not called, and `onFail` runs. Values are not converted, so `"12"` is not a `number`. Validation needs the optional `ajv` package (and `ajv-formats` for `format`); without it, as in a browser, arguments are not checked.
 
 ## Response Mapping and Data Transformation
 
-The JavaScript Flow Engine features a completely enhanced response mapping system with powerful mathematical operations, advanced date processing, and sophisticated template capabilities.
+`implementation.responseMapping` shapes an HTTP or mock reply before the flow sees it. Every path reads the **reply itself**,
+never another mapped field. If a mapping throws, the unmapped reply is returned and the error is logged.
+
+The five mapping types:
+
+| `type` | Produces | Use it to |
+|---|---|---|
+| `object` | An object | Rename and restructure fields |
+| `jsonPath` | An object | Extract fields, each with a path, a transform and a fallback; a dotted key builds a nested object |
+| `array` | An array | Filter, sort, page and map a list |
+| `template` | A string | Write text from the reply |
+| `conditional` | Whatever the chosen mapping produces | Pick a mapping by the reply's content |
+
+Paths are dotted, with array indexes and lengths: `customer.name`, `items[0].sku`, `items.length`. `$args.name` reads an
+argument of the call.
 
 ### Transform Types Overview
 
-| Category | Transform Types | Description |
-|----------|----------------|-------------|
-| **Mathematical** | `add`, `subtract`, `multiply`, `divide`, `percentage` | Arithmetic operations with precision control |
-| **Mathematical Functions** | `abs`, `round`, `floor`, `ceil` | Mathematical functions with configurable precision |
-| **Statistical** | `sum`, `average`, `count`, `min`, `max` | Array aggregation operations |
-| **Date/Time** | `currentYear`, `yearDifference`, `date` | Dynamic date calculations and formatting |
-| **String** | `concat`, `template`, `join`, `uppercase`, `lowercase` | String manipulation and formatting |
-| **Conditional** | `conditional` | Logic-based value transformation |
-| **Array** | Array processing with enhanced path resolution | Support for `array.length` and complex iteration |
-| **Custom** | `custom` | User-defined transformation functions |
+| Category | Transform types | Options |
+|----------|----------------|---------|
+| **Arithmetic** | `add`, `subtract`, `multiply`, `divide`, `percentage` | `addend`, `subtrahend`, `multiplier`, `divisor` (for `percentage`, the whole), each with `precision` |
+| **Rounding** | `abs`, `round`, `floor`, `ceil` | none; `round` gives a whole number |
+| **Arrays** | `sum`, `average`, `count`, `min`, `max` | `field` for arrays of objects; `precision` for `average` |
+| **Dates** | `currentYear`, `yearDifference`, `date` | `fromYear`; `date` returns an ISO string, and the current time when the value is not a date |
+| **Text** | `toUpperCase`, `toLowerCase`, `trim`, `concat`, `replace`, `regex`, `substring`, `split`, `join`, `template` | `prefix`, `suffix`, `pattern`, `replacement`, `flags`, `group`, `start`, `end`, `delimiter`, `index`, `template` |
+| **Numbers from text** | `parseInt`, `parseFloat` | `fallback` |
+| **Choice** | `default`, `conditional` | `value`; `condition`, `trueValue`, `falseValue` |
+
+Options are fixed values. To combine reply fields with flow variables, or one mapped field with another, use a SET step
+after the call.
 
 ### Mathematical Operations
 
-#### Basic Arithmetic
 ```javascript
 responseMapping: {
   type: "object",
   mappings: {
-    "total_price": {
+    "price_with_tax": {
       path: "base_price",
-      transform: {
-        type: "add",
-        value: 10.50  // Add tax
-      }
+      transform: { type: "multiply", multiplier: 1.08, precision: 2 }
     },
-    "discount_price": {
-      path: "original_price", 
-      transform: {
-        type: "subtract",
-        value: "{{discount_amount}}"  // Dynamic subtraction
-      }
+    "amount": {
+      path: "amount_cents",
+      transform: { type: "divide", divisor: 100, precision: 2 }   // Cents to dollars
     },
-    "bulk_price": {
-      path: "unit_price",
-      transform: {
-        type: "multiply",
-        value: "{{quantity}}"
-      }
+    "percent_used": {
+      path: "credit.used",
+      transform: { type: "percentage", divisor: 5000, precision: 1 }  // Of a 5000 limit
     },
-    "price_per_unit": {
-      path: "total_cost",
-      transform: {
-        type: "divide",
-        value: "{{item_count}}",
-        precision: 2
-      }
-    },
-    "tax_percentage": {
-      path: "tax_amount",
-      transform: {
-        type: "percentage",
-        total: "{{subtotal}}",
-        precision: 1
-      }
-    }
-  }
-}
-```
-
-#### Mathematical Functions
-```javascript
-responseMapping: {
-  type: "object", 
-  mappings: {
-    "absolute_change": {
-      path: "price_change",
-      transform: {
-        type: "abs"  // Always positive
-      }
-    },
-    "rounded_price": {
-      path: "calculated_price",
-      transform: {
-        type: "round",
-        precision: 2  // Round to 2 decimal places
-      }
-    },
-    "floor_price": {
-      path: "estimated_cost",
-      transform: {
-        type: "floor"  // Round down
-      }
-    },
-    "ceiling_estimate": {
-      path: "budget_estimate", 
-      transform: {
-        type: "ceil"  // Round up
-      }
-    }
-  }
-}
-```
-
-### Statistical Array Operations
-
-#### Array Aggregations
-```javascript
-responseMapping: {
-  type: "object",
-  mappings: {
     "total_revenue": {
       path: "sales",
-      transform: {
-        type: "sum",
-        field: "amount"  // Sum of sales[].amount
-      }
+      transform: { type: "sum", field: "amount" }      // Sum of sales[].amount
     },
     "average_rating": {
       path: "reviews",
-      transform: {
-        type: "average", 
-        field: "rating",
-        precision: 1
-      }
+      transform: { type: "average", field: "rating", precision: 1 }
     },
     "product_count": {
-      path: "inventory",
-      transform: {
-        type: "count"  // Count array items
-      }
-    },
-    "highest_price": {
-      path: "products",
-      transform: {
-        type: "max",
-        field: "price"
-      }
-    },
-    "lowest_stock": {
-      path: "inventory",
-      transform: {
-        type: "min", 
-        field: "quantity"
-      }
+      path: "inventory.length"
     }
   }
 }
 ```
 
-### Enhanced Date and Time Processing
+### Conditional Values
 
-#### Dynamic Date Operations
 ```javascript
 responseMapping: {
   type: "object",
   mappings: {
-    "current_year": {
-      transform: {
-        type: "currentYear"  // Always returns current year
-      }
-    },
-    "age_years": {
-      path: "birth_date",
-      transform: {
-        type: "yearDifference",
-        from: "birth_date",  // Can reference path or use current date
-        precision: 0  // Whole years only
-      }
-    },
-    "years_employed": {
-      path: "hire_date", 
-      transform: {
-        type: "yearDifference",
-        to: "{{current_date}}",  // Dynamic end date
-        precision: 1  // Include decimal years
-      }
-    },
-    "formatted_date": {
-      path: "created_at",
-      transform: {
-        type: "date",
-        format: "YYYY-MM-DD",
-        fallback: "No date"
-      }
-    }
-  }
-}
-```
-
-### Advanced Template System with Handlebars-Style Iteration
-
-#### Enhanced Template Processing
-```javascript
-responseMapping: {
-  type: "template",
-  template: `
-Company Overview:
-- Founded: {{founded_year}}
-- Current Year: {{#transform type="currentYear"}}{{/transform}}
-- Years in Business: {{#transform type="yearDifference" from="founded_year"}}{{/transform}}
-
-Financial Summary:
-{{#each financial_data}}
-  Quarter {{@index}}: ${{revenue}} ({{#if @last}}Latest{{else}}Historical{{/if}})
-{{/each}}
-
-Global Presence: {{locations.length}} locations worldwide
-{{#each locations}}
-  • {{name}} - {{country}}{{#unless @last}},{{/unless}}
-{{/each}}
-  `
-}
-```
-
-#### Complex Array Iteration with Context
-```javascript
-responseMapping: {
-  type: "template",
-  template: `
-Sales Performance Report:
-
-{{#each sales_data}}
-Region {{@index}} - {{region_name}}:
-- Revenue: ${{#transform type="add" value="0"}}{{revenue}}{{/transform}}
-- Growth: {{#transform type="percentage" total="../total_revenue" precision="1"}}{{revenue}}{{/transform}}%
-{{#if @last}}
-─────────────────
-Total Regions: {{@root.sales_data.length}}
-{{/if}}
-{{/each}}
-  `
-}
-```
-
-### Enhanced JSONPath with Array Length Support
-
-#### Complex Path Resolution
-```javascript
-responseMapping: {
-  type: "object",
-  mappings: {
-    "total_locations": {
-      path: "company.locations.length"  // Direct array length access
-    },
-    "has_multiple_offices": {
+    "office_type": {
       path: "company.locations.length",
       transform: {
         type: "conditional",
-        condition: "value > 1",
+        condition: { field: "value", operator: "greaterThan", value: 1 },  // "value" is the value at path
         trueValue: "Multi-location company",
         falseValue: "Single location"
       }
     },
-    "location_summary": {
-      path: "company.locations",
-      transform: {
-        type: "template", 
-        template: "{{length}} offices: {{#each this}}{{city}}{{#unless @last}}, {{/unless}}{{/each}}"
-      }
+    "years_in_business": {
+      path: "company.founded_year",
+      transform: { type: "yearDifference" }            // Current year minus the value
     }
   }
 }
 ```
 
-### Complete Support Ticket Example with Cargo
+### Templates and Lists
 
-This example demonstrates how to use session cargo for dynamic data sharing in a support ticket workflow:
+A `template` mapping repeats a block for each item of an array. Inside the block, `{{field}}` reads a field of the item,
+`{{@index}}` is its position (from 0) and `{{#unless @last}}` separates items. Each blocks do not nest:
 
 ```javascript
-// Initialize session with dynamic user data
-let sessionContext = engine.initSession('user-123', 'session-456');
-
-// Set initial cargo data (could come from your user database)
-sessionContext.cargo.userProfile = {
-  name: 'Sarah Chen',
-  email: 'sarah.chen@company.com',
-  accountType: 'enterprise',
-  supportTier: 'priority'
-};
-
-sessionContext.cargo.systemInfo = {
-  lastLogin: '2024-08-14T10:30:00Z',
-  browserAgent: 'Chrome/115.0',
-  ipAddress: '192.168.1.100'
-};
-
-// Define flow that uses cargo data
-const supportTicketFlow = {
-  id: "support-ticket-with-cargo",
-  name: "Support Ticket Creation",
-  primary: true, // User-facing entry point flow
-  prompt: "create support ticket|need help|technical issue",
-  steps: [
-    { 
-      type: "SAY", 
-      value: "Hello {{cargo.userProfile.name}}! I'll help you create a {{cargo.userProfile.supportTier}} support ticket." 
-    },
-    { 
-      type: "SAY-GET", 
-      variable: "issue_description", 
-      value: "Please describe your technical issue:" 
-    },
-    {
-      type: "CALL-TOOL",
-      tool: "CreateSupportTicket",
-      variable: "ticket_result",
-      args: {
-        customer_name: "{{cargo.userProfile.name}}",
-        customer_email: "{{cargo.userProfile.email}}",
-        account_type: "{{cargo.userProfile.accountType}}",
-        priority: "{{cargo.userProfile.supportTier}}",
-        description: "{{issue_description}}",
-        system_info: {
-          last_login: "{{cargo.systemInfo.lastLogin}}",
-          browser: "{{cargo.systemInfo.browserAgent}}",
-          ip: "{{cargo.systemInfo.ipAddress}}"
-        }
-      }
-    },
-    {
-      type: "SET",
-      variable: "ticket_created",
-      value: "{{ticket_result.success}}"
-    },
-    {
-      type: "SWITCH",
-      variable: "ticket_created",
-      branches: {
-        true: {
-          type: "SAY",
-          value: "✅ {{cargo.userProfile.supportTier}} ticket {{ticket_result.ticket.id}} created successfully! We'll contact you at {{cargo.userProfile.email}} within our SLA timeframe."
-        },
-        default: {
-          type: "SAY", 
-          value: "❌ Failed to create ticket: {{ticket_result.error}}. Please contact {{cargo.userProfile.supportTier}} support directly."
-        }
-      }
-    }
-  ]
-};
-
-// Usage in conversation handler
-async function handleUserMessage(userId, message) {
-  // Update cargo with fresh user data if needed
-  const userProfile = await fetchUserProfile(userId);
-  const systemInfo = await getSystemInfo(userId);
-  
-  sessionContext.cargo.userProfile = userProfile;
-  sessionContext.cargo.systemInfo = systemInfo;
-  
-  // Process the message
-  sessionContext = await engine.updateActivity({
-    role: 'user',
-    content: message
-  }, sessionContext);
-  
-  if (sessionContext.response) {
-    return sessionContext.response; // Workflow handled it with cargo data
-  }
-  
-  // Continue with normal conversation...
+responseMapping: {
+  type: "template",
+  template: "{{company.name}} has {{locations.length}} offices: {{#each locations}}{{city}}{{#unless @last}}, {{/unless}}{{/each}}"
 }
 ```
 
-**Key Benefits of Cargo:**
-- **Dynamic Data**: Update user context in real-time during conversation
-- **Rich Context**: Workflows have access to complete user and session state
-- **Personalization**: Responses automatically include user-specific information
-- **System Integration**: Include system metadata and operational data
-- **Session Isolation**: Each user's cargo is completely separate
-
-### Real-World Example: E-commerce Order Processing
+An `array` mapping returns the items themselves:
 
 ```javascript
-const orderProcessingFlow = {
-  id: "process-ecommerce-order",
-  name: "E-commerce Order Processing",
-  primary: true, // User-facing entry point flow
-  steps: [
-    {
-      id: "calculate-order-totals",
-      type: "CALL-TOOL", 
-      tool: "OrderCalculator",
-      parameters: {
-        order_id: "{{order_id}}"
-      },
-      responseMapping: {
-        type: "object",
-        mappings: {
-          // Basic calculations
-          "subtotal": {
-            path: "line_items",
-            transform: {
-              type: "sum",
-              field: "total_price"
-            }
-          },
-          "tax_amount": {
-            path: "subtotal",
-            transform: {
-              type: "multiply",
-              value: 0.08,  // 8% tax
-              precision: 2
-            }
-          },
-          "shipping_cost": {
-            path: "weight_total",
-            transform: {
-              type: "conditional",
-              condition: "value > 50",
-              trueValue: 0,     // Free shipping over 50lbs
-              falseValue: 15.99
-            }
-          },
-          "grand_total": {
-            path: "subtotal", 
-            transform: {
-              type: "add",
-              value: "{{tax_amount + shipping_cost}}"
-            }
-          },
-          
-          // Customer insights
-          "customer_tier": {
-            path: "customer.total_orders",
-            transform: {
-              type: "conditional", 
-              condition: "value >= 10",
-              trueValue: "VIP",
-              falseValue: "Standard"
-            }
-          },
-          "loyalty_discount": {
-            path: "customer.total_orders",
-            transform: {
-              type: "conditional",
-              condition: "value >= 10",
-              trueValue: { type: "percentage", total: "{{subtotal}}", value: 5 },
-              falseValue: 0
-            }
-          },
-          
-          // Order summary template
-          "order_summary": {
-            transform: {
-              type: "template",
-              template: `
-Order #{{order_id}} Summary:
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-Items ({{line_items.length}}):
-{{#each line_items}}
-  {{quantity}}x {{product_name}} - ${{total_price}}
-{{/each}}
-
-Financial Breakdown:
-  Subtotal: ${{subtotal}}
-  Tax (8%): ${{tax_amount}}
-  Shipping: ${{#if shipping_cost}}${{shipping_cost}}{{else}}FREE{{/if}}
-  {{#if loyalty_discount}}VIP Discount: -${{loyalty_discount}}{{/if}}
-  ─────────────
-  Total: ${{grand_total}}
-
-Customer: {{customer_tier}} ({{customer.total_orders}} orders)
-Estimated Delivery: {{#transform type="add" value="3"}}{{current_date}}{{/transform}} days
-              `
-            }
-          }
-        }
-      }
-    }
-  ]
-};
+responseMapping: {
+  type: "array",
+  source: "data.orders",
+  filter: { field: "status", operator: "equals", value: "open" },
+  itemMapping: {
+    type: "object",
+    mappings: { "number": "order_number", "total": "total_price", "created": "created_at" }
+  },
+  sort: { field: "created", order: "desc" },   // A mapped field, compared as text: fits names and ISO dates
+  limit: 5,
+  fallback: []
+}
 ```
 
-### Advanced Conditional Mapping
+### Conditional Mapping
 
 ```javascript
 responseMapping: {
   type: "conditional",
   conditions: [
     {
-      if: { field: "customer.age", operator: "gte", value: 65 },
+      if: { field: "status", operator: "equals", value: "success" },
       then: {
         type: "object",
         mappings: {
-          "discount_rate": {
-            value: 15,
-            transform: { type: "percentage", total: "{{subtotal}}" }
-          },
-          "message": {
-            transform: {
-              type: "template",
-              template: "Senior discount applied: {{discount_rate}}% off!"
-            }
-          }
-        }
-      }
-    },
-    {
-      if: { field: "order_total", operator: "gt", value: 100 },
-      then: {
-        type: "object",
-        mappings: {
-          "shipping_cost": { value: 0 },
-          "message": { value: "Free shipping on orders over $100!" }
+          "success": { path: "ok", fallback: true },
+          "id": "data.user.id",
+          "email": "data.user.email"
         }
       }
     }
@@ -2242,905 +1808,197 @@ responseMapping: {
   else: {
     type: "object",
     mappings: {
-      "shipping_cost": {
-        path: "weight",
-        transform: {
-          type: "multiply",
-          value: 2.50,
-          precision: 2
-        }
-      }
+      "success": { path: "ok", fallback: false },
+      "error": { path: "message", fallback: "Unknown error" }
     }
   }
 }
 ```
 
-## Real-World Implementation Examples
+### Complete Support Ticket Example with Cargo
 
-This section showcases comprehensive real-world scenarios demonstrating the enhanced transformation capabilities across different industry verticals.
-
-### 1. E-commerce Platform: Dynamic Pricing & Inventory Management
+This example uses session cargo for dynamic data in a support ticket workflow:
 
 ```javascript
-const ecommercePricingFlow = {
-  id: "dynamic-pricing-engine",
-  name: "E-commerce Dynamic Pricing Engine",
+const supportTicketFlow = {
+  id: "support-ticket-with-cargo",
+  name: "SupportTicketCreation",
+  version: "1.0.0",
   primary: true, // User-facing entry point flow
-  description: "Comprehensive pricing system with inventory tracking, customer segmentation, and promotional calculations",
-  
+  prompt: "Create a support ticket",
+  description: "Open a support ticket for a technical issue",
   steps: [
+    { 
+      id: "hello",
+      type: "SAY", 
+      value: "Hello {{cargo.userProfile.name}}! I'll help you create a {{cargo.userProfile.supportTier}} support ticket." 
+    },
+    { 
+      id: "ask_issue",
+      type: "SAY-GET", 
+      variable: "issue_description", 
+      value: "Please describe your technical issue:" 
+    },
     {
-      id: "fetch-product-data",
+      id: "create_ticket",
       type: "CALL-TOOL",
-      tool: "ProductCatalogAPI",
-      parameters: {
-        product_ids: "{{requested_products}}",
-        include_inventory: true,
-        include_pricing_history: true
+      tool: "CreateSupportTicket",
+      variable: "ticket_result",
+      args: {
+        customer_name: "{{cargo.userProfile.name}}",
+        customer_email: "{{cargo.userProfile.email}}",
+        priority: "{{cargo.userProfile.supportTier}}",
+        description: "{{issue_description}}"
       },
-      responseMapping: {
-        type: "object",
-        mappings: {
-          // Basic product information
-          "product_count": {
-            path: "products.length"
-          },
-          "total_inventory_value": {
-            path: "products",
-            transform: {
-              type: "sum",
-              field: "inventory_value"
-            }
-          },
-          "average_base_price": {
-            path: "products",
-            transform: {
-              type: "average",
-              field: "base_price",
-              precision: 2
-            }
-          },
-          
-          // Dynamic pricing calculations
-          "pricing_summary": {
-            transform: {
-              type: "template",
-              template: `
-🛒 E-commerce Pricing Analysis
-═══════════════════════════════════════
-
-📊 Portfolio Overview:
-• Total Products: {{product_count}}
-• Average Base Price: ${{average_base_price}}
-• Total Inventory Value: ${{#transform type="round" precision="0"}}{{total_inventory_value}}{{/transform}}
-
-💰 Dynamic Pricing Strategy:
-{{#each products}}
-┌─ {{name}} (SKU: {{sku}})
-│  Base Price: ${{base_price}}
-│  Stock Level: {{inventory_quantity}} units
-│  Demand Score: {{#transform type="round" precision="1"}}{{demand_score}}{{/transform}}/10
-│  
-│  📈 Price Adjustments:
-{{#if (gt inventory_quantity 100)}}
-│  • Overstock Discount: -{{#transform type="percentage" total="../base_price" precision="0"}}5{{/transform}}%
-{{/if}}
-{{#if (lt inventory_quantity 10)}}
-│  • Low Stock Premium: +{{#transform type="percentage" total="../base_price" precision="0"}}10{{/transform}}%
-{{/if}}
-│  • Seasonal Adjustment: {{#transform type="conditional" condition="demand_score > 7" trueValue="+5%" falseValue="0%"}}{{/transform}}
-│  
-│  💵 Final Price: ${{#transform type="add" value="{{seasonal_adjustment}}"}}{{adjusted_price}}{{/transform}}
-│  📊 Margin: {{#transform type="percentage" total="../final_price" precision="1"}}{{profit_margin}}{{/transform}}%
-│  
-{{#unless @last}}├─────────────────────────────────────────
-{{else}}└─────────────────────────────────────────
-{{/unless}}
-{{/each}}
-
-🎯 Optimization Recommendations:
-• High-performing products: {{#transform type="count" condition="demand_score > 8"}}{{products}}{{/transform}}
-• Clearance candidates: {{#transform type="count" condition="inventory_quantity > 50 AND demand_score < 5"}}{{products}}{{/transform}}
-• Restock alerts: {{#transform type="count" condition="inventory_quantity < 20"}}{{products}}{{/transform}}
-              `
-            }
-          }
-        }
+      onFail: {
+        id: "ticket_unavailable",
+        type: "RETURN",
+        value: "'Sorry, I could not reach the ticket system. Please try again later.'"
       }
     },
-    
     {
-      id: "customer-segmentation",
-      type: "CALL-TOOL",
-      tool: "CustomerAnalyticsAPI",
-      parameters: {
-        customer_id: "{{customer_id}}",
-        include_purchase_history: true,
-        loyalty_program: true
-      },
-      responseMapping: {
-        type: "object",
-        mappings: {
-          "customer_lifetime_value": {
-            path: "purchase_history",
-            transform: {
-              type: "sum",
-              field: "order_total"
-            }
-          },
-          "average_order_value": {
-            path: "purchase_history",
-            transform: {
-              type: "average",
-              field: "order_total",
-              precision: 2
-            }
-          },
-          "years_as_customer": {
-            path: "registration_date",
-            transform: {
-              type: "yearDifference",
-              precision: 1
-            }
-          },
-          "loyalty_tier": {
-            path: "customer_lifetime_value",
-            transform: {
-              type: "conditional",
-              condition: "value >= 5000",
-              trueValue: "Platinum",
-              falseValue: {
-                type: "conditional", 
-                condition: "value >= 1000",
-                trueValue: "Gold",
-                falseValue: "Silver"
-              }
-            }
-          },
-          "personalized_discount": {
-            path: "loyalty_tier",
-            transform: {
-              type: "conditional",
-              condition: "value === 'Platinum'",
-              trueValue: 15,
-              falseValue: {
-                type: "conditional",
-                condition: "value === 'Gold'", 
-                trueValue: 10,
-                falseValue: 5
-              }
-            }
-          }
+      id: "report",
+      type: "SWITCH",
+      variable: "ticket_result.success",
+      branches: {
+        "true": {
+          id: "created",
+          type: "SAY",
+          value: "Ticket {{ticket_result.ticket.id}} was created. We'll contact you at {{cargo.userProfile.email}}."
+        },
+        "default": {
+          id: "not_created",
+          type: "SAY", 
+          value: "I could not create the ticket: {{ticket_result.error}}."
         }
       }
     }
   ]
 };
 ```
-
-### 2. Financial Services: Investment Portfolio Analysis
 
 ```javascript
-const portfolioAnalysisFlow = {
-  id: "investment-portfolio-analyzer",
-  name: "Investment Portfolio Analysis Engine",
-  primary: true, // User-facing entry point flow
-  description: "Comprehensive portfolio analysis with risk assessment, performance metrics, and rebalancing recommendations",
+// The conversation handler sets the cargo before the turn
+async function handleUserMessage(userId, message, sessionContext) {
+  // e.g. { name: 'Sarah Chen', email: 'sarah.chen@example.com', supportTier: 'priority' }
+  sessionContext.cargo.userProfile = await fetchUserProfile(userId);
   
-  steps: [
-    {
-      id: "portfolio-performance",
-      type: "CALL-TOOL",
-      tool: "PortfolioAPI",
-      parameters: {
-        portfolio_id: "{{portfolio_id}}",
-        time_period: "1Y",
-        include_dividends: true
-      },
-      responseMapping: {
-        type: "object",
-        mappings: {
-          "portfolio_analysis": {
-            transform: {
-              type: "template",
-              template: `
-📈 Investment Portfolio Analysis Report
-════════════════════════════════════════════════
-
-👤 Portfolio Overview:
-• Portfolio ID: {{portfolio_id}}
-• Total Value: ${{#transform type="round" precision="0"}}{{total_value}}{{/transform}}
-• Analysis Date: {{#transform type="currentYear"}}{{/transform}}-{{current_month}}-{{current_day}}
-• Performance Period: {{performance_period}}
-
-💼 Asset Allocation:
-{{#each holdings}}
-┌─ {{asset_name}} ({{symbol}})
-│  Current Value: ${{#transform type="round" precision="0"}}{{current_value}}{{/transform}}
-│  Portfolio Weight: {{#transform type="percentage" total="../total_value" precision="1"}}{{current_value}}{{/transform}}%
-│  Shares Held: {{#transform type="round" precision="0"}}{{shares}}{{/transform}}
-│  
-│  📊 Performance Metrics:
-│  • 1Y Return: {{#transform type="percentage" total="../purchase_price" precision="1"}}{{annual_return}}{{/transform}}%
-│  • Unrealized P&L: {{#transform type="conditional" condition="unrealized_pnl > 0" trueValue="+$" falseValue="-$"}}{{/transform}}{{#transform type="abs"}}{{unrealized_pnl}}{{/transform}}
-│  • Dividend Yield: {{#transform type="percentage" total="../current_value" precision="2"}}{{dividend_income}}{{/transform}}%
-│  
-│  🎯 Risk Assessment:
-│  • Beta: {{#transform type="round" precision="2"}}{{beta}}{{/transform}}
-│  • Volatility: {{#transform type="percentage" precision="1"}}{{volatility}}{{/transform}}%
-│  • Risk Score: {{#transform type="conditional" condition="risk_score < 3" trueValue="🟢 Low" falseValue="🟡 Medium"}}{{/transform}}{{#transform type="conditional" condition="risk_score > 7" trueValue="🔴 High" falseValue=""}}{{/transform}}
-│  
-{{#unless @last}}├─────────────────────────────────────────
-{{else}}└─────────────────────────────────────────
-{{/unless}}
-{{/each}}
-
-📊 Portfolio Statistics:
-• Total Return (1Y): {{#transform type="percentage" total="../initial_investment" precision="1"}}{{total_return}}{{/transform}}%
-• Dividend Income: ${{#transform type="sum" field="dividend_income"}}{{holdings}}{{/transform}}
-• Portfolio Beta: {{#transform type="average" field="beta" precision="2"}}{{holdings}}{{/transform}}
-• Sharpe Ratio: {{#transform type="round" precision="3"}}{{sharpe_ratio}}{{/transform}}
-
-⚖️ Asset Allocation Analysis:
-• Equity Exposure: {{#transform type="percentage" total="../total_value" precision="0"}}{{equity_value}}{{/transform}}%
-• Fixed Income: {{#transform type="percentage" total="../total_value" precision="0"}}{{bond_value}}{{/transform}}%
-• Alternative Investments: {{#transform type="percentage" total="../total_value" precision="0"}}{{alternative_value}}{{/transform}}%
-• Cash & Equivalents: {{#transform type="percentage" total="../total_value" precision="0"}}{{cash_value}}{{/transform}}%
-
-🔄 Rebalancing Recommendations:
-{{#each rebalancing_suggestions}}
-• {{action}}: {{asset_symbol}} - {{#transform type="conditional" condition="action === 'BUY'" trueValue="Add" falseValue="Reduce"}}{{/transform}} ${{#transform type="round" precision="0"}}{{amount}}{{/transform}}
-  Target Weight: {{target_percentage}}% | Current: {{current_percentage}}%
-{{/each}}
-
-⚠️  Risk Alerts:
-{{#each risk_alerts}}
-• {{alert_type}}: {{description}}
-  Impact: {{#transform type="conditional" condition="severity === 'HIGH'" trueValue="🔴 High" falseValue="🟡 Medium"}}{{/transform}}
-{{/each}}
-              `
-            }
-          }
-        }
-      }
-    }
-  ]
-};
-```
-
-### 3. Human Resources: Employee Performance & Analytics
-
-```javascript
-const hrAnalyticsFlow = {
-  id: "employee-performance-analytics",
-  name: "HR Performance Analytics Engine",
-  primary: true, // User-facing entry point flow
-  description: "Comprehensive employee analytics with performance tracking, compensation analysis, and development recommendations",
+  sessionContext = await engine.updateActivity({
+    role: 'user',
+    content: message,
+    timestamp: Date.now()
+  }, sessionContext);
   
-  steps: [
-    {
-      id: "employee-metrics",
-      type: "CALL-TOOL",
-      tool: "HRManagementAPI",
-      parameters: {
-        department: "{{department}}",
-        include_performance: true,
-        include_compensation: true,
-        time_period: "annual"
-      },
-      responseMapping: {
-        type: "object",
-        mappings: {
-          "department_analytics": {
-            transform: {
-              type: "template",
-              template: `
-👥 HR Analytics Dashboard - {{department}} Department
-═══════════════════════════════════════════════════════
-
-📊 Department Overview:
-• Total Employees: {{employees.length}}
-• Current Year: {{#transform type="currentYear"}}{{/transform}}
-• Analysis Period: {{analysis_period}}
-• Department Budget: ${{#transform type="round" precision="0"}}{{total_budget}}{{/transform}}
-
-👨‍💼 Employee Demographics:
-{{#each employees}}
-┌─ {{first_name}} {{last_name}} (ID: {{employee_id}})
-│  📋 Profile:
-│  • Position: {{job_title}}
-│  • Level: {{job_level}}
-│  • Tenure: {{#transform type="yearDifference" from="../hire_date" precision="1"}}{{/transform}} years
-│  • Age: {{#transform type="yearDifference" from="../birth_date" precision="0"}}{{/transform}} years
-│  
-│  💰 Compensation:
-│  • Base Salary: ${{#transform type="round" precision="0"}}{{base_salary}}{{/transform}}
-│  • Performance Bonus: ${{#transform type="round" precision="0"}}{{performance_bonus}}{{/transform}}
-│  • Total Compensation: ${{#transform type="add" value="{{performance_bonus}}"}}{{base_salary}}{{/transform}}
-│  • Market Percentile: {{#transform type="round" precision="0"}}{{market_percentile}}{{/transform}}%
-│  
-│  📈 Performance Metrics:
-│  • Overall Rating: {{performance_rating}}/5.0
-│  • Goal Achievement: {{#transform type="percentage" precision="0"}}{{goal_completion_rate}}{{/transform}}%
-│  • Peer Ranking: {{peer_ranking}}/{{../employees.length}}
-│  • YTD Performance: {{#transform type="conditional" condition="performance_rating >= 4.5" trueValue="🌟 Exceeds Expectations" falseValue=""}}{{/transform}}{{#transform type="conditional" condition="performance_rating >= 3.5 AND performance_rating < 4.5" trueValue="✅ Meets Expectations" falseValue=""}}{{/transform}}{{#transform type="conditional" condition="performance_rating < 3.5" trueValue="⚠️ Needs Improvement" falseValue=""}}{{/transform}}
-│  
-│  🎯 Development Areas:
-{{#each skill_assessments}}
-│  • {{skill_name}}: {{current_level}}/5 {{#transform type="conditional" condition="target_level > current_level" trueValue="→ Target: " falseValue=""}}{{/transform}}{{#if (gt target_level current_level)}}{{target_level}}/5{{/if}}
-{{/each}}
-│  
-{{#unless @last}}├─────────────────────────────────────────
-{{else}}└─────────────────────────────────────────
-{{/unless}}
-{{/each}}
-
-📊 Department Statistics:
-• Average Tenure: {{#transform type="average" field="years_with_company" precision="1"}}{{employees}}{{/transform}} years
-• Average Performance: {{#transform type="average" field="performance_rating" precision="2"}}{{employees}}{{/transform}}/5.0
-• Total Compensation: ${{#transform type="sum" field="total_compensation"}}{{employees}}{{/transform}}
-• Average Salary: ${{#transform type="average" field="total_compensation" precision="0"}}{{employees}}{{/transform}}
-• Promotion Rate: {{#transform type="percentage" precision="0"}}{{promotion_rate}}{{/transform}}%
-
-🏆 Top Performers (Rating ≥ 4.5):
-{{#each top_performers}}
-• {{name}}: {{performance_rating}}/5.0 - {{achievement_summary}}
-{{/each}}
-
-⚠️  Performance Alerts:
-{{#each performance_alerts}}
-• {{employee_name}}: {{alert_type}} - {{description}}
-  Action Required: {{recommended_action}}
-{{/each}}
-
-💡 Department Recommendations:
-• High Performers for Promotion: {{#transform type="count" condition="performance_rating >= 4.5 AND years_in_role >= 2"}}{{employees}}{{/transform}}
-• Training Investment Needed: {{#transform type="count" condition="performance_rating < 3.5"}}{{employees}}{{/transform}}
-• Retention Risk (High Performers): {{#transform type="count" condition="performance_rating >= 4.0 AND flight_risk_score > 7"}}{{employees}}{{/transform}}
-• Salary Adjustment Candidates: {{#transform type="count" condition="market_percentile < 50 AND performance_rating >= 4.0"}}{{employees}}{{/transform}}
-              `
-            }
-          }
-        }
-      }
-    }
-  ]
-};
+  return sessionContext; // sessionContext.response holds the flow's reply, if any
+}
 ```
-
-### 4. Healthcare Analytics: Patient Care Optimization
-
-```javascript
-const healthcareAnalyticsFlow = {
-  id: "patient-care-analytics",
-  name: "Healthcare Analytics & Patient Care Optimization",
-  primary: true, // User-facing entry point flow
-  description: "Comprehensive patient analytics with care quality metrics, resource utilization, and outcome predictions",
-  
-  steps: [
-    {
-      id: "patient-outcomes",
-      type: "CALL-TOOL",
-      tool: "HealthcareAPI",
-      parameters: {
-        facility_id: "{{facility_id}}",
-        time_period: "quarterly",
-        include_patient_outcomes: true,
-        include_resource_utilization: true
-      },
-      responseMapping: {
-        type: "object",
-        mappings: {
-          "healthcare_dashboard": {
-            transform: {
-              type: "template",
-              template: `
-🏥 Healthcare Analytics Dashboard
-════════════════════════════════════════════
-
-🏢 Facility Overview:
-• Facility: {{facility_name}}
-• Reporting Period: Q{{current_quarter}} {{#transform type="currentYear"}}{{/transform}}
-• Total Patients: {{patients.length}}
-• Average Age: {{#transform type="average" field="age" precision="1"}}{{patients}}{{/transform}} years
-
-👨‍⚕️ Patient Demographics & Outcomes:
-{{#each patients}}
-┌─ Patient ID: {{patient_id}}
-│  📋 Profile:
-│  • Age: {{#transform type="yearDifference" from="../birth_date" precision="0"}}{{/transform}} years
-│  • Gender: {{gender}}
-│  • Primary Condition: {{primary_diagnosis}}
-│  • Admission Date: {{admission_date}}
-│  • Length of Stay: {{#transform type="subtract" value="{{admission_date}}"}}{{discharge_date}}{{/transform}} days
-│  
-│  🎯 Care Metrics:
-│  • Risk Score: {{#transform type="round" precision="1"}}{{risk_score}}{{/transform}}/10
-│  • Severity Level: {{#transform type="conditional" condition="severity_score < 3" trueValue="🟢 Low" falseValue=""}}{{/transform}}{{#transform type="conditional" condition="severity_score >= 3 AND severity_score < 7" trueValue="🟡 Moderate" falseValue=""}}{{/transform}}{{#transform type="conditional" condition="severity_score >= 7" trueValue="🔴 High" falseValue=""}}{{/transform}}
-│  • Care Quality Score: {{care_quality_score}}/100
-│  • Patient Satisfaction: {{patient_satisfaction_score}}/10
-│  
-│  💊 Treatment Effectiveness:
-│  • Medications: {{medications.length}} active prescriptions
-│  • Treatment Response: {{#transform type="percentage" precision="0"}}{{treatment_effectiveness}}{{/transform}}%
-│  • Complication Rate: {{#transform type="percentage" precision="1"}}{{complication_rate}}{{/transform}}%
-│  • Recovery Progress: {{#transform type="conditional" condition="recovery_percentage >= 80" trueValue="🟢 Excellent" falseValue=""}}{{/transform}}{{#transform type="conditional" condition="recovery_percentage >= 60 AND recovery_percentage < 80" trueValue="🟡 Good" falseValue=""}}{{/transform}}{{#transform type="conditional" condition="recovery_percentage < 60" trueValue="🔴 Needs Attention" falseValue=""}}{{/transform}}
-│  
-│  💰 Resource Utilization:
-│  • Total Cost: ${{#transform type="round" precision="0"}}{{total_treatment_cost}}{{/transform}}
-│  • Cost per Day: ${{#transform type="divide" value="{{length_of_stay}}" precision="0"}}{{total_treatment_cost}}{{/transform}}
-│  • Insurance Coverage: {{#transform type="percentage" precision="0"}}{{insurance_coverage_rate}}{{/transform}}%
-│  
-{{#unless @last}}├─────────────────────────────────────────
-{{else}}└─────────────────────────────────────────
-{{/unless}}
-{{/each}}
-
-📊 Facility Performance Metrics:
-• Average Length of Stay: {{#transform type="average" field="length_of_stay" precision="1"}}{{patients}}{{/transform}} days
-• Overall Care Quality: {{#transform type="average" field="care_quality_score" precision="1"}}{{patients}}{{/transform}}/100
-• Patient Satisfaction: {{#transform type="average" field="patient_satisfaction_score" precision="2"}}{{patients}}{{/transform}}/10
-• Complication Rate: {{#transform type="average" field="complication_rate" precision="2"}}{{patients}}{{/transform}}%
-• Average Treatment Cost: ${{#transform type="average" field="total_treatment_cost" precision="0"}}{{patients}}{{/transform}}
-• Bed Utilization: {{#transform type="percentage" precision="0"}}{{bed_utilization_rate}}{{/transform}}%
-
-🎯 Quality Indicators:
-• Readmission Rate (30-day): {{#transform type="percentage" precision="1"}}{{readmission_rate_30day}}{{/transform}}%
-• Mortality Rate: {{#transform type="percentage" precision="2"}}{{mortality_rate}}{{/transform}}%
-• Infection Rate: {{#transform type="percentage" precision="2"}}{{hospital_acquired_infection_rate}}{{/transform}}%
-• Medication Error Rate: {{#transform type="percentage" precision="3"}}{{medication_error_rate}}{{/transform}}%
-
-👥 Staffing Efficiency:
-• Nurse-to-Patient Ratio: 1:{{#transform type="divide" value="{{nursing_staff_count}}" precision="1"}}{{total_patients}}{{/transform}}
-• Physician Utilization: {{#transform type="percentage" precision="0"}}{{physician_utilization_rate}}{{/transform}}%
-• Staff Satisfaction: {{#transform type="average" field="satisfaction_score" precision="1"}}{{staff_metrics}}{{/transform}}/10
-
-⚠️  Clinical Alerts:
-{{#each clinical_alerts}}
-• {{alert_type}}: {{patient_count}} patients affected
-  Priority: {{#transform type="conditional" condition="priority === 'HIGH'" trueValue="🔴 High" falseValue="🟡 Medium"}}{{/transform}}
-  Recommended Action: {{recommended_action}}
-{{/each}}
-
-💡 Optimization Recommendations:
-• High-Risk Patients Requiring Attention: {{#transform type="count" condition="risk_score >= 7"}}{{patients}}{{/transform}}
-• Discharge Planning Candidates: {{#transform type="count" condition="recovery_percentage >= 80 AND length_of_stay >= 5"}}{{patients}}{{/transform}}
-• Cost Optimization Opportunities: {{#transform type="count" condition="total_treatment_cost > average_cost * 1.5"}}{{patients}}{{/transform}}
-• Quality Improvement Cases: {{#transform type="count" condition="care_quality_score < 70"}}{{patients}}{{/transform}}
-              `
-            }
-          }
-        }
-      }
-    }
-  ]
-};
-```
-
-### 5. Supply Chain Management: Logistics Optimization
-
-```javascript
-const supplyChainFlow = {
-  id: "supply-chain-optimization",
-  name: "Supply Chain Analytics & Optimization Engine",
-  primary: true, // User-facing entry point flow
-  description: "Comprehensive supply chain analysis with inventory management, logistics optimization, and predictive analytics",
-  
-  steps: [
-    {
-      id: "supply-chain-analysis",
-      type: "CALL-TOOL",
-      tool: "SupplyChainAPI",
-      parameters: {
-        region: "{{operational_region}}",
-        include_inventory: true,
-        include_logistics: true,
-        include_suppliers: true
-      },
-      responseMapping: {
-        type: "object",
-        mappings: {
-          "supply_chain_dashboard": {
-            transform: {
-              type: "template",
-              template: `
-🚚 Supply Chain Analytics Dashboard
-═══════════════════════════════════════════
-
-🌍 Regional Overview:
-• Region: {{operational_region}}
-• Analysis Date: {{#transform type="currentYear"}}{{/transform}}-{{current_month}}-{{current_day}}
-• Active Warehouses: {{warehouses.length}}
-• Supplier Network: {{suppliers.length}} suppliers
-• Total SKUs: {{#transform type="sum" field="sku_count"}}{{warehouses}}{{/transform}}
-
-📦 Inventory Management:
-{{#each warehouses}}
-┌─ {{warehouse_name}} ({{location}})
-│  📊 Inventory Metrics:
-│  • Total SKUs: {{sku_count}}
-│  • Inventory Value: ${{#transform type="round" precision="0"}}{{total_inventory_value}}{{/transform}}
-│  • Capacity Utilization: {{#transform type="percentage" precision="0"}}{{capacity_utilization}}{{/transform}}%
-│  • Turnover Rate: {{#transform type="round" precision="1"}}{{inventory_turnover_rate}}{{/transform}}x annually
-│  
-│  📈 Performance Indicators:
-│  • Fill Rate: {{#transform type="percentage" precision="1"}}{{order_fill_rate}}{{/transform}}%
-│  • Stockout Incidents: {{stockout_count}}
-│  • Overstock Value: ${{#transform type="round" precision="0"}}{{overstock_value}}{{/transform}}
-│  • Days of Inventory: {{#transform type="round" precision="0"}}{{days_of_inventory}}{{/transform}} days
-│  
-│  🎯 Top Moving Products:
-{{#each top_products}}
-│  • {{product_name}}: {{monthly_velocity}} units/month
-│    Stock Level: {{current_stock}} | Reorder Point: {{reorder_point}}
-│    Status: {{#transform type="conditional" condition="current_stock < reorder_point" trueValue="🔴 Reorder Needed" falseValue="🟢 Adequate"}}{{/transform}}
-{{/each}}
-│  
-{{#unless @last}}├─────────────────────────────────────────
-{{else}}└─────────────────────────────────────────
-{{/unless}}
-{{/each}}
-
-🚛 Logistics Performance:
-• Average Delivery Time: {{#transform type="average" field="delivery_time_days" precision="1"}}{{shipments}}{{/transform}} days
-• On-Time Delivery Rate: {{#transform type="percentage" precision="1"}}{{on_time_delivery_rate}}{{/transform}}%
-• Transportation Cost: ${{#transform type="sum" field="transportation_cost"}}{{shipments}}{{/transform}}
-• Cost per Shipment: ${{#transform type="average" field="transportation_cost" precision="0"}}{{shipments}}{{/transform}}
-• Damage Rate: {{#transform type="percentage" precision="2"}}{{damage_rate}}{{/transform}}%
-
-🏭 Supplier Performance:
-{{#each suppliers}}
-┌─ {{supplier_name}} ({{supplier_id}})
-│  📋 Supplier Metrics:
-│  • Category: {{product_category}}
-│  • Relationship Duration: {{#transform type="yearDifference" from="../partnership_start_date" precision="1"}}{{/transform}} years
-│  • Monthly Volume: ${{#transform type="round" precision="0"}}{{monthly_purchase_volume}}{{/transform}}
-│  
-│  📊 Performance Scores:
-│  • Quality Rating: {{quality_score}}/10
-│  • Delivery Performance: {{#transform type="percentage" precision="0"}}{{delivery_performance}}{{/transform}}%
-│  • Cost Competitiveness: {{cost_rating}}/10
-│  • Risk Score: {{#transform type="conditional" condition="risk_score < 3" trueValue="🟢 Low Risk" falseValue=""}}{{/transform}}{{#transform type="conditional" condition="risk_score >= 3 AND risk_score < 7" trueValue="🟡 Medium Risk" falseValue=""}}{{/transform}}{{#transform type="conditional" condition="risk_score >= 7" trueValue="🔴 High Risk" falseValue=""}}{{/transform}}
-│  
-│  💰 Financial Impact:
-│  • YTD Spend: ${{#transform type="round" precision="0"}}{{ytd_spend}}{{/transform}}
-│  • Cost Savings: ${{#transform type="round" precision="0"}}{{cost_savings_achieved}}{{/transform}}
-│  • Payment Terms: {{payment_terms}} days
-│  
-{{#unless @last}}├─────────────────────────────────────────
-{{else}}└─────────────────────────────────────────
-{{/unless}}
-{{/each}}
-
-📊 Key Performance Indicators:
-• Network Inventory Value: ${{#transform type="sum" field="total_inventory_value"}}{{warehouses}}{{/transform}}
-• Average Days of Inventory: {{#transform type="average" field="days_of_inventory" precision="0"}}{{warehouses}}{{/transform}} days
-• Perfect Order Rate: {{#transform type="percentage" precision="1"}}{{perfect_order_rate}}{{/transform}}%
-• Cash-to-Cash Cycle: {{#transform type="round" precision="0"}}{{cash_to_cash_cycle_days}}{{/transform}} days
-• Supply Chain ROI: {{#transform type="percentage" precision="1"}}{{supply_chain_roi}}{{/transform}}%
-
-🎯 Optimization Opportunities:
-• Reorder Alerts: {{#transform type="count" condition="current_stock < reorder_point"}}{{all_products}}{{/transform}} products
-• Overstock Items: {{#transform type="count" condition="days_of_inventory > 90"}}{{all_products}}{{/transform}} SKUs
-• Supplier Diversification Needed: {{#transform type="count" condition="single_source_risk_score > 7"}}{{product_categories}}{{/transform}} categories
-• Cost Reduction Potential: ${{#transform type="round" precision="0"}}{{cost_reduction_opportunity}}{{/transform}}
-
-⚠️  Supply Chain Alerts:
-{{#each supply_chain_alerts}}
-• {{alert_type}}: {{description}}
-  Impact: {{#transform type="conditional" condition="severity === 'HIGH'" trueValue="🔴 Critical" falseValue="🟡 Monitor"}}{{/transform}}
-  Recommended Action: {{recommended_action}}
-  Timeline: {{resolution_timeline}}
-{{/each}}
-
-🔮 Predictive Insights:
-• Demand Forecast Accuracy: {{#transform type="percentage" precision="0"}}{{forecast_accuracy}}{{/transform}}%
-• Predicted Stockouts (Next 30 days): {{predicted_stockouts_30day}}
-• Seasonal Demand Patterns: {{seasonal_demand_trend}}
-• Supplier Risk Forecast: {{#transform type="count" condition="predicted_risk_score > 6"}}{{suppliers}}{{/transform}} suppliers at risk
-              `
-            }
-          }
-        }
-      }
-    }
-  ]
-};
-```
-
-These comprehensive examples demonstrate the power of the JavaScript Flow Engine's enhanced transformation capabilities across different industry scenarios. Each example showcases:
-
-- **Mathematical Operations**: Complex calculations for pricing, performance metrics, and financial analysis
-- **Statistical Aggregations**: Sum, average, count operations for data analysis  
-- **Advanced Template Processing**: Handlebars-style iteration with context variables
-- **Conditional Logic**: Dynamic content based on business rules and thresholds
-- **Date/Time Processing**: Age calculations, tenure analysis, and temporal metrics
-- **Enhanced Path Resolution**: Array length access and complex object navigation
 
 ## Error Handling
 
 ### OnFail Handlers
 
-Handle tool failures gracefully:
+A tool step fails when its function throws, its request fails or times out, or its arguments do not validate. `onFail` is
+the step to run then. The error text is in the CALL-TOOL step's own `variable`:
 
 ```javascript
 {
   id: "risky-tool-step",
   type: "CALL-TOOL",
   tool: "ExternalAPI",
+  variable: "api_result",   // On failure: the error text, e.g. "Request timeout after 5000ms"
   onFail: {
+    id: "api-failed",
     type: "SAY",
-    value: "Sorry, the {{toolName}} service is temporarily unavailable. Error: {{errorMessage}}"
+    value: "Sorry, the service is temporarily unavailable."
   }
 }
 ```
+
+After a `SAY` handler the flow **continues with the next step**. When the rest of the flow needs the result, end it with a
+`RETURN` handler or hand over to a recovery flow.
 
 ### Advanced OnFail with CallType
 
 ```javascript
 {
   onFail: {
+    id: "recover",
     type: "FLOW",
-    name: "ErrorRecoveryFlow",
+    value: "error-recovery-flow",
     callType: "call"    // Options: "call", "replace", "reboot"
   }
 }
 ```
 
 **CallType Options:**
-- `"call"`: Execute onFail as sub-flow, return to original flow after
-- `"replace"`: Replace current flow with onFail flow
-- `"reboot"`: Clear all flows and start fresh with onFail flow (SAY output accumulated before the failure is delivered with the onFail flow's output; `discardSay: true` on the onFail step drops it)
+- `"replace"` (default for `onFail`): The recovery flow takes the current flow's place; the current flow's remaining steps do not run
+- `"call"`: The recovery flow runs, then the current flow continues with its next step. It works on a copy of the variables, so what it sets does not come back
+- `"reboot"`: Clear all flows and start fresh with the onFail flow (SAY output accumulated before the failure is delivered with the onFail flow's output; `discardSay: true` on the onFail step drops it)
 
-### Smart Default Error Handling
+### Without an OnFail Handler
 
-If no onFail is specified, the engine generates intelligent defaults:
+Give every CALL-TOOL step an `onFail`. Without one:
 
-- **Financial tools**: Strict error handling with transaction logging
-- **Information tools**: Graceful degradation with user-friendly messages
-- **Critical tools**: Automatic retry with exponential backoff
+- A timeout, a network error or a status 408, 409, 500, 502, 503 or 504 is **retried up to 2 more times**, so a tool with a
+  side effect may act more than once
+- After that, or on any other error, the flow's remaining steps are cancelled and the user is **not told why**
 
 ## Security Features
 
 ### Authentication Support
 
-Multiple authentication methods:
-
 ```javascript
-// Bearer Token
+// Bearer token: "Authorization: Bearer your-bearer-token"
 {
   apiKey: "your-bearer-token"
 }
 
-// Basic Authentication
+// Basic authentication
 {
   implementation: {
-    basicAuth: {
-      username: "user",
-      password: "password"
-    }
+    basicAuth: { username: "user", password: "password" }
   }
 }
 
-// Custom Headers
+// API key in a header of its own
 {
   implementation: {
-    authHeaders: {
-      "X-API-Key": "your-api-key",
-      "Authorization": "Custom token-here"
+    apiKeyHeader: { name: "X-API-Key", value: "your-api-key" }
+  }
+}
+
+// HMAC signature over chosen arguments, joined with "|"
+{
+  implementation: {
+    hashAuth: {
+      secret: "shared-secret",
+      fields: ["orderId", "customer.id"],
+      algorithm: "sha256",      // or sha1, sha512
+      encoding: "hex",          // or base64
+      location: "header",       // otherwise the signature is added to the arguments
+      keyName: "X-Signature"
     }
   }
 }
 ```
+
+These values are sent as written: templates in headers, keys and secrets are not interpolated. Build the tools registry in
+your host from your secret store rather than committing credentials with the flow set.
 
 ### Rate Limiting
 
-Prevent API abuse:
-
 ```javascript
 {
   security: {
     rateLimit: {
-      requests: 10,          // Max requests
-      window: 60000         // Time window in milliseconds
+      requests: 10,          // Max requests per user for this tool
+      window: 60000          // Time window in milliseconds
     }
   }
 }
 ```
 
-### Complete REST API Tool Example
-
-Here's a comprehensive example showing all tool configuration features:
-
-```javascript
-{
-  id: "ComprehensiveAPITool",
-  name: "Comprehensive API Integration",
-  name_es: "Integración API Integral",
-  name_fr: "Intégration API Complète",
-  
-  description: "Full-featured API tool demonstrating all capabilities",
-  description_es: "Herramienta API completa demostrando todas las capacidades",
-  
-  version: "2.1.0",
-  
-  // Comprehensive parameter definition
-  parameters: {
-    type: "object",
-    properties: {
-      userId: {
-        type: "string",
-        description: "User identifier",
-        pattern: "^USER-[0-9]{6,12}$",
-        examples: ["USER-123456"]
-      },
-      action: {
-        type: "string",
-        enum: ["create", "update", "delete", "view"],
-        default: "view"
-      },
-      data: {
-        type: "object",
-        properties: {
-          email: { 
-            type: "string", 
-            format: "email",
-            description: "User email address"
-          },
-          preferences: {
-            type: "object",
-            properties: {
-              language: { type: "string", enum: ["en", "es", "fr"] },
-              notifications: { type: "boolean", default: true }
-            }
-          }
-        },
-        required: ["email"]
-      },
-      options: {
-        type: "object",
-        properties: {
-          includeHistory: { type: "boolean", default: false },
-          format: { type: "string", enum: ["json", "xml"], default: "json" }
-        }
-      }
-    },
-    required: ["userId", "action"],
-    additionalProperties: false
-  },
-  
-  implementation: {
-    type: "http",
-    url: "https://api.example.com/users/{userId}/actions/{action}",
-    method: "POST",
-    
-    // Path parameter substitution
-    pathParams: ["userId", "action"],
-    
-    // Query parameters from arguments
-    queryParams: ["format", "includeHistory"],
-    
-    // Static query parameters
-    customQuery: "version=2&source=workflow",
-    
-    // Content type and encoding
-    contentType: "application/json",
-    charset: "utf-8",
-    
-    // Request headers
-    headers: {
-      "X-Client-Version": "{{appVersion}}",
-      "X-Request-ID": "{{generateUUID()}}",
-      "Accept-Language": "{{userLanguage}}"
-    },
-    
-    // Default headers for all requests
-    defaultHeaders: {
-      "Accept": "application/json",
-      "User-Agent": "WorkflowEngine/2.0",
-      "X-Content-Type-Options": "nosniff"
-    },
-    
-    // Form data for file uploads or form submissions
-    formData: {
-      action: "{action}",
-      user_data: "{{JSON.stringify(data)}}",
-      timestamp: "{{Date.now()}}",
-      signature: "{{generateSignature(userId, action)}}"
-    },
-    
-    // Request body construction (alternative to formData)
-    requestBody: {
-      type: "template",
-      template: {
-        userId: "{{userId}}",
-        action: "{{action}}",
-        payload: "{{data}}",
-        metadata: {
-          timestamp: "{{Date.now()}}",
-          source: "workflow_engine",
-          version: "2.0"
-        }
-      }
-    },
-    
-    // Timeout and retry configuration
-    timeout: 15000,
-    retries: 3,
-    retryDelay: 2000,
-    retryBackoff: "exponential",
-    retryOn: ["timeout", "5xx", "network"],
-    
-    // Response processing
-    responseMapping: {
-      type: "conditional",
-      conditions: [
-        {
-          if: { field: "status", operator: "equals", value: "success" },
-          then: {
-            type: "object",
-            mappings: {
-              "id": "data.user.id",
-              "name": "data.user.full_name",
-              "email": "data.user.email",
-              "status": "data.user.status",
-              "last_login": {
-                path: "data.user.last_login_timestamp",
-                transform: {
-                  type: "date",
-                  format: "YYYY-MM-DD HH:mm:ss",
-                  fallback: "Never"
-                }
-              },
-              "preferences": {
-                path: "data.user.preferences",
-                fallback: {}
-              }
-            }
-          }
-        }
-      ],
-      else: {
-        type: "template",
-        template: "Error: {{response.message || 'Unknown error occurred'}}",
-        template_es: "Error: {{response.message || 'Error desconocido ocurrió'}}",
-        template_fr: "Erreur: {{response.message || 'Erreur inconnue survenue'}}"
-      }
-    }
-  },
-  
-  // Authentication configuration
-  apiKey: "{{secrets.apiKey}}",  // Dynamic from secure storage
-  
-  // Advanced security settings
-  security: {
-    requiresAuth: true,
-    auditLevel: "high",
-    dataClassification: "pii",
-    
-    // Rate limiting
-    rateLimit: {
-      requests: 50,
-      window: 60000,
-      strategy: "sliding"
-    },    
-  },    
-}
-```
-
-### Data Classification
-
-Classify tools by sensitivity:
-
-```javascript
-{
-  security: {
-    requiresAuth: true,
-    auditLevel: "high",              // "low", "medium", "high", "critical"
-    dataClassification: "sensitive"  // "public", "internal", "sensitive", "financial"
-  }
-}
-```
+The count is kept in the process's memory. A call over the limit fails the step without calling the tool.
 
 ### Approved Functions Registry
 
@@ -3153,37 +2011,17 @@ APPROVED_FUNCTIONS['safeFunctionName'] = safeFunctionImplementation;
 // Only functions in this registry can be called
 ```
 
-## Advanced Features
-
-### URL Template Interpolation
-
-Use variables in API URLs:
-
-```javascript
-{
-  implementation: {
-    type: "http",
-    url: "https://api.example.com/users/{{userId}}/orders/{{orderId}}",
-    pathParams: ["userId", "orderId"]
-  }
-}
-```
-
 ### Tool Configuration Best Practices
 
-#### ✅ Configuration Best Practices:
-
-**Comprehensive Parameter Validation**
+**Validate parameters strictly**
 ```javascript
-// Always define strict parameter schemas
 parameters: {
   type: "object",
   properties: {
     amount: {
       type: "number",
       minimum: 0.01,
-      maximum: 10000,
-      multipleOf: 0.01  // Enforce currency precision
+      maximum: 10000
     }
   },
   required: ["amount"],
@@ -3191,406 +2029,136 @@ parameters: {
 }
 ```
 
-**Security-First Configuration**
+**Return a small, consistent result**
 ```javascript
-// Always classify data and set appropriate security
-security: {
-  dataClassification: "financial",  // Be explicit
-  auditLevel: "critical",          // Match the importance
-  rateLimit: { /* appropriate limits */ }
-}
-```
-
-**Response Transformation**
-```javascript
-// Transform responses to consistent format
 responseMapping: {
   type: "object",
   mappings: {
-    "standardField": "api_field",
+    "id": "transaction.reference_number",
     "amount": {
       path: "transaction.amount_cents",
-      transform: { type: "divide", value: 100 }  // Convert cents to dollars
+      transform: { type: "divide", divisor: 100 }  // Convert cents to dollars
     }
   }
 }
 ```
 
-#### ❌ Configuration Anti-Patterns:
-
-1. **Loose Parameter Validation**
-```javascript
-// ❌ Too permissive
-parameters: {
-  type: "object",
-  additionalProperties: true  // Allows anything
-}
-
-// ✅ Strict validation
-parameters: {
-  type: "object",
-  properties: { /* specific properties */ },
-  additionalProperties: false
-}
-```
-
-2. **Missing Security Classification**
-```javascript
-// ❌ No security configuration
-{
-  id: "PaymentTool",
-  // missing security configuration
-}
-
-// ✅ Proper security
-{
-  id: "PaymentTool",
-  security: {
-    dataClassification: "financial",
-    auditLevel: "critical",
-    requiresAuth: true
-  }
-}
-```
-
-3. **No Response Validation**
-```javascript
-// ❌ No response processing
-implementation: {
-  type: "http",
-  url: "..."
-  // No responseMapping - raw response returned
-}
-
-// ✅ Processed response
-implementation: {
-  type: "http",
-  url: "...",
-  responseMapping: { /* transform response */ }
-}
-```
+**Keep retries off for actions that must happen once.** Leave `retries` at 0 for a payment or a message, and pass an
+idempotency key the service understands.
 
 ## Understanding URL Parameters and Templates
 
 ### Two Templating Systems
 
-The workflow engine uses **two different templating syntaxes** for different purposes:
+The engine uses **two templating syntaxes** for different purposes:
 
-1. **`{singleBraces}`** - For URL path parameters (requires `pathParams` configuration)
-2. **`{{doubleBraces}}`** - For variable interpolation (automatic, no configuration needed)
+1. **`{singleBraces}`** - For URL parameters, filled from the tool's arguments and URL-encoded
+2. **`{{doubleBraces}}`** - For flow variables, in a step's `args`
 
 ### Path Parameters (`pathParams`)
 
-Path parameters use **single braces `{param}`** and allow you to build dynamic URLs by substituting argument values into URL templates. This is essential for RESTful APIs where resource IDs are part of the URL path.
+Path parameters use **single braces `{param}`** to put argument values into the URL, as RESTful APIs need:
 
-#### How it Works:
+1. **Define the URL**: Use `{paramName}` placeholders
+2. **List them in `pathParams`**: The arguments to substitute
+3. The engine URL-encodes each value and leaves it out of the query string and body. A placeholder with no argument fails the call
 
-1. **Define URL Template**: Use `{paramName}` placeholders (single braces) in your URL
-2. **Specify pathParams**: List which arguments should be substituted
-3. **Engine Processing**: Arguments are safely encoded and substituted into URL
-
-#### Why Single Braces for URLs?
-
-- **Security**: Ensures proper URL encoding and injection prevention
-- **Explicit Control**: You must explicitly declare which parameters go into the URL
-- **Separation of Concerns**: URL building vs. variable interpolation are different operations
-
-#### Example 1: URL Path Parameters vs Variable Interpolation
-
-**URL Building (Single Braces):**
-```javascript
-{
-  implementation: {
-    url: "https://wttr.in/{q}",      // Single braces for URL paths
-    pathParams: ["q"]                // Must declare path parameters
-  },
-  // Arguments can use variable interpolation (double braces)
-  args: {
-    q: "{{userCity}}"               // Double braces for variables
-  }
-}
-
-// Process:
-// 1. userCity = "New York" (from flow variables)
-// 2. args.q becomes "New York" (double brace substitution)  
-// 3. URL becomes "https://wttr.in/New York" → "https://wttr.in/New%20York" (safe encoding)
-```
-
-**Alternative - Could you use double braces in URLs? Technically yes, but not recommended:**
-```javascript
-{
-  implementation: {
-    url: "https://wttr.in/{{userCity}}"  // This would work but bypasses safety
-  }
-}
-// Problems: No explicit parameter declaration, potential encoding issues
-```
-
-#### Example 2: RESTful API with Multiple Parameters
+The tool declares the placeholder; the step supplies the value:
 
 ```javascript
+// In the tool
 {
   implementation: {
+    type: "http",
     url: "https://api.example.com/users/{userId}/orders/{orderId}",
+    method: "GET",
     pathParams: ["userId", "orderId"]
   }
 }
 
-// When called with args: { userId: "123", orderId: "456" }
-// Final URL becomes: "https://api.example.com/users/123/orders/456"
-```
-
-#### Example 3: Mixed Path and Query Parameters
-
-```javascript
+// In the CALL-TOOL step
 {
-  implementation: {
-    url: "https://api.github.com/repos/{owner}/{repo}/issues",
-    pathParams: ["owner", "repo"],
-    queryParams: ["state", "labels", "sort"]
-  }
+  args: { userId: "{{currentUser.id}}", orderId: "456" }
 }
 
-// When called with args: { owner: "microsoft", repo: "vscode", state: "open", sort: "updated" }
-// Final URL becomes: "https://api.github.com/repos/microsoft/vscode/issues?state=open&sort=updated"
+// With currentUser.id = "123": https://api.example.com/users/123/orders/456
 ```
 
-### Variable Interpolation in Arguments
-
-When defining arguments for tools, you can use **double braces `{{variable}}`** to insert flow variables:
-
-```javascript
-{
-  id: "weather-step",
-  type: "CALL-TOOL", 
-  tool: "GetWeather",
-  args: {
-    q: "{{userCity}}",              // Double braces - flow variable
-    format: "json",                 // Static value
-    apiKey: "{{config.weatherKey}}" // Another flow variable
-  }
-}
-```
-
-### Best Practices for Templates
-
-#### ✅ Recommended Approach:
-```javascript
-{
-  implementation: {
-    url: "https://api.example.com/users/{userId}",  // Single braces
-    pathParams: ["userId"]                          // Explicit declaration
-  },
-  args: {
-    userId: "{{currentUser.id}}",                   // Double braces for variables
-    includeDetails: true                            // Static values
-  }
-}
-```
-
-#### ❌ Avoid Direct Variable URLs:
-```javascript
-{
-  implementation: {
-    url: "https://api.example.com/users/{{currentUser.id}}"  // Less safe, harder to debug
-  }
-}
-```
+Flow variables in double braces also work in `url`, but they bypass parameter validation and may not be encoded as your
+API expects. Prefer `{param}`.
 
 ### Query Parameters (`queryParams`)
 
-Query parameters are added to the URL as query string parameters (`?key=value&key2=value2`).
-
-#### Usage:
+- **GET and HEAD**: Every argument that is not a path parameter becomes a query parameter. `queryParams` is not needed.
+- **POST, PUT, PATCH and DELETE**: The arguments listed in `queryParams` go to the query string; the rest form the body.
 
 ```javascript
 {
   implementation: {
-    url: "https://api.example.com/search",
-    queryParams: ["q", "limit", "offset"]
+    type: "http",
+    url: "https://api.example.com/repos/{owner}/{repo}/issues",
+    method: "GET",
+    pathParams: ["owner", "repo"]
   }
 }
 
-// When called with args: { q: "javascript", limit: 10, offset: 20 }
-// Final URL becomes: "https://api.example.com/search?q=javascript&limit=10&offset=20"
+// args: { owner: "acme", repo: "app", state: "open", sort: "updated" }
+// https://api.example.com/repos/acme/app/issues?state=open&sort=updated
 ```
+
+An array argument repeats its parameter (`tags=a&tags=b`); `arrayFormat: "comma"` joins it (`tags=a%2Cb`).
 
 ### Custom Query String
 
-For APIs that need specific query parameters regardless of arguments:
+For fixed query parameters, regardless of arguments:
 
 ```javascript
 {
-  implementation: {
-    url: "https://wttr.in/{q}",
-    pathParams: ["q"],
-    customQuery: "format=j1&units=metric"
-  }
-}
-
-// When called with args: { q: "Paris" }
-// Final URL becomes: "https://wttr.in/Paris?format=j1&units=metric"
-```
-
-### Form Data and POST Requests
-
-For APIs that require form data or file uploads:
-
-```javascript
-{
-  id: "FileUploadTool",
-  name: "Upload File",
-  description: "Uploads a file to the server",
-  version: "1.0.0",
-  
-  parameters: {
-    type: "object",
-    properties: {
-      file: {
-        type: "string",
-        description: "Base64 encoded file content",
-        contentEncoding: "base64"
-      },
-      filename: {
-        type: "string",
-        description: "Name of the file"
-      },
-      category: {
-        type: "string",
-        enum: ["document", "image", "video"],
-        description: "File category"
-      }
-    },
-    required: ["file", "filename"]
-  },
-  
   implementation: {
     type: "http",
-    url: "https://api.example.com/upload",
-    method: "POST",
-    contentType: "multipart/form-data",
-    
-    // Form data configuration
-    formData: {
-      file:     "{file}",                         // File content from args
-      filename: "{filename}",                     // Filename from args  
-      category: "{category}",                     // Category from args
-      metadata: "{{JSON.stringify(uploadMeta)}}", // Complex data serialization
-      timestamp: "{{Date.now()}}"                 // Dynamic values
-    },
-    
-    // Alternative: URL-encoded form data
-    contentType: "application/x-www-form-urlencoded",
-    formData: {
-      username: "{username}",
-      password: "{password}",
-      remember: "true"
-    }
+    url: "https://wttr.in/{q}",
+    method: "GET",
+    pathParams: ["q"],
+    customQuery: "format=j1"
   }
 }
+
+// args: { q: "New York" }
+// https://wttr.in/New%20York?format=j1
 ```
 
-### Advanced Parameter Configuration
+### Request Bodies
 
-Enhanced parameter definitions with comprehensive validation:
+`contentType` decides how the body is built from the arguments:
+
+| `contentType` | Body |
+|---|---|
+| `application/json` (default) | The arguments as JSON |
+| `application/x-www-form-urlencoded` | The arguments as form fields |
+| `multipart/form-data` | The arguments as form parts |
+| `text/plain`, `text/xml`, `application/xml` | The `body` or `data` argument as is |
 
 ```javascript
 {
+  id: "SubmitApplication",
+  name: "Submit Application",
+  description: "Submits the applicant's details as a form",
   parameters: {
     type: "object",
     properties: {
-      email: {
-        type: "string",
-        format: "email",
-        description: "User email address",
-        examples: ["user@example.com"]
-      },
-      age: {
-        type: "integer",
-        minimum: 0,
-        maximum: 150,
-        description: "User age in years"
-      },
-      preferences: {
-        type: "object",
-        properties: {
-          language: {
-            type: "string",
-            enum: ["en", "es", "fr", "de"],
-            default: "en"
-          },
-          notifications: {
-            type: "boolean",
-            default: true
-          }
-        },
-        additionalProperties: false
-      },
-      tags: {
-        type: "array",
-        items: {
-          type: "string",
-          minLength: 1,
-          maxLength: 50
-        },
-        minItems: 1,
-        maxItems: 10,
-        uniqueItems: true
-      }
+      full_name: { type: "string", description: "Applicant's full name" },
+      email: { type: "string", format: "email", description: "Applicant's email address" }
     },
-    required: ["email"],
-    additionalProperties: false,
-    
-    // Custom validation rules
-    customValidation: {
-      "age_consent": "age >= 13 || parent_consent === true",
-      "email_domain": "email.endsWith('@company.com') || role === 'external'"
-    }
+    required: ["full_name", "email"],
+    additionalProperties: false
+  },
+  implementation: {
+    type: "http",
+    url: "https://api.example.com/applications",
+    method: "POST",
+    contentType: "application/x-www-form-urlencoded"
   }
 }
-
-```
-
-### Security and Encoding
-
-- **Automatic URL Encoding**: All path and query parameters are automatically URL-encoded
-- **Injection Prevention**: Template substitution prevents URL injection attacks
-- **Validation**: Parameters are validated against the tool's schema before substitution
-
-#### Safe Character Handling:
-
-```javascript
-// Input: { q: "New York" }
-// Safe URL: "https://wttr.in/New%20York"
-
-// Input: { search: "coffee & tea" }
-// Safe URL: "https://api.example.com/search?q=coffee%20%26%20tea"
-```
-
-### Common Patterns
-
-#### 1. Resource-by-ID Pattern
-```javascript
-url: "https://api.example.com/users/{id}",
-pathParams: ["id"]
-```
-
-#### 2. Nested Resource Pattern
-```javascript
-url: "https://api.example.com/users/{userId}/posts/{postId}",
-pathParams: ["userId", "postId"]
-```
-
-#### 3. Search with Filters Pattern
-```javascript
-url: "https://api.example.com/products",
-queryParams: ["category", "minPrice", "maxPrice", "sort"]
-```
-
-#### 4. Pagination Pattern
-```javascript
-url: "https://api.example.com/items",
-queryParams: ["page", "limit", "offset"]
 ```
 
 ### Variable Storage
@@ -3611,23 +2179,7 @@ Store tool results for later use:
 The paths available on the variable are those of the tool's result. When the tool declares a
 [`returns`](#output-contract-returns) schema, read them from there.
 
-### Timeout and Retries
-
-Configure resilience:
-
-```javascript
-{
-  implementation: {
-    timeout: 5000,        // 5 second timeout
-    retries: 3,           // Retry 3 times on failure
-    retryDelay: 1000      // Wait 1 second between retries
-  }
-}
-```
-
 ## Example: Complete Weather Tool Integration
-
-Here's a complete example showing a weather tool integration:
 
 ### 1. Tool Registry Definition
 
@@ -3636,7 +2188,6 @@ Here's a complete example showing a weather tool integration:
   id: "GetWeather",
   name: "Get Weather Information",
   description: "Fetches current weather information for a given city",
-  version: "1.0.0",
   
   parameters: {
     type: "object",
@@ -3685,9 +2236,6 @@ Here's a complete example showing a weather tool integration:
   },
   
   security: {
-    requiresAuth: false,
-    auditLevel: "low",
-    dataClassification: "public",
     rateLimit: { requests: 20, window: 60000 }
   }
 }
@@ -3705,8 +2253,9 @@ Here's a complete example showing a weather tool integration:
     q: "{{userCity}}"
   },
   onFail: {
-    type: "SAY",
-    value: "Sorry, I couldn't get weather information for {{userCity}}. Please try again later."
+    id: "weather-failed",
+    type: "RETURN",
+    value: "'Sorry, I could not get the weather for ' + userCity + '. Please try again later.'"
   }
 }
 ```
@@ -3723,51 +2272,28 @@ Here's a complete example showing a weather tool integration:
 
 ## Best Practices
 
-### 1. Tool Design
 - **Single Responsibility**: Each tool should do one thing well
-- **Clear Parameters**: Use descriptive parameter names and validation
-- **Consistent Responses**: Maintain consistent response structures
-- **Error Handling**: Always provide meaningful error messages
-
-### 2. Security
-- **Validate Inputs**: Use comprehensive parameter validation
-- **Rate Limiting**: Implement appropriate rate limits
-- **Authentication**: Use secure authentication methods
-- **Audit Logging**: Enable audit logging for sensitive operations
-
-### 3. Performance
-- **Timeouts**: Set reasonable timeouts for all tools
-- **Retries**: Implement retry logic for transient failures
-- **Caching**: Consider caching for frequently accessed data
-- **Mock Testing**: Use mock implementations for development
-
-### 4. Response Mapping
-- **Fallback Values**: Always provide fallback values for critical fields
-- **Type Conversion**: Use transforms for proper type conversion
-- **Error Gracefully**: Handle malformed responses gracefully
-- **Test Thoroughly**: Test mapping with various response formats
+- **Clear Parameters**: Use descriptive parameter names, descriptions and validation
+- **Consistent Responses**: Return the same shape on success and on a business failure (`{ success: false, error }`), and declare it in `returns`
+- **Timeouts**: Set a timeout that fits the conversation, shorter on voice
+- **Fallback Values**: Provide fallbacks for the mapped fields a flow reads
+- **Mocks**: Use mock implementations in development and tests
 
 ## Troubleshooting
 
 ### Common Issues
 
-1. **Tool Not Found**: Ensure tool ID matches exactly in registry
-2. **Parameter Validation Errors**: Check parameter schema against actual arguments
-3. **Authentication Failures**: Verify API keys and authentication configuration
-4. **Timeout Errors**: Increase timeout values for slow APIs
-5. **Mapping Errors**: Validate JSONPath expressions and fallback values
+1. **Tool Not Found**: The step's `tool` must be the tool's `id`, exactly
+2. **Parameter Validation Errors**: Often a string where the schema wants a number; see [Argument Validation](#argument-validation)
+3. **The Flow Stops Without a Word**: The tool failed and the step has no `onFail`
+4. **Timeout Errors**: Raise `timeout` for slow APIs
+5. **Empty Mapped Fields**: Check the path against the raw reply; the mapping reads the reply, not other mapped fields
 
 ### Debugging Tips
 
-1. **Enable Logging**: Set log level to debug for detailed information
-2. **Test in Isolation**: Test tools independently before using in flows
-3. **Check Network**: Verify network connectivity for HTTP tools
-4. **Validate Schemas**: Ensure parameter schemas are correct
-5. **Monitor Rate Limits**: Check for rate limiting issues
-
----
-
-This completes the CALL-TOOL support chapter. The system provides enterprise-grade tool integration with comprehensive security, error handling, and response transformation capabilities.
+1. **Enable Logging**: Set the log level to `debug` to see the arguments, the request and the reply
+2. **Test in Isolation**: Call the tool from a one-step flow before using it in a long one
+3. **Check Results Automatically**: Turn on `engine.validateToolReturns` and `engine.logToolFailures` in development
 
 ---
 
@@ -3785,12 +2311,12 @@ Variables in the workflow engine operate at multiple scopes:
 
 - **Flow Variables**: Stored in `flowFrame.variables` - persistent throughout the flow execution
 - **Step Variables**: Created by individual steps (tool results, user inputs)
-- **Session Variables**: Persist across workflow executions (`caller_id`, `caller_name`, `thread_id`)
+- **Session Variables**: Provided by the engine (`cargo`, `userInput`, `lastUserInput`, `userId`, `sessionId`, `flowName`, `language`)
 - **Context Variables**: Derived from conversation history and context stack
 
 ### Simplified Expression System
 
-The engine uses a **single, powerful JavaScript evaluator** that provides 100% compatibility with JavaScript expressions while maintaining security through limited access to explictly shared variables and functions.
+The engine uses a **single, powerful JavaScript evaluator** that provides 100% compatibility with JavaScript expressions inside a sandbox that reaches only the variables and functions shared with it.
 
 - **Direct JavaScript Evaluation**: All expressions are evaluated as native JavaScript
 - **Type Preservation**: Single expressions like `{{count + 1}}` preserve their JavaScript types
@@ -3822,13 +2348,13 @@ The engine uses **double braces `{{expression}}`** for variable/expression inter
 
 ### Simplified JavaScript Evaluation
 
-The workflow engine uses **direct JavaScript evaluation** with a security framework, providing 100% JavaScript compatibility while maintaining safety:
+The workflow engine evaluates expressions as standard JavaScript in a QuickJS sandbox:
 
 - **Native JavaScript**: All expressions are evaluated as standard JavaScript code
 - **Type Preservation**: Single expressions preserve their native JavaScript types
 - **Template Conversion**: String templates handle automatic type conversion for interpolation
 - **Full Operator Support**: All JavaScript operators, precedence, and semantics supported
-- **Access Safety**: Only variables and functions explictly exported are accessable.
+- **Access Safety**: Only variables and functions explicitly shared are accessible
 
 ### Expression Examples
 
@@ -3842,7 +2368,7 @@ The workflow engine uses **direct JavaScript evaluation** with a security framew
 "{{status || 'Unknown'}}"                      // Nullish/falsy fallbacks
 "{{balance > 1000 ? 'Premium' : 'Standard'}}"  // Ternary conditionals
 "{{Math.round(average)}}"                      // Method calls
-"{{new Date().getFullYear()}}"                 // Constructor calls (if allowed by security)
+"{{new Date().getFullYear()}}"                 // Constructor calls
 ```
 
 ### Key Behavioral Differences
@@ -3872,7 +2398,7 @@ The workflow engine uses **direct JavaScript evaluation** with a security framew
 
 ### JavaScript Evaluation
 
-Expressions are trusted code: `new Function` in strict mode, with flow and session variables, `APPROVED_FUNCTIONS` and built-ins in scope. There is no sandbox, so expressions come only from flow authors, never from callers. A caller's input is a value in a variable, never part of an expression.
+Expressions run in a QuickJS sandbox that reaches flow and session variables, `APPROVED_FUNCTIONS` and JavaScript built-ins, and nothing of the host (see [expression-sandbox-design.md](docs/expression-sandbox-design.md)). A caller's input is a value in a variable, never part of an expression.
 
 ```javascript
 {{userName}}                                 // Variable access
@@ -3887,7 +2413,7 @@ Expressions are trusted code: `new Function` in strict mode, with flow and sessi
 
 ### Type Preservation Examples
 
-The new expression system correctly preserves JavaScript types in single expressions:
+Single expressions preserve JavaScript types:
 
 ```javascript
 // SET steps preserve native types
@@ -3949,9 +2475,9 @@ Register custom business logic functions for use in expressions:
 // Example: Register custom functions during engine initialization
 const APPROVED_FUNCTIONS = {
   'currentTime': () => new Date().toISOString(),
-  'extractCrypto': (text) => /* crypto extraction logic */,
-  'formatCurrency': (amount, currency) => /* formatting logic */,
-  'validateEmail': (email) => /* validation logic */
+  'extractCrypto': (text) => (/\b(BTC|ETH)\b/i.exec(text) || [''])[0].toUpperCase(),
+  'formatCurrency': (amount, currency) => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount),
+  'validateEmail': (email) => /^\S+@\S+\.\S+$/.test(email)
 };
 
 // Use in expressions
@@ -3991,8 +2517,7 @@ Every workflow is defined as a JSON structure with these key components:
   name: "ProcessPayment",              // Internal name for the workflow
   prompt: "Process a payment",         // Default user-facing description
   prompt_es: "Procesar un pago",       // Spanish description
-  prompt_<lang>: "..."                 // Any language you want to support
-
+                                       // prompt_<lang> for any other language
   description: "Handle payment processing with validation and confirmation",
   version: "1.0.0",                   // Version for compatibility
   
@@ -4000,7 +2525,10 @@ Every workflow is defined as a JSON structure with these key components:
   steps: [
     { id: "welcome", type: "SAY", value: "Let's process your payment." },
     { id: "get-amount", type: "SAY-GET", variable: "amount", value: "Enter payment amount:" },
-    { id: "validate", type: "CASE", branches: { /* validation logic */ } },
+    { id: "validate", type: "CASE", branches: {
+      "condition: Number(amount) > 0": { id: "valid", type: "SAY", value: "Thank you." },
+      "default": { id: "invalid", type: "RETURN", value: "'Please start again with a valid amount.'" }
+    } },
     { id: "process", type: "CALL-TOOL", tool: "PaymentProcessor" },
     { id: "confirm", type: "SAY", value: "Payment of ${{amount}} processed successfully!" }
   ],
@@ -4014,8 +2542,7 @@ Every workflow is defined as a JSON structure with these key components:
   // Optional: Workflow metadata
   metadata: {
     riskLevel: "high",
-    category: "financial",
-    requiresAuth: true
+    category: "financial"
   }
 }
 ```
@@ -4140,8 +2667,8 @@ and the caller's words, nothing else. It:
   dot com" → `john.doe@gmail.com`; "hot mail" → `@hotmail.com`).
 
 It never returns an email address or phone number that appears **in the question**. When a prompt
-reads a failed value back ("Sorry, I could not verify the email pinkas@example.com. Would you like
-to try again?"), the caller's answer is a correction, so a near-miss such as `rpinkas@…` is kept as
+reads a failed value back ("Sorry, I could not verify the email smith@example.com. Would you like
+to try again?"), the caller's answer is a correction, so a near-miss such as `jsmith@…` is kept as
 said rather than converged onto the rejected value. If the cleanup fails or returns nothing, the raw
 answer is stored.
 
@@ -4220,9 +2747,10 @@ digit count is within `min`..`max` is stored as its digits, with no AI cleanup.
     currency: "USD",
     method: "{{payment_method}}"
   },
-  onFail: {                            // Error handling (can be SAY or FLOW)
+  onFail: {                            // Error handling (any step type)
+    id: "payment-failed",
     type: "SAY",
-    value: "Payment failed: {{errorMessage}}. Please try again."
+    value: "The payment did not go through."
   }
 }
 ```
@@ -4251,8 +2779,7 @@ digit count is within `min`..`max` is stored as its digits, with no AI cleanup.
     value: "WeatherErrorRecovery",
     parameters: {
       location: "{{user_location}}",
-      error: "{{error.message}}",
-      "{{dynamicKey}}": "dynamicValue"
+      error: "{{weather_data}}"              // The error text is in the CALL-TOOL step's own variable
     }
   }
 }
@@ -4590,7 +3117,7 @@ All user-facing content supports language variants using the `_<lang>` suffix pa
 
 **Language Selection:**
 - Engine uses `language` property to select appropriate message
-- Falls back to default `value` or 'promot' if language-specific version not available
+- Falls back to default `value` or `prompt` if language-specific version not available
 - Supports any language code (en, es, fr, de, pt, zh, ja, etc.)
 
 ### Workflow-Level Internationalization
@@ -4608,8 +3135,6 @@ Complete workflows can be internationalized:
   prompt_pt: "Processar pagamento",    // Portuguese
   
   description: "Handle payment processing with validation",
-  description_es: "Manejar procesamiento de pagos con validación",
-  description_fr: "Gérer le traitement des paiements avec validation",
   
   steps: [
     {
@@ -4630,109 +3155,43 @@ Complete workflows can be internationalized:
 
 ### GuidanceConfig - Advanced User Assistance
 
-The `guidanceConfig` parameter provides sophisticated user guidance and help systems:
+The `guidanceConfig` constructor argument controls the guidance shown with a flow's first question. These are the defaults:
+
+```javascript
+const guidanceConfig = {
+  enabled: true,
+  mode: "prepend",           // "prepend", "append", "template" or "none"
+  separator: "\n\n",         // Between the guidance and the message
+  contextSelector: "auto"    // "general", "payment" or "auto" (by the flow's name)
+};
+```
+
+The text comes from the `flow_help_general` and `flow_help_payment` messages of the registry below, or from
+`guidanceMessages`. With `mode: "template"`, `template` places `{{guidance}}`, `{{message}}` and `{{flowName}}`.
 
 ### Message Registry - Custom Templates
 
-Define custom message templates with full internationalization:
+The `messageRegistry` constructor argument replaces the engine's built-in messages (English and Spanish). Pass every
+message you need in each language: a message missing from your registry uses the built-in English text. For example:
 
 ```javascript
 const messageRegistry = {
-  // System messages
   en: {
-    flow_init: "🤖 Processing {{flowPrompt}}",
-    flow_interrupted: "🔄 Switched to {{flowPrompt}}\n\n(Your previous \"{{previousFlowPrompt}}\" progress has been saved)",
-    flow_resumed: "🔄 Resuming where you left off with {{flowPrompt}}.",
-    flow_resumed_with_guidance: "🔄 Resuming {{flowPrompt}} - Type 'cancel' or 'help' for options.",
-    flow_completed: "✅ {{flowPrompt}} completed successfully.",
-    flow_completed_generic: "✅ Flow completed.",
-    flow_cancelled: "❌ Cancelled {{flowPrompt}}.",
-    flow_help_general: "Processing {{flowPrompt}} - You can also 'cancel' or request 'help'.",
-    flow_help_payment: "Processing {{flowPrompt}} - You can also 'cancel' or request 'help'.",
-    critical_error: "❌ I encountered a critical error. Let me restart our session to ensure everything works properly.",
-    invalid_input: "❌ I'm sorry, I didn't understand that. Please try again.",
-    system_ready: "🤖 System ready. How can I help you today?",
-    no_flows_available: "❌ No workflows are currently available.",
-    flow_execution_error: "❌ An error occurred while processing your request. Please try again.",
-    switch_no_branch_found: "SWITCH step: no branch found for value '{{switchValue}}' and no default branch defined",
-    tool_failed: "Tool \"{{toolName}}\" failed: {{errorMessage}}",
-    subflow_not_found: "Sub-flow \"{{subFlowName}}\" not found.",
-    flow_switch_error: "❌ Cannot switch to \"{{targetFlow}}\" - flow definition not found.\n\nReturning to main menu.",
-    flow_not_found: "❌ Could not start \"{{targetFlow}}\" - flow not found.",
-    flow_switch_general_error: "I encountered an error while switching flows: {{errorMessage}}. Please try again or contact support if the issue persists.",
-    
-    // System Commands
-    cmd_flow_exited: "✅ Successfully exited {{flowName}}. How can I help you with something else?",
-    cmd_help_title: "📋 Flow Help - {{flowName}}",
-    cmd_help_available_commands: "Available commands while in this flow:",
-    cmd_help_cancel: "• \"cancel\" - Exit this flow completely",
-    cmd_help_status: "• \"status\" - Show current flow information", 
-    cmd_help_help: "• \"help\" - Show this help message",
-    cmd_help_financial_warning: "⚠️ This is a financial transaction flow. Please complete or cancel to maintain security.",
-    cmd_help_current_question: "**Current Question:**",
-    cmd_help_respond_instruction: "Please respond to the question above, or use a command listed above.",
-    cmd_help_continue_instruction: "Continue with your response to proceed, or use a command above.",
-    
-    cmd_status_title: "📊 **Flow Status**",
-    cmd_status_current_flow: "Current Flow: {{flowName}}",
-    cmd_status_steps_remaining: "Steps Remaining: {{stepsRemaining}}",
-    cmd_status_stack_depth: "Stack Depth: {{stackDepth}}",
-    cmd_status_transaction_id: "Transaction ID: {{transactionId}}",
-    cmd_status_collected_info: "Collected Information:",
-    cmd_status_hidden_value: "[HIDDEN]",
-    cmd_status_continue_instruction: "Continue with your response to proceed.",
-    
-    cmd_interruption_switch: "switch",
-    cmd_interruption_continue: "continue",
+    flow_help_general: "Starting: {{flowPrompt}}",
+    flow_interrupted: "Switched to {{flowPrompt}}. We will return to \"{{previousFlowPrompt}}\" afterwards.",
+    flow_resumed_with_guidance: "Back to {{flowPrompt}}.",
+    cmd_flow_exited: "{{flowName}} was cancelled. How else can I help?"
   },
   es: {
-    flow_init: "🤖 Procesando {{flowPrompt}}",
-    flow_interrupted: "🔄 Cambiado a {{flowPrompt}}\n\n(Su progreso anterior de \"{{previousFlowPrompt}}\" ha sido guardado)",
-    flow_resumed: "🔄 Continuando donde lo dejó con {{flowPrompt}}.",
-    flow_resumed_with_guidance: "🔄 Continuando {{flowPrompt}} - Escriba 'cancelar' o 'ayuda' para opciones.",
-    flow_completed: "✅ {{flowPrompt}} completado exitosamente.",
-    flow_completed_generic: "✅ Flujo completado.",
-    flow_cancelled: "❌ {{flowPrompt}} cancelado.",
-    flow_help_general: "Procesando {{flowPrompt}} - También puede 'cancelar' o solicitar 'ayuda'.",
-    flow_help_payment: "Procesando {{flowPrompt}} - También puede 'cancelar' o solicitar 'ayuda'.",
-    critical_error: "❌ Encontré un error crítico. Permítame reiniciar nuestra sesión para asegurar que todo funcione correctamente.",
-    invalid_input: "❌ Lo siento, no entendí eso. Por favor, inténtelo de nuevo.",
-    system_ready: "🤖 Sistema listo. ¿Cómo puedo ayudarle hoy?",
-    no_flows_available: "❌ No hay flujos de trabajo disponibles actualmente.",
-    flow_execution_error: "❌ Ocurrió un error al procesar su solicitud. Por favor, inténtelo de nuevo.",
-    switch_no_branch_found: "Paso SWITCH: no se encontró rama para el valor '{{switchValue}}' y no se definió rama por defecto",
-    tool_failed: "Herramienta \"{{toolName}}\" falló: {{errorMessage}}",
-    subflow_not_found: "Sub-flujo \"{{subFlowName}}\" no encontrado.",
-    flow_switch_error: "❌ No se puede cambiar a \"{{targetFlow}}\" - definición de flujo no encontrada.\n\nRegresando al menú principal.",
-    flow_not_found: "❌ No se pudo iniciar \"{{targetFlow}}\" - flujo no encontrado.",
-    flow_switch_general_error: "Encontré un error al cambiar flujos: {{errorMessage}}. Por favor intente de nuevo o contacte soporte si el problema persiste.",
-    
-    // System Commands
-    cmd_flow_exited: "✅ Salió exitosamente de {{flowName}}. ¿Cómo puedo ayudarle con algo más?",
-    cmd_help_title: "📋 Ayuda del Flujo - {{flowName}}",
-    cmd_help_available_commands: "Comandos disponibles en este flujo:",
-    cmd_help_cancel: "• \"cancelar\" - Salir completamente de este flujo",
-    cmd_help_status: "• \"estado\" - Mostrar información del flujo actual",
-    cmd_help_help: "• \"ayuda\" - Mostrar este mensaje de ayuda",
-    cmd_help_financial_warning: "⚠️ Este es un flujo de transacción financiera. Por favor complete o cancele para mantener la seguridad.",
-    cmd_help_current_question: "**Pregunta Actual:**",
-    cmd_help_respond_instruction: "Por favor responda a la pregunta anterior, o use un comando de la lista anterior.",
-    cmd_help_continue_instruction: "Continúe con su respuesta para proceder, o use un comando anterior.",
-    
-    cmd_status_title: "📊 **Estado del Flujo**",
-    cmd_status_current_flow: "Flujo Actual: {{flowName}}",
-    cmd_status_steps_remaining: "Pasos Restantes: {{stepsRemaining}}",
-    cmd_status_stack_depth: "Profundidad de Pila: {{stackDepth}}",
-    cmd_status_transaction_id: "ID de Transacción: {{transactionId}}",
-    cmd_status_collected_info: "Información Recopilada:",
-    cmd_status_hidden_value: "[OCULTO]",
-    cmd_status_continue_instruction: "Continúe con su respuesta para proceder.",
-    
-    cmd_interruption_switch: "cambiar",
-    cmd_interruption_continue: "continuar",
+    flow_help_general: "Iniciando: {{flowPrompt}}",
+    flow_interrupted: "Cambiado a {{flowPrompt}}. Después volveremos a \"{{previousFlowPrompt}}\".",
+    flow_resumed_with_guidance: "De vuelta a {{flowPrompt}}.",
+    cmd_flow_exited: "{{flowName}} fue cancelado. ¿En qué más puedo ayudarle?"
   }
 };
 ```
+
+`DEFAULT_MESSAGE_REGISTRY` in `src/index.ts` lists every key with its placeholders.
 
 ### Best Practices for Internationalization
 
@@ -4749,24 +3208,17 @@ value_spa: "Spanish",    // ❌ Avoid
 
 // Consider cultural context, not just translation
 value: "Enter your ZIP code",
-value_uk: "Enter your postcode",     // UK English variant
-value_es: "Ingresa tu código postal" // Spanish
-
-// Use proper number/date formatting per locale
-value: "Total: ${{amount}}",
-value_eu: "Total: {{amount}}€",
-value_jp: "合計: ¥{{amount}}"
+value_es: "Ingrese su código postal"
 ```
 
 #### ❌ Common Mistakes to Avoid:
 ```javascript
-// Don't hardcode language-specific content in logic
-if (language === "es") {
-  return "Hola";  // ❌ Bad - hardcoded
-}
+// Don't choose the language inside an expression
+value: "{{language === 'es' ? 'Hola' : 'Hello'}}"   // ❌ Bad - hardcoded
 
 // Better - use language properties
-return getMessage("greeting", language);  // ✅ Good
+value: "Hello",
+value_es: "Hola"                                    // ✅ Good
 
 // Don't assume text length will be similar
 value: "OK",           // 2 characters
@@ -4783,9 +3235,11 @@ All step types support error handling through various mechanisms:
   id: "risky-operation",
   type: "CALL-TOOL",
   tool: "ExternalAPI",
+  variable: "api_result",
   onFail: {
+    id: "operation-failed",
     type: "SAY",
-    value: "Operation failed. {{errorMessage}}"
+    value: "Sorry, the operation failed."
   }
 }
 ```
@@ -5133,11 +3587,7 @@ The **CASE** step provides powerful condition-based branching using expression e
 "condition: verified && premium" // Boolean logic
 ```
 
-**Expression Security**: Conditions are evaluated safely with input sanitization
-- No code execution allowed
-- Template variable interpolation only
-- Math and comparison operators supported
-- Boolean logic operators supported
+**Expression Security**: Conditions run in the same sandbox as every other [expression](#javascript-evaluation). Write a condition as a bare expression, without `{{ }}`.
 
 **Order Matters**: Conditions are evaluated in order, first match wins
 ```javascript
@@ -5233,7 +3683,7 @@ The **CASE** step provides powerful condition-based branching using expression e
 ## Expression Syntax and Safety
 
 ### Supported Operators
-All JavaScript operators and methods are supported. Expressions are trusted code: `new Function` in strict mode, with flow and session variables, `APPROVED_FUNCTIONS` and built-ins in scope. There is no sandbox, so expressions come only from flow authors, never from callers. A caller's input is a value in a variable, never part of an expression.
+All JavaScript operators and methods are supported. Expressions run in a QuickJS sandbox that reaches flow and session variables, `APPROVED_FUNCTIONS` and JavaScript built-ins, and nothing of the host (see [expression-sandbox-design.md](docs/expression-sandbox-design.md)). A caller's input is a value in a variable, never part of an expression.
 
 ### Variable Interpolation
 
@@ -5292,14 +3742,11 @@ Always provide meaningful default branches:
 
 ---
 
-This chapter provides comprehensive coverage of conditional execution in the Workflow Engine. Chapter 5 will explore response mapping, data transformation, and advanced tool integration patterns.
-
-
 # Chapter 5: Flow Interruption and Resumption
 
 ## Overview
 
-One of the most sophisticated features of the Workflow Engine is its ability to handle **flow interruptions and resumptions**. Users can start new workflows while others are in progress, and the engine intelligently manages the flow stack to allow seamless switching between tasks.
+A user can start another workflow while one is in progress, **when the active flow allows it**: every flow in progress must declare `interruptable: true` (the default is `false`). The engine saves the interrupted flow, runs the new one, then resumes the first at the question it was asking.
 
 ## How Flow Interruption Works
 
@@ -5319,16 +3766,17 @@ Current Flow Stack:
 
 ### Interruption Detection
 
-The engine automatically detects when user input represents a new intent while another flow is active:
+When the active flow is interruptable, the engine checks each user input for the intent of another primary flow:
 
 ```javascript
 // User is in payment flow, at amount entry step
 // User says: "What's the weather in Tokyo?"
-// Engine detects weather intent and interrupts payment flow
+// The weather flow starts, and the reply begins:
+"Switched to Weather Check"
+"(Your previous \"Make a payment\" progress has been saved)"
 
-🔄 Handling regular flow interruption for user test-user: What's the weather in Tokyo?
-🔄 Switched to Weather Check
-(Your previous "Make a payment" progress has been saved)
+// When the weather flow ends, the payment question is asked again:
+"Resuming Make a payment - Type 'cancel flow' or 'help' for options."
 ```
 
 ---
@@ -5337,24 +3785,20 @@ The engine automatically detects when user input represents a new intent while a
 
 ## Overview
 
-Effective testing is crucial for reliable workflow deployment. The Workflow Engine provides comprehensive testing capabilities, from individual step validation to complex multi-flow integration testing.
+Effective testing is crucial for reliable workflow deployment. Flows can be tested without a live AI or a live API, with your own test runner.
 
-## Test Framework Architecture
+## Test Architecture
 
-### Test Simulation Mode
+### Running a Flow in a Test
 
-The engine includes a built-in test simulation mode that executes workflows with predefined inputs:
-
-```javascript
-// Enable test simulation mode
-🧪 Enhanced Workflow Engine - Test Simulation Mode
-Session ID: test-session
-Running 3 simulated inputs...
-```
+- **Flow definitions**: `engine.validateAllFlows()` lists the errors and warnings of the whole flow set
+- **Intent**: with `aiCallback` set to `null`, a message that is exactly a flow's id or name starts it; or pass a stub that returns a fixed answer
+- **Tools**: use [`type: "mock"`](#3-mock-implementation) tools, or stub functions in `APPROVED_FUNCTIONS`
+- **Replies**: send each input through `updateActivity()` and compare `sessionContext.response`
 
 ### Test Structure
 
-Each test defines a scenario with specific inputs and expected behaviors:
+Your test runner can describe each scenario with its inputs and expected behaviors, for example:
 
 ```javascript
 const testScenario = {
@@ -5373,7 +3817,7 @@ const testScenario = {
 
 ### 1. Comprehensive Test Coverage
 
-```javascript
+```text
 // ✅ Good - Test all paths
 - Happy path scenarios
 - Error conditions  
@@ -5394,7 +3838,9 @@ const testScenario = {
 
 #### Problem: "engineSessionContext.flowStacks was invalid, initialized fresh flowStacks"
 
-**Root Cause**: Session context corruption due to improper session management patterns.
+This warning is logged when the session passed to the engine has no flow stacks.
+
+**Root Cause**: The session returned by `updateActivity()` was not kept, or was damaged when it was stored.
 
 **Solutions**:
 
@@ -5495,7 +3941,6 @@ class SessionManager {
 2. **Testing**:
    - Isolate test cases with fresh session contexts
    - Test session management patterns explicitly
-   - Include session corruption scenarios in your test suite
    - Verify session state preservation across workflow interruptions
 
 3. **Production Deployment**:
@@ -5506,47 +3951,25 @@ class SessionManager {
 
 ---
 
-This comprehensive User Guide now includes all the critical aspects observed in your test suite, providing developers with complete knowledge to build robust, production-ready workflows.
-
 # Conclusion and Next Steps
 
 ## Summary
 
-The **JavaScript Flow Engine** represents a sophisticated, production-ready workflow orchestration system designed for modern conversational platforms. This comprehensive user guide has covered:
+The **JavaScript Flow Engine** runs declarative conversational workflows for any host platform. This guide covers:
 
-### Key Capabilities Covered
+- **Tools**: local functions, HTTP APIs and mock tools, with authentication, argument validation and response mapping
+- **Workflows**: step types, sub-flows, outcomes, conditional execution, interruption and resumption
+- **Languages**: `value_<lang>` and `prompt_<lang>` texts, and custom message templates
+- **Security**: sandboxed expressions, approved functions and rate limits
+- **Testing**: flow validation, mock tools and isolated sessions
 
-✅ **Complete Tool Integration** - Comprehensive HTTP API, local function, and mock tool support with advanced features like formData, pathParams, queryParams, responseMapping, and security controls
-
-✅ **Advanced Internationalization** - Full i18n support with `value_<lang>`, `prompt_<lang>` properties, guidanceConfig for user assistance, and cultural adaptation
-
-✅ **Robust Security** - Enterprise-grade authentication, authorization, data classification, audit logging, and compliance features
-
-✅ **Sophisticated Response Mapping** - JSONPath, object mapping, array processing with itemMapping, conditional mapping, transforms, and error handling
-
-✅ **Production Deployment** - Containerization, Kubernetes deployment, monitoring, alerting, scaling, and disaster recovery
-
-✅ **Comprehensive Testing** - Built-in test framework, debugging tools, validation, performance testing, and CI/CD integration
-
-### Framework Strengths
-
-1. **Host-Agnostic Design** - Works with any conversational platform (AI assistants, live agents, custom applications)
-
-2. **Security-First Architecture** - Built-in security controls, data classification, and compliance features
-
-3. **Developer-Friendly** - Declarative workflow definitions, comprehensive validation, and excellent debugging tools
-
-4. **Enterprise-Ready** - Production deployment, monitoring, scaling, and operational features
-
-5. **Internationally Aware** - Full internationalization support with cultural adaptation
-
-6. **Highly Extensible** - Flexible tool integration, custom functions, and response transformations
+Deployment, session storage, monitoring and access control belong to your host.
 
 ## Getting Started Checklist
 
 ### For New Implementations
 
-#### 1. **Setup and Configuration** (30 minutes)
+#### 1. **Setup and Configuration**
 ```javascript
 // ✅ Initialize the engine with proper configuration
 context.engine = new WorkflowEngine(
@@ -5558,18 +3981,20 @@ context.engine = new WorkflowEngine(
   globalVariables,      // Session-wide variables (optional)
   validateOnInit,       // Integrity validation flag (optional, default: true)
   language,             // Language preference (optional, 'en', 'es', etc.)
-  aiTimeOut,            // AI timeout in milliseconds (optional, default: 2000ms)
+  aiTimeOut,            // AI timeout in milliseconds (optional)
   messageRegistry,      // Custom message templates (optional)
   guidanceConfig        // User guidance settings (optional)
 );
 ```
 
-#### 2. **Create Your First Flow** (45 minutes)
+#### 2. **Create Your First Flow**
 ```javascript
 // ✅ Start with a simple, linear workflow
 {
   id: "welcome-flow",
   name: "UserWelcome",
+  version: "1.0.0",
+  primary: true,
   prompt: "Welcome new user",
   description: "Simple welcome flow for new users",
   steps: [
@@ -5580,7 +4005,7 @@ context.engine = new WorkflowEngine(
 }
 ```
 
-#### 3. **Add Your First Tool** (60 minutes)
+#### 3. **Add Your First Tool**
 ```javascript
 // ✅ Begin with a simple HTTP API tool
 {
@@ -5597,17 +4022,18 @@ context.engine = new WorkflowEngine(
   implementation: {
     type: "http",
     url: "https://wttr.in/{city}",
+    method: "GET",
     pathParams: ["city"],
     customQuery: "format=j1"
   }
 }
 ```
 
-#### 4. **Test and Validate** (30 minutes)
+#### 4. **Test and Validate**
 ```javascript
-// ✅ Run comprehensive testing
-node test-jsfe.js --test all > test-results.out 2>&1
-// Review results for any issues
+// ✅ Validate the flow set, then run your scenarios
+const result = engine.validateAllFlows();
+console.log(`${result.validFlows} of ${result.totalFlows} flows valid`, result.summary.errors);
 ```
 
 ## Common Implementation Patterns
@@ -5619,8 +4045,8 @@ node test-jsfe.js --test all > test-results.out 2>&1
   id: "payment-processing",
   steps: [
     { type: "SAY-GET", variable: "amount", value: "Enter payment amount:" },
-    { type: "CASE", branches: { "condition: amount > 0 && amount <= 10000": {...} }},
-    { type: "CALL-TOOL", tool: "PaymentProcessor", onFail: {...} },
+    { type: "CASE", branches: { "condition: amount > 0 && amount <= 10000": { /* ... */ } } },
+    { type: "CALL-TOOL", tool: "PaymentProcessor", onFail: { /* ... */ } },
     { type: "SAY", value: "Payment processed successfully!" }
   ]
 }
@@ -5634,7 +4060,7 @@ node test-jsfe.js --test all > test-results.out 2>&1
   steps: [
     { type: "SAY-GET", variable: "email", value: "Enter your email:" },
     { type: "SAY-GET", variable: "phone", value: "Enter your phone:" },
-    { type: "CALL-TOOL", tool: "ValidateUser", args: {...} },
+    { type: "CALL-TOOL", tool: "ValidateUser", args: { /* ... */ } },
     { type: "SAY", value: "Account created successfully!" }
   ]
 }
@@ -5647,7 +4073,7 @@ node test-jsfe.js --test all > test-results.out 2>&1
   id: "crm-integration",
   steps: [
     { type: "CALL-TOOL", tool: "GetCustomerData", variable: "customer" },
-    { type: "CALL-TOOL", tool: "UpdatePreferences", args: {...} },
+    { type: "CALL-TOOL", tool: "UpdatePreferences", args: { /* ... */ } },
     { type: "SAY", value: "Your preferences have been updated." }
   ]
 }
@@ -5659,7 +4085,7 @@ node test-jsfe.js --test all > test-results.out 2>&1
 
 1. **Start Simple** - Begin with basic flows and gradually add complexity
 2. **Validate Everything** - Use comprehensive parameter validation and error handling
-3. **Secure by Default** - Always configure proper security and data classification
+3. **Secure by Default** - Always authenticate API calls and restrict approved functions
 4. **Test Thoroughly** - Test happy paths, error conditions, and edge cases
 5. **Monitor Actively** - Implement comprehensive monitoring and alerting
 6. **Document Well** - Maintain clear documentation for flows and tools
@@ -5712,7 +4138,7 @@ The **JavaScript Flow Engine** provides a robust foundation for building sophist
 
 # Chapter 7: Standard Flows Library
 
-The JavaScript Flow Engine comes with a set of production-ready core flows that handle common conversational patterns. These flows are tested in production and provide robust implementations for system tasks and common integrations.
+The JavaScript Flow Engine comes with a set of core flows for system tasks and common integrations.
 
 ## Designing a choice for both openings and replies
 
@@ -5754,7 +4180,7 @@ See [form client projections](docs/form-client.md) for display and submission be
 - **`switch-to-text`** (primary): moves a voice call to SMS.
 - **`contact-support`**: shares support contact info. It ends with `outcome: "unresolved"`.
 - **`global-exit`**: started by the engine on a whole answer `*`, EXIT, QUIT or SALIR unless the question declares that answer as its own choice. The global exit ends the flows and responds according to the outcome or tenant wrapper.
-- **`send-copy`**: sends the caller what they ask for (a sendable: a receipt, a statement, the conversation) by text or email.
+- **`send-copy`** (primary): sends the caller what they ask for (a sendable: a receipt, a statement, the conversation) by text or email.
 - **`no-action-needed`**: `RETURN ''`, which hands the turn back to the host.
 
 ## Shopify Flows
@@ -5769,7 +4195,7 @@ See [form client projections](docs/form-client.md) for display and submission be
 - **`shopify-ql-store-policies`** (primary): answers policy/FAQ questions from Shopify, but only when the tenant opts in with the `global_shopify_policy` global variable. Otherwise it hands the question to the host.
 
 ## Usage
-These flows are available in the `flows/` directory and can be added to your `flowsMenu` during engine initialization. Since they are standard object structures, you can import them directly from the JSON files.
+These flows are in the `flows/` directory of the source repository (the npm package does not include it) and can be added to your `flowsMenu` during engine initialization. Since they are standard object structures, you can import them directly from the JSON files.
 
 ## Related Documentation
 

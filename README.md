@@ -9,15 +9,15 @@ npm i jsfe
 
 ## 📖 Documentation
 
-- **[JavaScript Flow Engine User Guide](user-guide.md)** 
-- Comprehensive tutorials, examples, and best practices
-- **[README.md](README.md)** - Technical API reference (this document)
-- **[Flows architecture guide](docs/architecture-guide.md)** - start here: the concepts, the building blocks, what the caller experiences, and how conversational AI and exact transactional flows work together (the reply ranker and DISPATCH)
-- **[Flow author reference](docs/copilot-reference.md)** - the authoritative engine and JSON authoring specification for flow authors and AI flow generators (shipped in the package; the Flow Designer's CoPilot reads it from the published version, so change it with the engine)
-- **[Form client adapter](docs/form-client.md)** - optional: a host renders the pending FORM question as a form for a capable client and reads its strict named submission through the same FORM workers; an input may name its control (`form_client`: date, date range, number since jsfe 1.44.0; place (city or address suggestions from the host) since 1.46.0); a form's `introduction` heads the card since 1.102.0
-- **[Sendables](docs/sendables.md)** - what a flow can send the caller (registered sendables and their media) and how a host delivers it
+- **[Architecture guide](docs/architecture-guide.md)** - start here: the concepts, the building blocks, what the caller experiences, and how conversational AI and exact transactional flows work together
+- **[User guide](user-guide.md)** - tutorials, examples and best practices
+- **[README.md](README.md)** - the engine API and what the host must do (this document)
+- **[Flow author reference](docs/copilot-reference.md)** - the authoritative JSON authoring specification for flow authors and AI flow generators (shipped in the package)
+- **[Form client adapter](docs/form-client.md)** - optional: show the pending form question as a form card, and read its submission through the same form workers
+- **[Transfer departments](docs/transfer-lines.md)** - connect a call to one of the tenant's own departments
+- **[Sendables](docs/sendables.md)** - what a flow can send the caller, and how a host delivers it
 - **[Engine internals](docs/engine-internals.md)** - how the engine runs a turn: stacks, the form loop, attempts, queued lines and every exit
-- **[Template interpolation design notes](docs/template-interpolation-design-notes.md)** - how `{{...}}` templates are resolved
+- **[Expression sandbox design](docs/expression-sandbox-design.md)** and **[template interpolation design notes](docs/template-interpolation-design-notes.md)** - how expressions and `{{...}}` templates are evaluated
 - **[Development candidate acceptance](docs/development-release.md)** - reproducible package and cross-repository verification
 - **[System Flows](docs/flows/system/README.md)** and **[Shopify Flows](docs/flows/shopify/README.md)** - the bundled flow and tool libraries in `flows/`: a page and a chart per flow, generated from the JSON (`node scripts/flow-docs.mjs`), plus the conventions the system flows share
 
@@ -26,7 +26,7 @@ npm i jsfe
 ## Usage
 
 ```javascript
-import { WorkflowEngine } from "jsfe";
+import { WorkflowEngine, detectFlowWithParameters } from "jsfe";
 
 // 1. Create the engine
 const engine = new WorkflowEngine(
@@ -51,7 +51,7 @@ const engine = new WorkflowEngine(
 // Optional: AI-Powered Intent Detection & Parameter Extraction
 // You can manually invoke the engine's AI logic to detect flows and extract parameters
 // without executing the flow immediately. This is useful for pre-flight checks or UI hints.
-const detectionResult = await engine.detectFlowWithParameters(input);
+const detectionResult = await detectFlowWithParameters(input, engine);
 
 if (detectionResult?.flow) {
   console.log(`Input triggers flow: ${detectionResult.flow.name}`);
@@ -64,7 +64,7 @@ if (detectionResult?.flow) {
 }
 
 // 2. Initialize a session for each user
-let sessionContext = engine.initSession(yourLogger, 'user-123', 'session-456');
+let sessionContext = engine.initSession('user-123', 'session-456');
 
 // 3. Process user message and update session context
 const userEntry = {
@@ -107,7 +107,7 @@ The WorkflowEngine constructor accepts the following parameters in order, each s
 
 **2. aiCallback** (Function)
 - **Purpose**: AI communication function for intent detection and response generation
-- **Signature**: `async (systemInstruction: string, userMessage: string, jsonSchema?: string) => string` — the optional `jsonSchema`, when supplied by the engine, asks the host to request structured/JSON output conforming to that schema
+- **Signature**: `async (systemInstruction: string, userMessage: string, jsonSchema?: string, request?: object) => string`. The optional `jsonSchema` asks the host to request JSON output that conforms to it; the optional `request` is the same call in structured form
 - **Integration**: Engine calls this function when AI analysis is needed
 - **Requirements**: Must return AI response as string, handle errors gracefully
 - **Details**: See dedicated AI Callback Function section below
@@ -116,7 +116,7 @@ The WorkflowEngine constructor accepts the following parameters in order, each s
 - **Purpose**: Array of available workflow definitions
 - **Content**: All workflows that the engine can detect and execute
 - **Validation**: Engine validates flow structure during initialization
-- **Requirements**: Each flow must have valid id, name, description, and steps
+- **Requirements**: Each flow must have valid id, name, description, and steps, or be a declaration the engine compiles into steps
 - **Primary Property**: Use `primary: true` to mark user-facing entry point flows vs. helper sub-flows
 
 **4. toolsRegistry** (ToolDefinition[])
@@ -164,13 +164,6 @@ engine.logger = logger;
 Unlike `globalVariables` which are static and shared across all sessions, each `EngineSessionContext` has a `cargo` property for **dynamic, session-specific data sharing**:
 
 ```javascript
-
-**hostLogger** (Logger | null)
-- **Purpose**: Primary logging interface for the host application
-- **Requirements**: Must support `.debug()`, `.info()`, `.warn()`, `.error()` methods
-- **Usage**: Engine uses this for all operational logging and debugging output
-- **Example**: Winston, or custom logger implementation
-- **Nullable**: Can be `null` to disable host application logging
 
 // After initSession, you can set dynamic session data
 let sessionContext = engine.initSession('user-123', 'session-456');
@@ -285,7 +278,7 @@ async function aiCallback(systemInstruction, userMessage, jsonSchema) {
 
 **AI Callback Interface:**
 - **Input**: `systemInstruction` (string), `userMessage` (string), optional `jsonSchema` (string), and
-  optional `request` (object — intent detection only, see below)
+  optional `request` (object: intent detection, parameter extraction and the reply ranker, see below)
 - **Output**: AI response as a string
 - **Purpose**: Analyzes user input to detect workflow intents and generate responses
 - **Integration**: The engine calls this function when it needs AI analysis for intent detection
@@ -302,9 +295,17 @@ async function aiCallback(systemInstruction, userMessage, jsonSchema) {
 
 Both parameters are carefully engineered by the engine to work together for optimal intent detection. The engine automatically constructs comprehensive, context-aware prompts that provide the AI with all necessary information for accurate workflow selection and response generation. Your aiCallback implementation only needs to send these pre-constructed arguments to your AI service and return the response.
 
-**The structured `request` argument (intent detection only):**
-For intent detection — and only there — the engine passes a 4th argument: the same call in
-structured form, so a host can answer it with a classifier instead of a text model.
+**The structured `request` argument:**
+For three kinds of call the engine passes a 4th argument: the same call in structured form, so a host can
+answer it with a classifier instead of a text model. `request.task` names the kind:
+
+| `request.task` | The call |
+| --- | --- |
+| `detect_flow` | intent detection: one single call, or stage 1 of two-stage detection (`stage: 1`) |
+| `extract_parameters` | the parameters of a chosen flow, or the values inside a reply (`stage: 2`) |
+| `rank_reply` | the reply ranker |
+
+The single-call form of `detect_flow`:
 
 ```javascript
 async function aiCallback(systemInstruction, userMessage, jsonSchema, request) {
@@ -320,8 +321,8 @@ async function aiCallback(systemInstruction, userMessage, jsonSchema, request) {
 ```
 
 `systemInstruction` and `userMessage` are still the complete text prompt on that call, so a host can
-run its text model alongside the classifier (for example, for free-text parameters). A callback that
-ignores the 4th argument behaves exactly as before; every other call still receives three arguments.
+run its text model alongside the classifier (for example, for free-text parameters). A callback may
+ignore the 4th argument. Every other call (the cleanup of a spoken answer, for example) receives three arguments.
 
 **Host helpers — `jsfe/host`:**
 Pure functions for the host side of `aiCallback`, so a production host and a local test harness
@@ -353,7 +354,9 @@ const body = buildAiRequest(
   - `mergeTextParameters` adds a text model's free-text parameters only when the text model chose
     the same flow. The classifier's enum and boolean values always win.
 
-**Two-stage intent detection (opt-in: `engine.intentDetection = 'two-stage'`):**
+#### Two-stage intent detection
+
+Opt in with `engine.intentDetection = 'two-stage'`.
 Stage 1 picks which PRIMARY flow, if any, the message starts, reading only each primary's `description`.
 Stage 2 extracts the selected flow's parameters, reading each parameter's name, type, `enum` and `description`,
 plus the flow's optional `parameterInstructions` (rules that span its parameters). A parameter marked
@@ -361,8 +364,8 @@ plus the flow's optional `parameterInstructions` (rules that span its parameters
 parameter, instead of `enum`) takes its values from the session when its flow is selected: stage 2 offers that
 source's keys, each with its label for both executors, and an empty source leaves the parameter for the flow to ask.
 No other flow's request changes. Stage 2, and the extraction of a typed reply, read the latest message and the
-assistant's last message only, never the user's earlier words; stage 1 reads the whole last exchange (owner 2026-11-18:
-a ZIP code said before an account request was extracted as its phone number). Each stage is ONE aiCallback call: the positional
+assistant's last message only, never the user's earlier words, so a ZIP code said earlier is never extracted as a phone
+number now; stage 1 reads the whole last exchange. Each stage is ONE aiCallback call: the positional
 arguments are the LLM instructions, and the 4th argument (`task: 'detect_flow'` with `stage: 1`, or
 `task: 'extract_parameters'` with `stage: 2`) carries both executors' instructions, `llm` and `systemOne`.
 The host runs either, or both as a hedge, and replies with the canonical JSON: `{ "flowName": … }` for
@@ -372,22 +375,34 @@ and the decoders (`decodeFlowLlm`, `decodeFlowSystemOne`, `decodeParametersLlm`,
 a stage-2 failure starts the flow without its parameters (it asks for them). Stage 1's System One request
 is one `choice` over the primaries (`route`) and one `noul` (`any`): does the message start any of them; the
 routed flow starts when `any` reaches 0.5, else `"None"`. Both executors are told that a question starts a flow
-only when it asks for the flow's action, never because it mentions its subject. The default, `'single-call'`,
-is the original single call.
+only when it asks for the flow's action, never because it mentions its subject. The default is
+`'single-call'`: one call picks the flow and extracts its parameters.
 
-**The reply ranker** handles replies that deterministic readers pass to contextual DISPATCH (`onResponse: "continue"`).
+#### The reply ranker
+
+It handles the replies that deterministic readers pass to a contextual DISPATCH (`onResponse: "continue"`).
 The fourth `aiCallback` argument carries `task: "rank_reply"` and instructions for both executors (`llm` and `systemOne`).
 Set `engine.todaysDate` in the tenant's time zone so relative dates have a reference. Pass the original request to the decoder.
 
-| Request | What the host returns |
-| --- | --- |
-| Ordinary `buildReplyRank` | `{option}` and, for a System One default to `answers` when no option qualifies, `fallback: true` |
-| `buildGroupedReply` (`mode: "groups"`) | The decoded result including `groups`. Returning just `option` loses simultaneous corrections. |
+The engine builds the request; the host answers it and returns JSON. Each request has a shape:
 
-In ordinary System One ranking the usual cut is 0.5, with 0.65 for `choice:no`, 0.6 for `new_request` and 0.7 for
-`irrelevant`. A qualifying choice normally beats `answers` and `new_request`. If `irrelevant` scores strictly higher
-than the leading qualifying choice it can veto the choice even below 0.7. When NO names a correction, the stronger of
-NO and the correction supplies the comparison score. Grouped requests instead use one selection per dimension.
+| Request | Asked when | What the host returns |
+| --- | --- | --- |
+| ordinary (`buildReplyRank`) | a reply no reader took | `{option}`; `also` when it names a second fact; `fallback: true` when no option qualified and `answers` is the default |
+| list (`buildReplyRank` with `shape: 'choice'`) | the question shows a list and the reply names one item | the same |
+| `mode: "gate"` (`buildReplyGate`) | a field took words nothing confirmed | `{option}` |
+| `mode: "classes"` (`buildReplyClasses`) | a menu that answers questions about a subject | `{option}`, and `also` |
+| `mode: "groups"` (`buildGroupedReply`) | one reply may change several fields | `{option, groups}`. Returning only `option` loses the corrections. |
+| `mode: "rules"` (`buildReplyRankRules`) | the step declares its own ordered rules | `{option}`; `none` when no rule fits |
+
+Return what the decoder returns (`decodeReplyRankLlm`, `decodeReplyRankSystemOne`) and every shape is handled the same way.
+
+In an ordinary or list System One ranking an option needs 0.5, with 0.65 for `choice:no`, 0.6 for `new_request` and
+`concern`, and 0.7 for `irrelevant`. A qualifying choice normally beats `answers` and `new_request`. If `irrelevant` scores
+strictly higher than the leading qualifying choice it vetoes the choice, even below 0.7. When NO names a correction, the
+stronger of NO and the correction supplies the comparison score. When nothing qualifies, the result is `answers`. A gate
+and a classes request cover every reply, so their best option wins with no cut. Grouped requests use one selection per
+field.
 
 ```js
 import { buildGroupedReply, decodeReplyRankLlm } from 'jsfe/host'
@@ -409,60 +424,68 @@ console.log(result.groups)
 The reply contains agreement, two edits and a question. Validate each edit and read back the revised offer before
 authorizing a charge. See [grouped form configuration](docs/copilot-reference.md#6-validation-reentry-and-contextual-uncertainty).
 
-For an ordinary `answers` verdict, stage 2 extracts the step's `responseParameters` if declared. A confident `answers` (no `fallback`) is never lost: when the declaration is one parameter marked
-`verbatim: true` (an open string whose words are the value, such as a reason) and extraction finds nothing or fails,
-the field is the reply as said. Unmarked fields (a product, a city) always need a real extraction. After a
-`fallback` answer extraction is the judge, and ReadFormResponse asks the question again when it finds nothing; `abort` is a RETURN: every flow ends and the reply is system message `cmd_request_aborted`
-("The process has been cancelled at your request - how can I help you?"),
-outcome `user_aborted`, no recovery stamp (never the global exit flow below);
-`concern` (jsfe 1.42.0, owner 2026-11-11; offered only when the step declares `responseConcern` (a string) or `responseConcernForm` (a form instance; form readers pass their own): the nearest form
-in the chain declaring `user_description` / `user_description_es`, written with the engine's own `{{...}}` expressions, every input of the declaring form in scope ('' until answered) with its data; never at
-a reason question; cut 0.6, and the top score wins over a cleared choice): the caller expresses doubt that the current process is what they need.
-The reader says the description, how to cancel ("To cancel, press the asterisk key or say EXIT." / "To cancel, type EXIT."; Spanish
-SALIR) and the question again; no attempt is counted;
-`irrelevant` (a stray word, an unfinished sentence; speech to someone else on a phone line is the host preprocessor's; cut 0.7; rated above a cleared choice, it outranks it) extracts nothing and asks again: no flow moves. `new_request` ends the flows and routes the input through intent detection, which reads it with the exchange it answered (the caller's previous words and what the flow said after them), as the ranker did. Only a new request is routed: after
-`answers` a later ordinary DISPATCH in the same turn hands the host the turn without detection. A host that does not know the task answers the `llm`
-instructions with its text model.
+**What each verdict does:**
 
-**The global exit (jsfe 1.42.0, owner 2026-11-11):** a whole answer of `*`, EXIT, QUIT or SALIR (repeated, or with please / por
-favor / now / ahora; CANCEL is not one) ends every flow at any question, before any reader, command or the reply ranker
-(`isGlobalExit`), outcome `user_aborted`, reason `exit_requested`, unless the question declares a choice of its own for that
-word (its key or a phrase is `*`, EXIT, QUIT or SALIR): that choice takes the answer. The engine then starts
-the worker `global-exit` with `exit_outcome`, the outcome in force before the flows ended (default since 1.52.0: "The process has
-been cancelled at your request. Is there anything else I can help you with?", or thanks with the same offer when that outcome is
-`resolved`; no contact list), or the tenant flow that `wraps: "global-exit"`. A waiting stack
-that declares its own exit destination (`cancel_flow` other than `contact-support`, e.g. the retry menu's) starts that flow instead,
-as its local exit did. A set with neither a wrapper nor `global-exit` keeps the generic reply.
+| Verdict | What the engine does |
+| --- | --- |
+| `answers` | Extracts the step's `responseParameters`, if declared (stage 2), and the flow continues. |
+| `choice:<key>` | Sets `responseVariable` to `{ key }` and the flow continues. |
+| `abort` | Ends every flow. The reply is the system message `cmd_request_aborted` ("The process has been cancelled at your request - how can I help you?"), outcome `user_aborted`, with no recovery stamp. It never starts the global exit flow. |
+| `new_request` | Ends the flows and routes the input through intent detection, which reads it with the exchange it answered. |
+| `irrelevant` | A stray word or an unfinished sentence. Nothing is extracted, no flow moves, and the question is asked again. Speech to someone else on a phone line is for the host to filter. |
+| `concern` | The caller doubts this process is what they need. The reader says what the process does, how to cancel, and the question again. No attempt is counted. |
 
-**Keypad 9 (jsfe 1.42.0, owner 2026-10-31):** on a call, a whole answer of `9` at any question ends every flow and starts
-`switch-to-text`, when the caller's number can take texts (`callerTextNumber`) and the set has that flow. A question that declares a
-choice for 9, or asks for an amount (ask-choice `amount`), keeps the answer. Keypad 8 (language) is the host's.
+- **A confident answer is never lost.** When the declaration is one parameter marked `verbatim: true` (an open string whose
+  words are the value, such as a reason) and extraction finds nothing or fails, the value is the reply as said. Unmarked
+  values (a product, a city) always need a real extraction. After a `fallback` answer, extraction is the judge, and the
+  question is asked again when it finds nothing.
+- **`concern` is offered** only when the step declares `responseConcern` (a string) or `responseConcernForm` (a form
+  instance; the form readers pass their own). The text is the `user_description` / `user_description_es` of the nearest form
+  in the chain that declares one. It may use `{{...}}`, with every input of that form in scope (`''` until answered). It is
+  never offered at a reason question.
+- **One routing per turn.** Only a new request is routed: after `answers`, a later ordinary DISPATCH in the same turn hands
+  the turn to the host without detection.
+- A host that does not know the task answers the `llm` instructions with its text model.
+
+**The global exit:** a whole answer of `*`, EXIT, QUIT or SALIR (repeated, or with please / por favor / now / ahora;
+CANCEL is not one) ends every flow at any question, before any reader, command or the reply ranker (`isGlobalExit`),
+outcome `user_aborted`, reason `exit_requested`. A question that declares a choice of its own for that word (its key or a
+phrase is `*`, EXIT, QUIT or SALIR) takes the answer instead. The engine then starts the worker `global-exit` with
+`exit_outcome`, the outcome in force before the flows ended, or the tenant flow that `wraps: "global-exit"`. By default it
+says "The process has been cancelled at your request. Is there anything else I can help you with?", or thanks the caller
+with the same offer when that outcome is `resolved`. A waiting stack that declares its own exit destination (`cancel_flow`
+other than `contact-support`) starts that flow instead. A set with neither a wrapper nor `global-exit` keeps the generic
+reply.
+
+**Keypad 9:** on a call, a whole answer of `9` at any question ends every flow and starts `switch-to-text`, when the
+caller's number can take texts (`callerTextNumber`) and the set has that flow. A question that declares a choice for 9, or
+asks for an amount (ask-choice `amount`), keeps the answer. Keypad 8 (language) is the host's.
 
 An input with `profile.whole_phrases` (default off; `choice`, or a `pattern` that reads words) keeps its word reader only for a reply wholly made of its phrase, arguments, courtesy, connecting words and its `template_words`; any other reply goes to this ranker.
 
-**A number that must name itself.** `input.confirm_out_of_order: {word, word_es, message, message_es}` (default off): out of order a number fills this input only beside its word, in either language ("account 5373850"). Alone it may be something else, a code said with an extra digit, so nothing is filled: the caller hears `message` (`{value}` the number, digit by digit on a call; `{word}` the word) and the current question again, which counts as an attempt at that question. It works at `collect-input` and `confirm-form` questions. At its own question the number needs no word. A pattern field's `asked_regex` also reads out of order beside the word ("vencimiento 0 4 3 1"); a reading of the field asked now wins over a number refused for want of its word, and no line is said. The card presets declare it on the expiration (EXPIRATION / VENCIMIENTO), the security code (SECURITY CODE / CÓDIGO DE SEGURIDAD) and the billing ZIP (owner 2026-11-17). `collect-credit-card` also checks the completed card (`validate-credit-card`): a security code whose length is not its brand's (4 for American Express, 3 for others) is asked again. `authenticate-user`'s `code_confirm` takes the same declaration for a `code_validator`, whose flow reads it with the helpers `saysConfirmWord(answer, spec)` and `confirmOutOfOrderLine(spec, value, language, voice)`.
+**A number that must name itself.** `input.confirm_out_of_order: {word, word_es, message, message_es}` (default off): out of order a number fills this input only beside its word, in either language ("account 5373850"). Alone it may be something else, a code said with an extra digit, so nothing is filled: the caller hears `message` (`{value}` the number, digit by digit on a call; `{word}` the word) and the current question again, which counts as an attempt at that question. It works at `collect-input` and `confirm-form` questions. At its own question the number needs no word. A pattern field's `asked_regex` also reads out of order beside the word ("vencimiento 0 4 3 1"); a reading of the field asked now wins over a number refused for want of its word, and no line is said. The card presets declare it on the expiration (EXPIRATION / VENCIMIENTO), the security code (SECURITY CODE / CÓDIGO DE SEGURIDAD) and the billing ZIP. `collect-credit-card` also checks the completed card (`validate-credit-card`): a security code whose length is not its brand's (4 for American Express, 3 for others) is asked again. `authenticate-user`'s `code_confirm` takes the same declaration for a `code_validator`, whose flow reads it with the helpers `saysConfirmWord(answer, spec)` and `confirmOutOfOrderLine(spec, value, language, voice)`.
 
-**A number of the wrong length says so (jsfe 1.72.0, owner 2026-11-15).** A numeric field (`digits`, `phone` or `identifier` kind) that declares its length (`digits: {min, max}`) is opted in by that declaration (a pattern field reads only what its pattern matches); the `card_number`, `card_cvv`, `card_zip`, `zip`, `phone`, `account_number` and `ssn_last4` presets declare one. At the field's own question, the one number of three or more digits in the answer, when its length is outside the declaration and no other field read it or was refused for it, is a reading of that field. Its validation rejects it, and the message rides with the question that re-asks: "I heard 8 digits; a card number has 16, or 15 for American Express." A field sets the wording with `length_message` / `length_message_es` (`{heard}`, `{lengths}`); without one the message is generic. Routing is unchanged: the reading takes the path an in-range number takes. Also: when nothing read an answer's digits, a `digits` field asked now takes the one piece of a run joined across a pause that has its length ("Nuevecientos 44. 9 0 0 4 4." at a ZIP is 90044), and `card_expiration` reads four single digits with words around them ("0 6 3 0 30 se vence" is 0630) through `profile.asked_regex`: a pattern read only at the field's own question when nothing else read the answer, stored as its digits (out of order, "1 2 3 6" stays a security code). The must_complete first-task line now names how to cancel: "I understand, first let's enter your new card details. To cancel, press the asterisk key or say EXIT." ("type EXIT" in text; SALIR in Spanish). At a question with several fields (`any_of`), the one field that declares a length has this rule.
+**A number of the wrong length says so.** A numeric field (`digits`, `phone` or `identifier` kind) that declares its length (`digits: {min, max}`) is opted in by that declaration (a pattern field reads only what its pattern matches); the `card_number`, `card_cvv`, `card_zip`, `zip`, `phone`, `account_number` and `ssn_last4` presets declare one. At the field's own question, the one number of three or more digits in the answer, when its length is outside the declaration and no other field read it or was refused for it, is a reading of that field. Its validation rejects it, and the message rides with the question that re-asks: "I heard 8 digits; a card number has 16, or 15 for American Express." A field sets the wording with `length_message` / `length_message_es` (`{heard}`, `{lengths}`); without one the message is generic. Routing is unchanged: the reading takes the path an in-range number takes. Also: when nothing read an answer's digits, a `digits` field asked now takes the one piece of a run joined across a pause that has its length ("Nuevecientos 44. 9 0 0 4 4." at a ZIP is 90044), and `card_expiration` reads four single digits with words around them ("0 6 3 0 30 se vence" is 0630) through `profile.asked_regex`: a pattern read only at the field's own question when nothing else read the answer, stored as its digits (out of order, "1 2 3 6" stays a security code). The `must_complete` first-task line names how to cancel: "I understand, first let's enter your new card details. To cancel, press the asterisk key or say EXIT." ("type EXIT" in text; SALIR in Spanish). At a question with several fields (`any_of`), the one field that declares a length has this rule.
 
 When conflicting activation readings all belong to the same exclusive `any_of` group, the old selection is cleared before clarification.
 
-**A conflict the request carried is asked at its input (jsfe 1.74.0, owner 2026-11-17).** When values given at activation
+**A conflict the request carried is asked at its input.** When values given at activation
 (nothing asked yet) compete for one exclusive group, such as an amount and a payment option, the conflict is kept on the form
 (`deferFormClarification`) and asked in place of the question of its input when the form reaches it (`takeFormClarification`,
 run-form), like a validator's line. A form that stops or ends first never asks it; a value accepted for that input or its group
 settles it. A flow that fills inputs on its own treats `formClarificationKept(cargo, form, name)` like a pending value. A
-conflict in a reply is the caller answering now and is still asked at once. Prod 2026-11-16: a payment with nothing due said so
-and, in the same reply, asked "Is 1500 your amount or your payment option?".
+conflict in a reply is the caller answering now and is asked at once. An amount that is the chosen option's own money is no
+conflict.
 
-**An amount-shaped number is no ZIP (jsfe 1.43.0, owner 2026-11-11).** `profile.refuse_amount_shape: true` on a `digits` profile (default off): out of order, three digits then two ("119 19") read as dollars and cents as readily as one number, so they are not this field's digits; at its own question the field was asked for, and it reads. The `zip` and `card_zip` presets declare it, and `card_zip` also declares `confirm_out_of_order` (word ZIP / CÓDIGO POSTAL): out of order a bare five-digit number fills the billing ZIP only beside the word (prod 2026-11-11: "119 19." at the save-card question replaced an answered billing ZIP and the charge failed AVS).
+**An amount-shaped number is no ZIP.** `profile.refuse_amount_shape: true` on a `digits` profile (default off): out of order, three digits then two ("119 19") read as dollars and cents as readily as one number, so they are not this field's digits; at its own question the field was asked for, and it reads. The `zip` and `card_zip` presets declare it, and `card_zip` also declares `confirm_out_of_order` (word ZIP / CÓDIGO POSTAL): out of order a bare five-digit number fills the billing ZIP only beside the word, so "119 19." said at a later question never replaces an answered billing ZIP.
 
-**A number asked is the whole answer (jsfe 1.82.0, owner 2026-11-20).** At its own question a `digits` field takes its number only when the number is the whole answer (courtesy, connecting words and the field's own words aside; several fields read from one answer are a compound answer). Any other sentence goes to the reply ranker, which extracts the value through the input's `rank_parameters` (declared by the `zip` and `card_zip` presets). `profile.in_sentence: true` reads the number wherever it is said; the one-time code profiles declare it.
+**A number asked is the whole answer.** At its own question a `digits` field takes its number only when the number is the whole answer (courtesy, connecting words and the field's own words aside; several fields read from one answer are a compound answer). Any other sentence goes to the reply ranker, which extracts the value through the input's `rank_parameters` (declared by the `zip` and `card_zip` presets). `profile.in_sentence: true` reads the number wherever it is said; the one-time code profiles declare it.
 
 **Choice meanings.** On reviewed questions, `rank_descriptions: true` lets the ranker use choice descriptions.
 Opening extraction can read them independently. Use `form_client` for short display labels and `whole_reply: true`
 when a partial deterministic reading could discard a second instruction. See [the delivery example](user-guide.md#designing-a-choice-for-both-openings-and-replies).
 
-**Declared choices (`responseChoices`, jsfe 1.14):** a step may name a flow variable of type array holding
+**Declared choices (`responseChoices`):** a step may name a flow variable of type array holding
 `[{ key, label, parameters? }]` (`parameters`: extracted on a pick, read as `{ key, arguments }`); the ranker is then also offered `choice:<key>` for each (before the fixed options), and `answers`
 means a reply that picks none of them. A picked choice sets `responseVariable` to `{ key }`, plus `arguments` when it declares `parameters` (the pick stands if extraction finds nothing or fails);
 `answers` sets `{ key: '' }` unless `responseParameters` are declared too. The request carries the options it offers
@@ -471,23 +494,24 @@ answer with any words goes to the ranker with the question's choices (`exact` on
 a choice). A firm confirmation offers YES too. A model YES asks for exact confirmation and cannot authorize the action. The reader also offers the escape every question supports, `__agent` (a person);
 free text is handled separately.
 
-**Arguments in an unread answer** (jsfe 1.36): the asked input's `rank_parameters` (`[{ name, description, type?, reads? }]`) are extracted when the ranker says the reply answers the question, and a choice's own `parameters` when it is picked (`responseParameters` may name the array variable that holds them). Each value is read by the form's reader as if said alone: `reads` names the input it answers, else it answers the asked question, so that question's rules decide a number's field. Two readings of one input that differ take nothing, and nothing read asks again, as before. A form's `confirm.rank_parameters` do the same at its confirmation (no `reads`: read as a correction there); a value read changes the form, which is confirmed again. A charge or a cancellation is guarded by the action's `confirm: {exact: true}`, independently of phrase matching. An AMOUNT is the exception (jsfe 1.77, owner 2026-11-18): its digits come only from the caller's own words. A model's amount (these arguments, or an activation parameter intent detection extracted) is taken only where the caller said it as a whole number, and is read from those words with their money mark (`groundAmount`); a number the caller did not say, or a piece of one ("43" in "43, 4, 97"), is not taken.
-`exact`. A confirmation's exhausted attempts go to the `give-up` worker.
+**Arguments in an unread answer**: the asked input's `rank_parameters` (`[{ name, description, type?, reads?, said_only? }]`) are extracted when the ranker says the reply answers the question, and a choice's own `parameters` when it is picked (`responseParameters` may name the array variable that holds them). Each value is read by the form's reader as if said alone: `reads` names the input it answers, else it answers the asked question, so that question's rules decide a number's field. Two readings of one input that differ take nothing, and nothing read asks again. A form's `confirm.rank_parameters` do the same at its confirmation (no `reads`: read as a correction there); a value read changes the form, which is confirmed again. A charge or a cancellation is guarded by the action's `confirm: {exact: true}`, independently of phrase matching. An AMOUNT is read from the caller's own words wherever they hold it, with their money mark (`groundAmount`). When they do not, the extracted value is taken, and the confirmation reads it back before anything is charged. A parameter marked `said_only: true` takes an amount only when the caller said that number. An extracted amount the caller did not say yields to words that read two ways: the question is asked.
 
-**Document requests (`documentRequests`, jsfe 1.120.0, owner 2026-12-16):** a flow may declare `documentRequests: true`. When SendCopy is asked for a document this conversation does not hold (`unavailable`), it calls the first such flow with `{document, medium, destination}` (`document`: what was asked, in the caller's words, from the new `asked` parameter; may be empty) instead of saying it cannot send it; with none declared, SendCopy refuses as before. The tenant's flow decides what a request is (a CRM ticket, a link).
+A confirmation's exhausted attempts go to the `give-up` worker, or end as the form's optional incomplete outcome when one is declared.
 
-**Rules questions (`responseRules`, jsfe 1.118.0, owner 2026-12-16):** a DISPATCH step may declare `responseRules:
-{ heard, answers, none?, new_request? }` (interpolated; `new_request`, jsfe 1.119.0, replaces the generic rule's words for this question). The ranker then gets the question the caller heard (`heard`, never the step's
+**Document requests (`documentRequests`):** a flow may declare `documentRequests: true`. When SendCopy is asked for a document this conversation does not hold (`unavailable`), it calls the first such flow with `{document, medium, destination}` (`document`: what was asked, in the caller's words, from the `asked` parameter; may be empty) instead of saying it cannot send it; with none declared, SendCopy says it cannot send it. The tenant's flow decides what a request is (a CRM ticket, a link).
+
+**Rules questions (`responseRules`):** a DISPATCH step may declare `responseRules:
+{ heard, answers, none?, new_request? }` (interpolated; `new_request` replaces the generic rule's words for this question). The ranker then gets the question the caller heard (`heard`, never the step's
 `responseContext`, which stays the extraction's context) and one rule per option, written as instructions in a fixed order,
 and answers with ONE selection (`buildReplyRankRules`): abort; the declared choices (`"If the latest message <label>, select
 <key>."`); `answers` (`"If the latest message <answers>, select answers."`); the choices marked `after_answers: true`;
 new_request; irrelevant; `none` (`"If the latest message is <none>, or no rule above applies, select none."`). The
 highest-rated option wins when it clears its cut; otherwise the result is `none`. `answers` is never a default here: a reply
 that fits no rule is `none`, the flows end as at a new request (with the step's `recovery`), no intent detection runs, and the
-host answers. Not with `responseReasonFor` or `responseShape`. First use: the Shopify product list's follow-up, whose
-`search` choice (`after_answers`, parameters `search_query`, `refinement`) asks for products that were not shown. The Shopify order list's follow-up (jsfe 1.119.0) declares its choices done, not_listed and other before `answers`, and its own `new_request` (cancel or change an order is one). The task line names no process: "The caller was asked the question below."
+host answers. Not with `responseReasonFor` or `responseShape`. Example: the Shopify product list's follow-up, whose
+`search` choice (`after_answers`, parameters `search_query`, `refinement`) asks for products that were not shown. The Shopify order list's follow-up declares its choices done, not_listed and other before `answers`, and its own `new_request` (cancel or change an order is one). The task line names no process: "The caller was asked the question below."
 
-**The field name a caller hears** (owner 2026-12-30): a field of a sub-form carries two names. `label` joins the form's name
+**The field name a caller hears**: a field of a sub-form carries two names. `label` joins the form's name
 ("service address: street address") and is the engine's and the ranker's, to tell it from the same field of another form;
 `own_label` / `own_label_es` is the field's own, and every spoken line uses it: the acknowledgements, "doesn't look right", the
 wrong-length message and "Is that your X or your Y?". Only when two fields asked about share one name does that question say the
@@ -500,7 +524,7 @@ three facts and the reply, nothing else; `asks` comes back as `{asks: true}` for
 nothing confirmed (`process`, `argument_description`, `on_question`). Not with responseRules, responseReasonFor, responseShape or a
 concern. `buildReplyGate(input, gate, choices)` builds it, for System One and a text model.
 
-**Reason questions (`responseReasonFor`, `response.reason_for`, jsfe 1.19.0):** a question that asks WHY the caller does
+**Reason questions (`responseReasonFor`, `response.reason_for`):** a question that asks WHY the caller does
 not want something (a cancellation's reason) names that thing, and the ranker is offered only `answers` and
 `new_request`: no `abort`, because a reason is never a withdrawal ("No, la uso", "No necesito más", "I no longer need
 it" are reasons). A caller who changes their mind declines the request's confirmation, which a flow that asks for a
@@ -508,16 +532,15 @@ reason must have. A form field is judged by the field gate instead (its form's `
 `reason_for_from` as "Cancelling <words>"; a withdrawal is offered there); a DISPATCH step declares `responseReasonFor` (interpolated; empty
 ranks generically). The request carries `reasonFor`, and `buildReplyRank(input, conversation, question, [], {
 reasonFor })` builds both executors' instructions. A reason question declares no choices. Without it the ranking is
-unchanged: the generic withdrawal includes "I no longer want it", which at a reason question withdrew three prod
-cancellations.
+unchanged, and the generic withdrawal includes "I no longer want it", which at a reason question is a reason.
 
-**The waiting question, in another language (jsfe 1.22.0):** `engine.restatePendingQuestion(session)` says the question
+**The waiting question, in another language:** `engine.restatePendingQuestion(session)` says the question
 the active flow is waiting on again in the session's language and returns it, or null when no flow waits on a question.
 A host that switches a conversation's language mid-flow (a caller's explicit request) sets `session.language` and calls
 it: the waiting SAY-GET is rendered again from its `value` / `value_<lang>` and the flow's variables, and becomes the
 frame's `lastSayMessage`. No step runs and no answer is counted; the flow still waits on the same input.
 
-**An option said back as offered (jsfe 1.21.0):** an answer that repeats an option exactly as the question offered it is
+**An option said back as offered:** an answer that repeats an option exactly as the question offered it is
 that option's word alone: "Sí para cancelar" to "diga SÍ para cancelar", "Yes to submit it" to "type YES to submit it".
 `ask-choice` applies `withoutPromptEcho(answer, [question, question_es, retry, retry_es])` before it matches, so form inputs
 and confirmations get it too. An offered option is a word or words in capitals followed by "to" or "para" and the clause
@@ -526,44 +549,44 @@ cancelar la cuenta", the echo of an option the question did not offer ("Sí para
 ("¿Sí para cancelar?") are unchanged, so an `exact` choice is still confirmed only by its own words. Write offered options
 in capitals for it to apply.
 
-**The re-ask names the customer, opt-in (jsfe 1.20.0):** `sorryNotCaught(lang, cargo)` is the acknowledgement before a
+**The re-ask names the customer, opt-in:** `sorryNotCaught(lang, cargo)` is the acknowledgement before a
 question asked again ("Sorry, I didn't catch that. " / "Disculpe, no le entendí. "), used by `formInputPrompt`, `ask-choice`
 and the provider menu. A flow set that sets `cargo.sorryByName = true` (for example once the caller is verified) gets it with
 `cargo.displayName` ("Disculpe, Ana, no le entendí. "); without it the wording is unchanged.
 
-**A form's introduction (jsfe 1.102.0, owner 2026-12-03):** `introduction` / `introduction_es` on a form is plain text (a `{{...}}`
+**A form's introduction:** `introduction` / `introduction_es` on a form is plain text (a `{{...}}`
 fails at definition time; without the Spanish the text is said as written) said once for the form instance, before `before` and
 the first question. `projectForm` carries it as `introduction`, with `question` when the reply asks the input's declared question
 in exactly its words, so a client draws both on its card and leaves them out of the message (docs/form-client.md).
 
-**Acknowledging only data, opt-in (jsfe 1.20.0):** a form declaring `acknowledge: 'data'` (or the nearest enclosing form
+**Acknowledging only data, opt-in:** a form declaring `acknowledge: 'data'` (or the nearest enclosing form
 that declares it) says "Got it, your …" / "Okay, I noted your …" only for a value the caller supplied, an input whose profile
 kind is digits, email, phone, amount, identifier, account or text. A pick among offered words (`choice`, `pattern`), such as
 NEW CARD, is not acknowledged: the next question already shows it was understood. A rejection is said only with the question that asks again. Without the
-attribute every input is acknowledged as before (`formAcknowledges(cargo, reading)`).
-An input filled out of order is always acknowledged, under either mode: the caller changed something the question did not ask (owner 2026-11-02).
+attribute every input is acknowledged (`formAcknowledges(cargo, reading)`).
+An input filled out of order is always acknowledged, under either mode: the caller changed something the question did not ask.
 
-**A full match, or the ranker (jsfe 1.32.0, owner 2026-11-02):** one part of an answer read out of order, with nothing read for the question asked, accounts for the whole answer: the reading, courtesy or connecting words, and the field's own words (`name`, `names`, `label`, `template_words`, its `confirm_out_of_order` word). Any other word goes to the reply ranker, which is offered every choice the chain's reader accepts. An input asked keeps its reading, several parts read are a compound answer, a confirmation's fields are corrections, an amount keeps its own rule. Under `must_complete` the ranker always reads a worded reply, a clear withdrawal ends the flows, and any other verdict that picks nothing stays (`first_task`, `first_task_es`; DISPATCH `responseStay`).
+**A full match, or the ranker:** one part of an answer read out of order, with nothing read for the question asked, accounts for the whole answer: the reading, courtesy or connecting words, and the field's own words (`name`, `names`, `label`, `template_words`, its `confirm_out_of_order` word). Any other word goes to the reply ranker, which is offered every choice the chain's reader accepts. An input asked keeps its reading, several parts read are a compound answer, a confirmation's fields are corrections, an amount keeps its own rule. Under `must_complete` the ranker always reads a worded reply, a clear withdrawal ends the flows, and any other verdict that picks nothing stays (`first_task`, `first_task_es`; DISPATCH `responseStay`).
 
-**Digits said in groups (jsfe 1.19.1):** every `digits` input reads a comma, or a period and a space, after a group of
+**Digits said in groups:** every `digits` input reads a comma, or a period and a space, after a group of
 one to three digits as a pause inside one number, because speech-to-text writes spoken groups that way ("926, 1 0." is
 the ZIP 92610, "7, 9, 984. 5." the code 799845). A comma after a longer number still separates two numbers ("92610,
 56035214"). At its own question, an answer of digits and separators alone is one number when its length fits ("4111,
 1111, 1111, 1111"). A choice still reads "1, 2" as two keys.
 
-**Choices that leave (`route: 'new_request'`) and staying on noise (`onNoIntent: 'stay'`, jsfe 1.15.3):** a choice
+**Choices that leave (`route: 'new_request'`) and staying on noise (`onNoIntent: 'stay'`):** a choice
 declared `{ key, label, route: 'new_request' }` is offered like any other, and picking it leaves like a new request
 (intent detection decides where to). A contextual DISPATCH declared `onNoIntent: 'stay'` asks intent detection BEFORE
 ending the flows on a new request (a picked leaving choice included): when no flow serves it, the reply is taken as
 `answers` and the flow continues (a remark, noise); when one does, that decision is used, never asked again.
 
-**Gate context (`$callers`, `$gateExits`, jsfe 1.15.3):** expressions may read `$callers[flowId]`, the primaries that
+**Gate context (`$callers`, `$gateExits`):** expressions may read `$callers[flowId]`, the primaries that
 reach that flow through FLOW steps (`[{ id, label }]`, label = the description before its `Not:` list), and
 `$gateExits[flowId]`, the exits a set declares from that gate in its data entry (`gate_exits: { <flowId>: [{ key,
 label }] }`). validate-otp-code offers both to the ranker: a reason for the call authentication already serves is
 explained again, never routed; a declared exit leaves. Its DISPATCH stays on noise.
 
-**A verification out of attempts ends cleanly (`verification-failed`, jsfe 1.18.0):** three codes that do not match,
+**A verification out of attempts ends cleanly (`verification-failed`):** three codes that do not match,
 three answers that are not a code, or the resend cap end the verification with no question left open. The owning task
 is retired (`parent_form`), every pending code is cleared, `cargo.verificationFailed` is set and the outcome is
 `unresolved` / `verification_failed`. The caller hears "I wasn't able to verify your account, so I can't {task} right
@@ -630,7 +653,7 @@ const engine = new WorkflowEngine(logger, aiCallback, flows, tools,
   `validateCardNumber` (12 to 19 digits passing Luhn), `validateExpiration(MM, YY)` (a real month, not expired, at most
   6 years out), and the async `validateOTP(code, container)`, which accepts a code whose SHA-256 matches
   `container.otpHash` within 10 minutes of `container.otpTimestamp`, or a second code emailed beside it
-  (`otpAltHash` / `otpAltTimestamp`, jsfe 1.17.0) on its own clock; accepting either clears both (`clearOtp`).
+  (`otpAltHash` / `otpAltTimestamp`) on its own clock; accepting either clears both (`clearOtp`).
   Accepting sets `container.otpVerified` and `otpVerifiedAt`; an expired code is cleared. A refusal leaves its
   reason in `container.otpFailure` (`missing`, `expired` or `mismatch`). Sending the code is the host's job.
 - Built-in field validators: `validate-card-number` (Luhn; normalizes to digits), `validate-card-expiration` (a month
@@ -668,7 +691,7 @@ const flowsMenu = [
     steps: [
       { type: "SAY", value: "Let's process your payment." },
       { type: "SAY-GET", variable: "amount", value: "Enter amount:" },
-      { type: "CALL-TOOL", tool: "PaymentProcessor", args: {...}, variable: "payment_result", }
+      { type: "CALL-TOOL", tool: "PaymentProcessor", args: { amount: "{{amount}}" }, variable: "payment_result" }
     ]
   }
 ];
@@ -678,15 +701,16 @@ const flowsMenu = [
 
 - **`id`** (required): Unique identifier for the flow
 - **`name`** (required): Human-readable flow name used in execution context
-- **`prompt`** (required): User-facing description for AI intent detection
-- **`description`** (required): Detailed description of the flow's purpose
+- **`prompt`** (optional): The flow's name as the user hears it ("Processing ..."); `prompt_es` and others localize it
+- **`description`** (required): What the flow does. For a primary flow it is the routing rule intent detection reads
 - **`primary`** (optional): Boolean flag marking user-facing entry point flows
   - `true`: Primary flows are standalone workflows that users can directly trigger
   - `false` or omitted: Helper/sub-flows called by other flows, not directly accessible
   - **Validation Impact**: Only primary flows are validated as top-level workflows during initialization
   - **AI Detection**: Only primary flows are considered for intent detection and user interaction
+- **`channels`** (optional): `["voice"]` or `["text"]` limits where intent detection may start this primary; absent, every channel
 - **`parameters`** (optional): Values intent detection may extract from the triggering input and
-  inject as flow variables. Each is `{ name, description, type?, enum? }`:
+  inject as flow variables. Each is `{ name, description, type?, enum?, enum_from?, internal? }`:
   - `type` defaults to `"string"`.
   - `enum` (string parameters only) lists the allowed values. The prompt shows them
     (`ticket_type (string, one of: "Fraud" | "Cancellation")`), and the engine enforces them on the
@@ -701,7 +725,7 @@ const flowsMenu = [
 - **`scope`** (optional): `"isolated"` makes the flow a self-contained worker: a call (or replace) starts it with only its declared `variables` and the `parameters` actually passed — an omitted parameter is undefined, never the caller's or a previous call's value — and its variables never reach the caller (return results through `cargo`). Default `"shared"`: the caller's variables, by reference.
 - **`steps`** (required): Array of workflow steps to execute
 - **`variables`** (optional): Flow-specific variable definitions with types and descriptions
-- **`version`** (optional): Flow version for compatibility tracking (defaults to "1.0")
+- **`version`**: Flow version, `major.minor.patch`. Saved conversations continue across a minor or patch change of a declared flow; a new major ends the saved task safely. See [deploying while conversations are in progress](docs/architecture-guide.md#deploying-while-conversations-are-in-progress)
 
 Mutable object defaults and authored step data are copied for each activation; changing one session's
 default data does not mutate a flow definition or another activation. This does not change the shared
@@ -710,12 +734,10 @@ and does not initialize target defaults unless it declares `initializeDefaults:t
 only undefined defaults before explicit parameters. Isolated replacement initializes its own scope.
 `SET` steps may declare `requireTrue:true` to throw `JSFERequiredSetFailed` unless their result is literal
 true; absent or false keeps ordinary SET behavior.
-A `SET` value whose expression throws (an undefined variable, a helper that refuses its arguments) fails its step
-(since 1.45.0): the turn rejects with `JSFEExecutionError` (cause `JSFEStepExpressionFailed`, its message naming the
-step and flow), so the host tells the caller. Before 1.45.0 the step stored the string `[error: <expression>]` and
-the flow ran on, often ending the turn with nothing said. A `requireTrue` step that throws still reports as
+A `SET` value whose expression throws (an undefined variable, a helper that refuses its arguments) fails its step: the turn rejects with `JSFEExecutionError` (cause `JSFEStepExpressionFailed`, its message naming the
+step and flow), so the host tells the caller. A `requireTrue` step that throws still reports as
 `JSFERequiredSetFailed`. A value that may legitimately be absent says so: `typeof x !== 'undefined' ? x : ''`.
-Templates (`SAY`, `{{…}}` parameters) and CASE conditions are unchanged.
+A CASE condition that throws is skipped; a template expression that throws does not fail the step.
 
 ##### Primary vs. Sub-Flow Architecture
 
@@ -741,7 +763,7 @@ This architecture prevents validation errors for sub-flows that depend on variab
 
 ##### Flow traps: `validateFlow`, `validateAllFlows`, `findFlowTraps`
 
-The validator reports each real trap once, as an ERROR: `stack_growth` (a loop holding a call) and `spin` (a loop of replaces, or one closed by a parent REPLACE, with no question in reach). A flow replacing itself, reboot, DISPATCH, a `toParent` return to a `replaceTarget` flow and a shared worker in the path are not traps. A flow on a loop that a runtime limit ends declares it with `loopBound: "<the limit>"`, and a test must drive the loop to that limit: the static check cannot read the guard. Run `findFlowTraps` on compiled flows (`engine.flowsMenu`): on raw declarations a question inside a form is invisible.
+The validator reports each real trap once, as an ERROR: `stack_growth` (a loop holding a call) and `spin` (a loop of replaces, or one closed by a parent REPLACE, with no question in reach). A flow replacing itself, reboot, DISPATCH, a `toParent` return to a `replaceTarget` flow and a shared worker in the path are not traps. A flow on a loop that a runtime limit ends declares it with `loopBound: "<the limit>"`, and a test must drive the loop to that limit: the static check cannot read the guard. Run `findFlowTraps` (`jsfe/forms`) on compiled flows (`engine.flowsMenu`): on raw declarations a question inside a form is invisible.
 
 ##### Thin wrappers: `wraps`
 
@@ -767,7 +789,6 @@ A `wraps` that names no flow in the menu is logged and ignored. Without `wraps`,
 When a CALL-TOOL step finishes, it can store the returned data into a variable you name via the variable property. That variable will hold the entire return object from the tool.
 
 ```javascript
-Using variable
 {
   "type": "CALL-TOOL",
   "tool": "CreateSupportTicket",
@@ -832,14 +853,14 @@ a failure (`success: false`, or a non-zero `error`): `Tool <id> answered a failu
 runs of four or more masked. Such a result is not an exception, so nothing else reports it, notably an HTTP
 tool whose `acceptStatus` turns a 4xx into an answer. The result is delivered unchanged.
 
-A host deadline (since 1.121.0), `engine.toolTimeLeft = () => ms` (default `null`): read when each tool call and each retry
+A host deadline, `engine.toolTimeLeft = () => ms` (default `null`): read when each tool call and each retry
 starts, it returns the milliseconds a tool may still take (net of what the host keeps for the rest of the turn), or `null` for
 no bound. A declared `timeout` longer than that is shortened to it; at 0 or less the tool is not called (a call that cannot
 finish could still take effect remotely) and not retried, and the step's `onFail` runs. Under
 `actionPersistence: 'session-only'`, recording an action's outcome (in memory) is not bounded by it; a durable journal's write is. The call is still recorded in
 `lastTurnToolCalls`. A clock that throws or returns a non-number leaves the declared timeout, with a warning.
 
-A scheduled outage (since 1.46.0), `engine.scheduledOutage = { windows: [{ start, end, message, message_es? }], flows: [ids],
+A scheduled outage, `engine.scheduledOutage = { windows: [{ start, end, message, message_es? }], flows: [ids],
 tools: [ids] }` (default `null`): while a window is open, a flow in `flows` does not start and a tool in `tools` is not
 called (a flow already running reaches it and stops there); every flow ends, each transaction failed, and the turn's reply
 is the window's `message` (`message_es` in a Spanish session). `start` and `end` are ISO times with their offset
@@ -908,26 +929,26 @@ Two cargo fields connect the engine to a voice channel:
   numbers, phone numbers and emails in their written form ("john dot doe at gmail dot com" →
   `john.doe@gmail.com`). It **never returns an email address or phone number that appears in the
   question**: when a prompt reads a failed value back ("I could not verify the email
-  pinkas@example.com…"), the caller's answer is treated as a correction, and a near-miss such as
-  `rpinkas@…` is kept as said. If the cleanup fails or returns nothing, the raw answer is used.
+  lopez@example.com…"), the caller's answer is treated as a correction, and a near-miss such as
+  `mlopez@…` is kept as said. If the cleanup fails or returns nothing, the raw answer is used.
 - **`cargo.digits`** (set by the engine): when a `SAY-GET` step declares `digits` (for example
   `{ "min": 6, "max": 6 }`), the engine copies it to `cargo.digits` while the answer is awaited, so
   the host can configure keypad (DTMF) collection. It is removed once the input is collected. A string value
   holding a `{{path}}` is filled from the flow's variables, as FLOW parameters are (a path, not an expression;
   an unknown path gives `''`), so a generic step can take its keypad settings from the calling flow
-  (`"complete": "{{shapes}}"`); a step without templates is passed exactly as declared (jsfe ≥ 1.3.4). Keys the
+  (`"complete": "{{shapes}}"`); a step without templates is passed exactly as declared. Keys the
   engine does not read are passed to the host unchanged.
   On voice, `digits` also shapes how the answer is stored: an answer whose digit count fits the range is
   stored as its digits, taken as heard and never sent to the voice cleaner ("es 41 34 18…" → `413418…`). On a
   one-key question (`max: 1`) only an answer that is exactly one key (a digit, `*` or `#`, punctuation aside)
   becomes that key; any other answer is stored as spoken and never sent to the cleaner, so a digit inside a
-  sentence ("I want to pay 1") is never a key press (jsfe ≥ 1.3.1).
+  sentence ("I want to pay 1") is never a key press.
 - **`asSpoken`** (a `SAY-GET` attribute, opt-in): the answer is stored exactly as given, never reduced to
   its digits and never sent to the voice cleaner. Use it where the words carry meaning the digits lose,
   such as an amount: without it, "$1" fitting `digits: { min: 1, max: 1 }` is stored as `1`. The value is
   `true`, or a condition on the flow's variables (`"ac_amount === true"`), so a worker flow can switch it
   with a parameter. Absent or false keeps the default behaviour.
-- **`pii`** (a `SAY-GET` attribute, opt-in, jsfe ≥ 1.3.5): the answer is sensitive, such as a card's security
+- **`pii`** (a `SAY-GET` attribute, opt-in): the answer is sensitive, such as a card's security
   code. The engine never writes it to its log, and while the question waits its frame carries
   `pendingVariablePii: true`, so the host can keep the next input out of its own logs and records (the host
   reads the active frame before the turn, as it reads `pendingVariable`). `true`, or a condition on the flow's
@@ -1014,8 +1035,8 @@ The method returns an updated `EngineSessionContext` containing:
 ### Integration Pattern
 
 ```javascript
-// Process user input
-let sessionContext = await engine.updateActivity({
+// Process user input (sessionContext: the session saved after the previous turn, or initSession's)
+sessionContext = await engine.updateActivity({
   role: 'user',
   content: userMessage,
   timestamp: Date.now()
@@ -1060,7 +1081,8 @@ See the [retry/yield/recovery contract](docs/copilot-reference.md#retry-yield-an
 
 ### Host Responsibilities: Tool Calls, Cancellation and Concurrency
 
-> Transfer departments (`transfer-to-line`): the host stamps `cargo.transferLines` and consumes `cargo.transferTo`, see [docs/transfer-lines.md](docs/transfer-lines.md).
+**Transfer departments** (`transfer-to-line`): the host stamps `cargo.transferLines` and consumes `cargo.transferTo`, see
+[transfer departments](docs/transfer-lines.md).
 
 **Scheduling** uses one host tool, `iag:calendar`, for `busy`, `find`, `book`, `move` and `cancel`.
 On Save, attach the tenant's current settings with `attachScheduling(form, {service, op, settings})` and install
@@ -1071,8 +1093,8 @@ The shared workers and the tenant's saved forms have separate release cycles.
   A weekday that falls today with no time remaining can advance a week. Explicit dates take precedence.
 - For a validated address, declare `collect-geocoded-address`. The booking passes its ZIP and resets the address
   when the ZIP changes. Existing plain `street_address` fields need a form edit to use this path.
-- The customer field retains the confirmed line. As of SDK 1.149.0 the booking can also carry `address`.
-  Older visits may lack it. The existing-visit prompt offers a change or another booking when applicable.
+- The customer field retains the confirmed line. The booking can also carry `address`; a visit booked
+  without it has none. The existing-visit prompt offers a change or another booking when applicable.
   It does not enforce unique bookings.
 - A declined confirmation uses the form's own declined steps or scheduling defaults. Version 2 compilation
   generates the declined flow when needed. See [the scheduling contract](src/forms/scheduling-flows.js).
@@ -1083,23 +1105,16 @@ which steps already ran**; the host owns its persistence. Native performers can 
 explicitly attached durable action journal (the native default). An explicit
 `engine.actionPersistence = 'session-only'` opt-out retains confirmation and saved session action guards
 without journal storage. It cannot prevent a repeated charge after an effect succeeds and its updated
-session save is lost. The reference host selects it with `jsfe: {actionPersistence:'session-only'}`;
-`durableActions:true` conflicts with that setting. Keep each existing conversation on its original mode.
+session save is lost. Keep each existing conversation on its original mode.
 Neither policy removes the host responsibilities below.
 Getting these rules wrong can repeat an action the user asked for once.
 
-The reference host defaults `config.jsfe` to `{durableActions:false,sessionEncoding:'plain'}`. Durable
-journaling and `sessionEncoding:'br-v1'` conversation writes are separate opt-ins. Encoded storage
-requires a reader-first rollout and a lossless conversion before an older-reader rollback. Durable
-recovery requires matching runtime/definition identities; a missing or different identity holds recovery
-without replaying effects or acknowledging receipts. See [development release boundaries](docs/development-release.md)
-for exact policy keys, storage limits and rollback requirements. Passing local tests does not approve deployment.
+Durable recovery requires matching runtime and definition identities; a missing or different identity holds recovery
+without replaying effects or acknowledging receipts. See [development release boundaries](docs/development-release.md).
 
-This is not hypothetical. In production a caller confirmed a payment and repeated "confirm" a
-second later. The host cancelled the first turn while its charge was in flight and restored the
-session it had snapshotted before the turn. The flow was back at "Say CONFIRM to pay", the
-repeated word confirmed it again, and the card was charged twice.
-`tests/host-tool-calls.test.mjs` reproduces it.
+What goes wrong without them: a caller confirms a payment and repeats "confirm" a second later. The host cancels the first
+turn while its charge is in flight and restores the session it saved before the turn. The flow is back at "Say CONFIRM to
+pay", the repeated word confirms it again, and the card is charged twice. `tests/host-tool-calls.test.mjs` reproduces it.
 
 **1. Never restore a pre-turn session after the turn attempted a tool.**
 `engineSessionContext.lastTurnToolCalls` lists every tool call the most recent `updateActivity`
@@ -1107,7 +1122,7 @@ attempted. A host may discard or roll back a turn's session only when that list 
 is not, persist exactly the session `updateActivity` returned, even if the turn's reply is never
 delivered.
 
-**2. A cancelled turn is still running — wait for it.** Cancelling on the host side (the user
+**2. A cancelled turn is still running: wait for it.** Cancelling on the host side (the user
 barged in, a request was abandoned, a host timeout fired) does not stop the engine or a tool it
 is calling. Always `await` the in-flight `updateActivity` before persisting or discarding the
 session, and before passing that session to another `updateActivity` call.
@@ -1115,7 +1130,7 @@ session, and before passing that session to another `updateActivity` call.
 **3. One `updateActivity` at a time per conversation, and per engine instance.** The engine keeps
 a reference to the session it is processing. Two concurrent calls on the same conversation both
 start from the pre-call state and both execute its next step, and concurrent calls on one engine
-instance corrupt each other's session reference. Serialise per conversation (a lock, a queue),
+instance corrupt each other's session reference. Serialize per conversation (a lock, a queue),
 and make a newer turn wait for an older turn's `updateActivity` to finish rather than proceed
 after a fixed timeout.
 
@@ -1129,8 +1144,7 @@ variable) so a repeat is rejected at the source.
 (an `aiTimeOut`, a vendor error) reaches the host as `AI task processing failed: AI communication
 failed: <cause>`, and every layer it passes through traces it at `debug` only, so one failure is
 one line — the host's, at the level its outcome deserves (a fallback answer: warn; a
-`JSFEExecutionError` the user hears: error). Since 0.9.94; before it, one timeout wrote six
-warn/error lines inside the engine. `tests/ai-failure-logging.test.mjs` pins it.
+`JSFEExecutionError` the user hears: error). `tests/ai-failure-logging.test.mjs` pins it.
 
 #### `lastTurnToolCalls`
 
@@ -1190,7 +1204,7 @@ nothing:
 - `"deflected"`: a decoy flow absorbed an intent-detection false positive by design. The
   transaction completes; do not treat it as a user struggle.
 - `"resolved"` or any other value: informational; the transaction completes.
-- A flow that declares nothing completes exactly as before.
+- A flow that declares nothing completes.
 
 The engine also stamps `engineSessionContext.lastFlowOutcome` for the host:
 
@@ -1210,7 +1224,7 @@ declared an outcome terminated during that call. Hosts use it to run a recovery 
 `"unresolved"` ending. When a `RETURN` terminates several flows, only the flow that executed it
 carries the RETURN's declaration; the others finalize with their own (usually none).
 
-**Flows read it as `$outcome` (jsfe 1.41.0):** `{ outcome, reason, flowName }` of the declaration in
+**Flows read it as `$outcome`:** `{ outcome, reason, flowName }` of the declaration in
 force for the running flow, its own, else the nearest among the flows that called it on this stack;
 `null` when none declared. A flow that starts declares nothing (a `replace` keeps the frame, and its
 declaration), and a called flow's declaration ends with it. A `reboot` ends every flow, so the flow
@@ -1467,7 +1481,7 @@ their original workflow seamlessly.
 - ✅ **SWITCH** - Conditional branching based on single value matching
 - ✅ **RETURN** - Terminate all flows and return evaluated expression value (an EXIT/abort); `keepSay: true` delivers the SAY text queued before it ahead of the value
 - ✅ **END** - Return from the current flow only, resuming the parent flow — a functional `return` (no value; variables are shared with the parent)
-- ✅ **DISPATCH** - End all flows and route this turn's input through intent detection, as if no flow had been active (a matched flow starts in the same turn; no match → no response, the host answers). Resets everything; the ended flows' declared outcome is kept only when no flow matches. Takes `id`, `outcome`, `reason`, `recovery`; a contextual DISPATCH (`onResponse: "continue"`) adds `responseContext`, `responseParameters`, `responseVariable`, `responseChoices`, `responseReasonFor`, `responseConcern`, `responseConcernForm`, `responseStay` and `onNoIntent`. See the user guide's *DISPATCH Steps*
+- ✅ **DISPATCH** - End all flows and route this turn's input through intent detection, as if no flow had been active (a matched flow starts in the same turn; no match → no response, the host answers). Resets everything; the ended flows' declared outcome is kept only when no flow matches. Takes `id`, `outcome`, `reason`, `recovery`; a contextual DISPATCH (`onResponse: "continue"`) adds `responseContext`, `responseParameters`, `responseVariable`, `responseChoices`, `responseReasonFor`, `responseConcern`, `responseConcernForm`, `responseStay`, `responseShape`, `responseRules`, `responseGate`, `responseInput` and `onNoIntent`. See the user guide's *DISPATCH Steps*
 
 Any step may also carry `outcome` / `reason` (it applies when the flow terminates); see
 [Declared flow outcomes](#declared-flow-outcomes-lastflowoutcome).
@@ -1488,7 +1502,7 @@ Each tool may override its own `timeout`.
 
 The JSFE engine features a **powerful, unified JavaScript expression evaluator** that provides consistent
 syntax and behavior across all contexts. This system supports the full range of JavaScript expressions
-while maintaining security through a trusted developer model and limiting user input usage as values.
+and evaluates them in a sandbox. User input is always a value, never code.
 
 #### Core Features
 - ✅ **Full JavaScript Expression Support** - All standard operators, functions, and syntax
@@ -1517,11 +1531,11 @@ while maintaining security through a trusted developer model and limiting user i
 #### Supported JavaScript Features
 Expressions run in strict mode in a QuickJS sandbox (WebAssembly), with flow and session variables,
 `APPROVED_FUNCTIONS` and the sandbox's own built-ins in scope. Flow text is untrusted: an expression never reaches the
-host's globals or its `Function` constructor. See `docs/expression-sandbox-design.md`.
+host's globals or its `Function` constructor. See [the sandbox design](docs/expression-sandbox-design.md).
 
 #### Security Model
 - **Sandboxed evaluation**: host objects are live stand-ins (own properties only); host functions run on the host
-- **Limits**: 500 ms per evaluation, 256 MB for the process's sandbox; its globals and built-ins are frozen
+- **Limits**: a fixed amount of work per evaluation (counted in executed bytecode, not by the clock), 256 MB for the process's sandbox; its globals and built-ins are frozen
 - **Parameter Filtering**: Only valid JavaScript identifiers allowed as parameters
 - **User Input Safety**: User inputs are treated as values, not code
 
@@ -1681,12 +1695,8 @@ The engine supports safe JavaScript expressions within `{{}}` templates:
 For demos, tests, or developer convenience, you can set `aiCallback` to `null` when constructing
 the engine. In this mode, intent detection will:
 
-1. **Match by Flow Name or ID (case-insensitive):**
-   - If the user input exactly matches a flow's `name` or `id`, that flow is activated.
-2. **Partial Match Fallback:**
-   - If no exact match is found, the engine will look for a flow whose `name` or `id` contains the input (case-insensitive).
-3. **No Match:**
-   - If no match is found, no flow is activated.
+1. **Match by flow name or id (case-insensitive):** input that is exactly a flow's `name` or `id` activates that flow.
+2. **No match:** no flow is activated.
 
 This makes it easy to run demos and tests without requiring a real AI intent detection function.
 In production, always provide a real `aiCallback` for robust intent detection.
@@ -1743,8 +1753,8 @@ that can occur when tests share state.
 ## Security & Compliance
 
 ### Expression Security
-- ✅ **Direct JavaScript Evaluation** - Native JavaScript execution with security framework
-- ✅ **Controlled Access** - Only exported variables and functions are accessable JavaScript identifiers allowed as parameters scope
+- ✅ **Sandboxed Evaluation** - Expressions run in a separate JavaScript engine (QuickJS), never in the host's
+- ✅ **Controlled Access** - An expression reaches only the flow's variables, session variables and approved functions
 - ✅ **User Input Safety** - User inputs treated as values, with protection against code injection
 
 ### Transaction Management
@@ -1758,7 +1768,7 @@ that can occur when tests share state.
 ### REST API Support
 - ✅ **HTTP Methods:** GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
 - ✅ **Content Types:** JSON, Form-data, URL-encoded, XML/SOAP, Plain text, Multipart
-- ✅ **Authentication:** Bearer tokens, Basic auth, API keys, HMAC signatures
+- ✅ **Authentication:** Bearer tokens, Basic auth, an API key header, HMAC signatures (`hashAuth`)
 - ✅ **Parameter Handling:** Path params, Query params, Request body, Headers
 - ✅ **Advanced Features:** Retries with exponential backoff, Timeouts, Rate limiting
 
