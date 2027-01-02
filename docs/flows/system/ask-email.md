@@ -120,40 +120,45 @@ flowchart TD
    c35 -- "else" --> n37
    c38{"case"}
    n37 --> c38
-   c39{"case"}
-   c38 -- "email_stay && email_new && !email_rb_pick && !!email_rb_reply" --> c39
-   c38 -- "else" --> c39
-   b40(["replace → ask-email"])
-   class b40 endstep
-   c39 -- "email_stay && email_new && !email_rb_pick && !!email_rb_reply" --> b40
+   b39(["reboot → live-agent-requested"])
+   class b39 endstep
+   c38 -- "email_new && email_rb_pick === '__agent'" --> b39
+   c40{"case"}
+   c38 -- "else" --> c40
    c41{"case"}
-   c39 -- "else" --> c41
-   b42["set email_found"]
-   c41 -- "email_new && email_rb_pick !== 'yes'" --> b42
+   c40 -- "email_stay && email_new && !email_rb_pick && !!email_rb_reply" --> c41
+   c40 -- "else" --> c41
+   b42(["replace → ask-email"])
+   class b42 endstep
+   c41 -- "email_stay && email_new && !email_rb_pick && !!email_rb_reply" --> b42
    c43{"case"}
-   b42 --> c43
    c41 -- "else" --> c43
-   c44{"case"}
-   c43 -- "!!email_found" --> c44
-   c43 -- "else" --> c44
-   b45(["end (back to caller)"])
-   class b45 endstep
-   c44 -- "!!email_found" --> b45
+   b44["set email_found"]
+   c43 -- "email_new && email_rb_pick !== 'yes'" --> b44
+   c45{"case"}
+   b44 --> c45
+   c43 -- "else" --> c45
    c46{"case"}
-   c44 -- "else" --> c46
-   n47["set noop"]
-   c46 -- "email_choice === 'another' && !!email_state.on_file" --> n47
-   c46 -- "else" --> n47
+   c45 -- "!!email_found" --> c46
+   c45 -- "else" --> c46
+   b47(["end (back to caller)"])
+   class b47 endstep
+   c46 -- "!!email_found" --> b47
    c48{"case"}
-   n47 --> c48
-   b49(["replace → ask-email"])
-   class b49 endstep
-   c48 -- "email_state.attempt#lt;2" --> b49
-   n50["set noop"]
-   c48 -- "else" --> n50
+   c46 -- "else" --> c48
+   n49["set noop"]
+   c48 -- "email_choice === 'another' && !!email_state.on_file" --> n49
+   c48 -- "else" --> n49
+   c50{"case"}
+   n49 --> c50
+   b51(["replace → ask-email"])
+   class b51 endstep
+   c50 -- "email_state.attempt#lt;2" --> b51
+   n52["set noop"]
+   c50 -- "else" --> n52
    DONE(["end (back to caller)"])
    class DONE endstep
-   n50 --> DONE
+   n52 --> DONE
    classDef endstep fill:#eef,stroke:#669
    classDef toolstep fill:#efe,stroke:#696
    classDef flowstep fill:#fef6e0,stroke:#b80

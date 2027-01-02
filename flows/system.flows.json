@@ -1841,7 +1841,7 @@
         "id": "identity_contact_phone",
         "type": "SET",
         "variable": "contact_phone",
-        "value": "readPhone(contact_text) || readPhone(contact_digits)"
+        "value": "readPhone(contact_text)"
       },
       {
         "id": "identity_contact_email",
@@ -7078,7 +7078,7 @@
         "id": "email_rb_offers",
         "type": "SET",
         "variable": "email_rb_offers",
-        "value": "[{key:'yes',label:'says the email address read back is correct'},{key:'no',label:'says the email address read back is wrong'}]"
+        "value": "[{key:'yes',label:'says the email address read back is correct'},{key:'no',label:'says the email address read back is wrong'},{key:'__agent',label:'speak with a person (a live agent)'}]"
       },
       {
         "id": "email_rb_clear",
@@ -7114,6 +7114,24 @@
         "type": "SET",
         "variable": "email_rb_pick",
         "value": "email_rb_pick || (email_rb_reply && email_rb_reply.key ? String(email_rb_reply.key) : '')"
+      },
+      {
+        "id": "email_rb_agent",
+        "type": "CASE",
+        "branches": {
+          "condition: email_new && email_rb_pick === '__agent'": {
+            "id": "email_rb_agent_flow",
+            "type": "FLOW",
+            "value": "live-agent-requested",
+            "callType": "reboot"
+          },
+          "default": {
+            "id": "email_rb_agent_skip",
+            "type": "SET",
+            "variable": "noop",
+            "value": "true"
+          }
+        }
       },
       {
         "id": "email_rb_first_mark",

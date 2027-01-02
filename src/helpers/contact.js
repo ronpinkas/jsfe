@@ -238,7 +238,7 @@ const VALID_NORTH_AMERICAN = /^[2-9]\d{2}[2-9]\d{6}$/;
  * once or said twice in full:
  *   - a phone: ten digits (or 1 and ten) as one number. Inside a longer answer it must also be a valid North American number;
  *   - an account: one number that matches the tenant's shape;
- *   - an account with its sub account: that number, then "/", "slash" or "diagonal" (or a written hyphen), then one to three digits.
+ *   - an account with its sub account: that number, then "/", "slash" or "diagonal" (or a written hyphen, spaces around it or not), then one to three digits.
  * A three-digit number before a seven-digit one is a phone given in parts ("area 760, phone 577 0107"), so neither is read.
  * Anything else is not a contact: the reply goes to the reply ranker.
  */
@@ -251,7 +251,7 @@ function contactNumbers(text, shape) {
       const n = found[i], next = found[i + 1], before = found[i - 1];
       const readings = [n.value, ...n.restarts.filter((d) => d + d === n.value)]; // the number, or the number said twice in full
       const hasSub = !!next && /^\d{1,3}$/.test(next.value) && SUB_ACCOUNT.test(t.slice(n.end, next.start));
-      const hyphened = /^(\d{6,})-\d{1,3}$/.exec(n.said);
+      const hyphened = /^(\d{6,})\s*-\s*\d{1,3}$/.exec(n.said);
       const inParts = n.value.length === 7 && before?.value.length === 3;
       const account = shape && !inParts ? readings.find((d) => shape.test(d)) || (hyphened && shape.test(hyphened[1]) ? hyphened[1] : '') : '';
       const phone = hasSub || hyphened ? '' : readings.map(northAmerican).find((d) => d && (found.length === 1 && alone ? true : VALID_NORTH_AMERICAN.test(d))) || '';

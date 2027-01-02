@@ -140,7 +140,7 @@ eq(readEmail('Maria jose@example.com', { written: true }), 'jose@example.com', '
 eq(readEmail('Maria jose@example.com'), 'mariajose@example.com', 'spoken (the default): pieces are still joined');
 // An account number given with its suffix is the account; the suffix never makes it a phone number (two callers, 2026-12-28 and 2027-01-01).
 const SHAPE = '^5\\d{6,7}$';
-for (const said of ['La cuenta, número de la cuenta es 5 4 1 3 0 0 2 4 diagonal 80.', 'my account number is 54130024 slash 80', '54130024/80', '54130024-80', '5 4 1 3 0 0 2 4 . diagonal. 8 0.']) {
+for (const said of ['La cuenta, número de la cuenta es 5 4 1 3 0 0 2 4 diagonal 80.', 'my account number is 54130024 slash 80', '54130024/80', '54130024-80', '54130024 - 80', 'cuenta 54130024 -80', '5 4 1 3 0 0 2 4 . diagonal. 8 0.']) {
    eq(readIdentifier(said, SHAPE), { kind: 'account', value: '54130024' }, `the account, without its suffix: ${said}`);
    eq(readPhone(said), '', `not a phone number: ${said}`);
 }
